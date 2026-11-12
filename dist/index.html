@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Statique"><title>SOTTAS – Statique</title>
+<style>
+:root{--red:#bc1327;--dark:#1c1e21;--paper:#f3f3f2;--line:#dcdcdf;--muted:#555961}*{box-sizing:border-box}body{margin:0;background:var(--paper);font:15px/1.55 "Inter",Arial,sans-serif;color:var(--dark)}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button{cursor:pointer}a{color:inherit}header{background:var(--dark);color:white;border-bottom:4px solid var(--red)}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;align-items:center;gap:14px;text-decoration:none;font-weight:800;letter-spacing:.07em}.brand strong{font-size:24px;letter-spacing:-.035em}.brand strong span{color:#ff6a78;font-size:.54em}.brand small{border-left:1px solid #666;padding-left:14px}.top select{background:#2c2e33;color:white;border-color:#64666b;max-width:250px}.top label{display:flex;gap:12px;align-items:center}.nav{background:white;border-bottom:1px solid var(--line)}nav{display:flex;gap:24px;overflow-x:auto}nav a{text-decoration:none;white-space:nowrap;padding:14px 1px;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--red);font-weight:750;color:var(--red)}main{padding:35px 0 60px}.hero{position:relative;background:var(--dark);color:#fff;padding:42px 38px;overflow:hidden;border-left:6px solid var(--red)}.hero:after{content:"";position:absolute;inset:-80px -50px -80px auto;width:42%;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 29px),linear-gradient(90deg,transparent,#bd172c45);pointer-events:none}.hero>*{position:relative;z-index:1}.eyebrow{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:var(--red)}.hero .eyebrow{color:#ff7a86}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,49px);line-height:1.08;letter-spacing:-.035em;text-transform:uppercase;margin:.22em 0}h2{font-size:21px;line-height:1.2}h3{font-size:17px}.hero p:last-child{color:#e5e5e5}.section-title{margin:28px 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);padding:22px}.card{text-decoration:none;display:grid;gap:9px;border-top:3px solid var(--red)}.card:hover{border-color:var(--red)}.card .symbol{color:var(--red);font-size:27px;font-weight:700;line-height:1}.card p,.muted{color:var(--muted)}.panel{margin-top:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.button,button{border:1px solid #a9a9af;padding:8px 13px;border-radius:3px;background:white;color:var(--dark);font-weight:650;text-decoration:none}.primary{background:var(--red);color:white;border-color:var(--red)}.compact{font-size:13px;padding:5px 10px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}.field{display:grid;gap:5px;align-content:start;font-weight:650}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #a9a9af;border-radius:3px;background:white;color:inherit;padding:8px 10px;width:100%;min-width:0}textarea{min-height:72px;resize:vertical}.list{list-style:none;padding:0;margin:12px 0 0}.list li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.list strong{display:block}.note{padding:12px 14px;background:#f6f1f2;border-left:3px solid var(--red);margin:14px 0}.status{min-height:24px;margin-top:10px;color:var(--muted)}.foot{border-top:1px solid var(--line);color:var(--muted);padding:16px 0;font-size:13px}dialog{width:min(650px,calc(100% - 32px));max-height:90vh;padding:22px;border:1px solid var(--line)}dialog::backdrop{background:#17181b99}.factor{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin:8px 0}.error{color:#a50f20}.measure{max-width:720px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.wrap{width:calc(100% - 28px)}.grid,.form-grid{grid-template-columns:1fr}.hero{padding:24px 18px}.panel{padding:15px}.top label{width:100%}}
+</style></head>
+<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><label>Projet actif <select id="project"></select></label></div></header><div class="nav"><nav class="wrap" id="nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="editor"><form id="edit-form"></form></dialog>
+<script>
+const tabs=[
+ ['accueil','Accueil'],
+ ['projet','Informations du projet','01','Identité de l’affaire, site et hypothèses.'],
+ ['actions','Actions et combinaisons SIA','02','Actions par zone et combinaisons ELU / ELS.'],
+ ['profils','Profilés et remplissages','03','Sections standard ou sur mesure et compositions.'],
+ ['geometrie','Géométrie des éléments','04','Dimensions, composants et zones de charge.']
+];
+const input=(key,label,type='text',extra={})=>({key,label,type,...extra});
+const req={required:true};
+const positive={required:true,min:0.001};
+const options=(...labels)=>labels.map(label=>[label,label]);
+const types=options('Permanente','Vent','Neige','Séisme','Exploitation','Garde-corps','Autre');
+const projectFields=[
+ input('name','Nom de l’affaire','text',req),input('number','N° d’affaire'),input('revision','Révision'),input('date','Date','date'),
+ input('address','Adresse du chantier'),input('location','Localité'),input('altitude','Altitude du site (m)','number'),
+ input('client','Maître d’ouvrage'),input('engineer','Ingénieur / bureau'),input('author','Auteur de l’étude'),
+ input('sia260','Édition SIA 260'),input('sia261','Édition SIA 261'),input('notes','Hypothèses et notes','textarea')
+];
+const schemas={
+ actions:{title:'Actions',single:'Action',fields:[
+ input('name','Nom du cas','text',req),input('family','Famille','select',{options:types,...req}),
+ input('zone','Zone / situation','text',req),input('value','Valeur caractéristique','number',req),
+ input('unit','Unité','select',{options:options('kN/m²','kN/m','kN','kN·m','m/s²','g'),...req}),
+ input('direction','Direction et signe'),input('source','Provenance / référence','text',req),input('notes','Hypothèses','textarea')
+ ]},
+ combos:{title:'Combinaisons',single:'Combinaison',fields:[
+ input('name','Nom de la combinaison','text',req),input('state','État limite','select',{options:options('ELU','ELS'),...req}),
+ input('source','Provenance des coefficients','text',req),input('notes','Situation et hypothèses','textarea')
+ ]},
+ profiles:{title:'Profilés',single:'Profilé',fields:[
+ input('name','Référence du profilé','text',req),input('kind','Type','select',{options:options('Standard','Sur mesure','À rupture thermique'),...req}),
+ input('material','Matériau / nuance'),input('revision','Révision'),input('area','Aire (mm²)','number',{min:0}),
+ input('iy','Inertie Iy (mm⁴)','number',{min:0}),input('iz','Inertie Iz (mm⁴)','number',{min:0}),
+ input('wy','Module Wy (mm³)','number',{min:0}),input('wz','Module Wz (mm³)','number',{min:0}),
+ input('mass','Masse linéique (kg/m)','number',{min:0}),input('source','Source des propriétés','text',req),
+ input('notes','Axes, hypothèses et méthode','textarea')
+ ]},
+ fills:{title:'Remplissages',single:'Remplissage',fields:[
+ input('name','Référence du remplissage','text',req),input('kind','Type','select',{options:options('Vitrage isolant','Vitrage simple','Panneau','Bardage','Autre'),...req}),
+ input('thickness','Épaisseur totale (mm)','number',{min:.001}),input('mass','Masse surfacique (kg/m²)','number',{min:0}),
+ input('source','Provenance'),input('notes','Composition, couches et épaisseurs','textarea',req)
+ ]},
+ elements:{title:'Éléments',single:'Élément',fields:[
+ input('name','Repère de l’élément','text',req),input('kind','Type','select',{options:options('Panneau de façade','Poutre','Garde-corps','Autre'),...req}),
+ input('facade','Façade / niveau'),input('zone','Zone de charge','select',{lookup:'zones'}),
+ input('width','Largeur (mm)','number',positive),input('height','Hauteur / longueur (mm)','number',positive),
+ input('orientation','Orientation'),input('profile','Profilé principal / montant','select',{lookup:'profiles'}),
+ input('secondary','Profilé secondaire / traverse','select',{lookup:'profiles'}),input('fill','Remplissage','select',{lookup:'fills'}),
+ input('notes','Appuis, fixations et notes','textarea')
+ ]}
+};
+const $=id=>document.getElementById(id);
+const key='sottas-statique-v1';
+const fresh=()=>({projects:[],active:''});
+let state=fresh();
+let storageError='';
+try{const saved=localStorage.getItem(key);if(saved)state=JSON.parse(saved)}catch{storageError='Le stockage local est inaccessible.'}
+const current=()=>state.projects.find(p=>p.id===state.active);
+const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const val=(v)=>esc(v===''||v==null?'—':v);
+const route=()=>tabs.some(t=>t[0]===location.hash.slice(1))?location.hash.slice(1):'accueil';
+function persist(next){
+ try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
+ catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
+}
+function changeProject(update){
+ const next=structuredClone(state);
+ update(next.projects.find(p=>p.id===state.active));
+ return persist(next);
+}
+function opt(key,label,selected){return '<option value="'+esc(key)+'"'+(key===selected?' selected':'')+'>'+esc(label)+'</option>'}
+function fields(list,data={}){
+ const p=current();
+ return list.map(f=>{
+  const value=data[f.key]??'';
+  const attrs=' name="'+f.key+'"'+(f.required?' required':'');
+  let control;
+  if(f.type==='select'){
+   let choices=f.options??[];
+   if(f.lookup==='zones')choices=[...new Set(p.actions.map(a=>a.zone))].map(z=>[z,z]);
+   else if(f.lookup)choices=p[f.lookup].map(r=>[r.id,r.name]);
+   control='<select'+attrs+'>'+opt('',f.required?'Sélectionner':'—',value)+choices.map(x=>opt(...x,value)).join('')+'</select>';
+  }else if(f.type==='textarea'){
+   control='<textarea'+attrs+'>'+esc(value)+'</textarea>';
+  }else{
+   control='<input'+attrs+' type="'+f.type+'" value="'+esc(value)+'"'+(f.type==='number'?' step="any"':'')+(f.min==null?'':' min="'+f.min+'"')+'>';
+  }
+  return '<label class="field'+(f.type==='textarea'?' wide':'')+'">'+esc(f.label)+control+'</label>';
+ }).join('');
+}
+const info=(msg)=>'<p class="note">'+esc(msg)+'</p>';
+const status=(msg='')=>'<p class="status" role="status">'+esc(msg)+'</p>';
+function summary(group,r,p){
+ if(group==='actions')return r.family+' · '+r.zone+' · '+r.value+' '+r.unit;
+ if(group==='combos')return r.state+' · '+r.terms.length+' action(s)';
+ if(group==='profiles')return [r.kind,r.material,r.revision&&'Rév. '+r.revision].filter(Boolean).join(' · ');
+ if(group==='fills')return [r.kind,r.thickness&&r.thickness+' mm'].filter(Boolean).join(' · ');
+ const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
+ return [r.kind,r.width+' × '+r.height+' mm',r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
+}
+function collection(group,p){
+ const s=schemas[group];
+ return '<section class="panel"><div class="row between"><h2>'+s.title+'</h2><button class="primary compact" data-group="'+group+'">Ajouter</button></div>'+
+ (p[group].length?'<ul class="list">'+p[group].map(r=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
+}
+function render(){
+ const p=current(), page=route();
+ $('project').innerHTML=opt('','Sélectionner un projet',state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
+ $('nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1])+'</a>').join('');
+ let body='';
+ if(page==='accueil'){
+  body='<section class="hero"><p class="eyebrow">Bureau technique</p><h1>Vue d’ensemble</h1><p>Gestion des données de projet pour les études de statique.</p></section>'+
+   '<section class="panel row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><button class="primary" data-new>Nouveau projet</button></section>'+
+   '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map(t=>'<a class="card" href="#'+t[0]+'"><span class="symbol" aria-hidden="true">'+t[2]+'</span><h3>'+t[1]+'</h3><p>'+t[3]+'</p></a>').join('')+'</div>';
+ }else{
+  const t=tabs.find(x=>x[0]===page);
+  body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
+  if(!p)body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
+  else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
+  else if(page==='actions')body+=info('Saisie manuelle des actions et des coefficients. Indiquez la provenance des valeurs utilisées.')+collection('actions',p)+collection('combos',p);
+  else if(page==='profils')body+=info('Enregistrez les propriétés de section issues de votre catalogue, d’un calcul ou d’une fiche fournisseur.')+collection('profiles',p)+collection('fills',p);
+  else body+=collection('elements',p);
+ }
+ $('main').innerHTML=body+(storageError?info(storageError):'');
+}
+function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
+function openEditor(group,id){
+ const p=current();
+ const old=id?p[group].find(x=>x.id===id):null;
+ const s=schemas[group],form=$('edit-form');
+ let terms='';
+ if(group==='combos'){
+  if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
+  else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
+ }
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(group==='new'?[projectFields[0],projectFields[1]]:s.fields,old??{})+'</div>'+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(old?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
+ const message=text=>{form.querySelector('[role=status]').textContent=text};
+ form.querySelector('[data-close]').onclick=()=>$('editor').close();
+ const remove=form.querySelector('[data-remove]');
+ if(remove)remove.onclick=()=>{
+  const linked=(group==='actions'&&(p.combos.some(c=>c.terms.some(t=>t.action===id))||(!p.actions.some(a=>a.id!==id&&a.zone===old.zone)&&p.elements.some(e=>e.zone===old.zone))))||
+   (group==='profiles'&&p.elements.some(e=>e.profile===id||e.secondary===id))||
+   (group==='fills'&&p.elements.some(e=>e.fill===id));
+  if(linked){message('Cette donnée est utilisée. Retirez ses affectations avant de la supprimer.');return}
+  if(!confirm('Supprimer « '+old.name+' » ?'))return;
+  if(changeProject(x=>{x[group]=x[group].filter(r=>r.id!==id)})){ $('editor').close();render() }else message(storageError);
+ };
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const data=values(form);
+  if(!data.name){message('Saisissez un nom ou un repère.');return}
+  const list=group==='new'?[projectFields[0],projectFields[1]]:s.fields;
+  if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
+  const record={id:id??uid()};
+  for(const f of list)record[f.key]=data[f.key];
+  if(group==='combos'){
+   record.terms=p.actions.filter(a=>data['factor-'+a.id]!=='').map(a=>({action:a.id,factor:Number(data['factor-'+a.id])}));
+   if(!record.terms.length){message('Saisissez au moins un coefficient.');return}
+  }
+  if(group==='elements'&&p.elements.some(r=>r.id!==id&&r.name.toLowerCase()===record.name.toLowerCase())){message('Ce repère existe déjà dans le projet.');return}
+  if(group==='actions'&&old&&record.zone!==old.zone&&!p.actions.some(a=>a.id!==id&&a.zone===old.zone)&&p.elements.some(e=>e.zone===old.zone)){
+   message('Cette zone est affectée à un élément. Modifiez d’abord son affectation.');return;
+  }
+  let saved;
+  if(group==='new')saved=persist({active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
+  else saved=changeProject(x=>{if(id)x[group][x[group].findIndex(r=>r.id===id)]=record;else x[group].push(record)});
+  if(!saved){message(storageError);return}
+  $('editor').close();
+  if(group==='new'&&route()!=='projet')location.hash='projet';
+  render();
+ };
+ $('editor').setAttribute('aria-labelledby','editor-title');
+ $('editor').showModal();
+}
+$('project').addEventListener('change',e=>{persist({...state,active:e.target.value});render()});
+$('main').addEventListener('click',e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ if(button.hasAttribute('data-new'))openEditor('new');
+ else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id);
+});
+$('main').addEventListener('submit',e=>{
+ if(e.target.id!=='project-form')return;
+ e.preventDefault();
+ const data=values(e.target);
+ const output=e.target.querySelector('[role=status]');
+ if(!data.name){output.textContent='Saisissez le nom de l’affaire.';return}
+ if(changeProject(p=>Object.assign(p,data))){render();$('project-form').querySelector('[role=status]').textContent='Fiche enregistrée.'}
+ else output.textContent=storageError;
+});
+addEventListener('hashchange',render);
+render();
+</script></body></html>
