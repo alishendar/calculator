@@ -37,3 +37,24 @@ export function sectionSketch(record,section,{compact=false}={}){
  const notes=p.shape==='I'?'Âme '+fmt(tw)+' mm · Semelle '+fmt(tf)+' mm':p.shape==='CHS'?'Ø '+fmt(b)+' mm · Épaisseur '+fmt(t)+' mm':p.shape==='FOLD'||p.shape==='RHS'?'Épaisseur '+fmt(t)+' mm':'';
  return '<figure class="profile-sketch"><svg role="img" aria-label="Section cotée en millimètres" style="width:'+((b+28*u)/scale)+'mm" viewBox="'+[x-3*u,y-4*u,b+28*u,h+19*u].join(' ')+'"><g class="section-outline">'+shape+'</g><g class="section-dimensions">'+dimensions+'</g></svg><figcaption>'+[foldNotes,notes,compact?'Cotes en mm':'Cotes en mm · Échelle nominale 1:'+scale].filter(Boolean).join(' · ')+'</figcaption></figure>';
 }
+
+export function sectionFaceWidth(record, rotation=0){
+ const section=sectionOutline(record)?.p;
+ const angle=(Number.isFinite(rotation)?rotation%360:0)*Math.PI/180;
+ const c=Math.cos(angle),s=Math.sin(angle);
+ if(section?.shape==='CHS')return section.b;
+ if(section&&section.shape!=='FOLD'){
+  const {b,h}=section;
+  const r=section.shape==='RHS'?Math.min(Math.max(0,section.r??0),Math.min(b,h)/2):0;
+  return (b-2*r)*Math.abs(c)+(h-2*r)*Math.abs(s)+2*r;
+ }
+ const points=section?.boundary??record.dxfSection?.flat();
+ if(!points?.length)return null;
+ let min=Infinity,max=-Infinity;
+ for(const [y,z] of points){
+  const projection=y*c-z*s;
+  min=Math.min(min,projection);
+  max=Math.max(max,projection);
+ }
+ return Number.isFinite(max-min)&&max>min?max-min:null;
+}

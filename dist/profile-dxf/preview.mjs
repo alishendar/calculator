@@ -1,7 +1,11 @@
 import {readDXF,importDXF} from './dxf.js';
-export function previewFromDxf(text){
+export function dxfSectionFromText(text){
  const doc=readDXF(text);
  const {zones}=importDXF(doc,{scale:doc.unitScale??1,tolerance:.1});
+ return zones.map(zone=>zone.points.map(p=>[p.x,p.y]));
+}
+export function previewFromDxf(text,section=dxfSectionFromText(text)){
+ const zones=section.map(loop=>({points:loop.map(([x,y])=>({x,y}))}));
  const points=zones.flatMap(zone=>zone.points);
  const minX=Math.min(...points.map(p=>p.x)), maxX=Math.max(...points.map(p=>p.x));
  const minY=Math.min(...points.map(p=>p.y)), maxY=Math.max(...points.map(p=>p.y));

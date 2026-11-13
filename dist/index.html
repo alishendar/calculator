@@ -539,13 +539,13 @@ async function openEditor(group,id,category,mode){
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readGlass=glazed?mountGlazing(form,old??{}):null;
  const readSheet=sheet?sheetEditor(form,old??{}):null;
- let dxfPreview=old?.dxfPreview;
+ let dxfPreview=old?.dxfPreview,dxfSection=old?.dxfSection;
  const dxf=specific?$('profile-dxf'):null;
  let reading=false, dxfError=false;
  if(dxf)dxf.onchange=async()=>{
   const file=dxf.files[0];if(!file)return;
   const output=$('dxf-status');reading=true;dxfError=false;output.textContent='Lecture du DXF…';
-  try{if(file.size>4000000)throw Error('Le DXF dépasse 4 Mo.');const parser=await import('./profile-dxf/preview.mjs');dxfPreview=parser.previewFromDxf(await file.text());output.innerHTML=parser.thumbnail(dxfPreview);}
+  try{if(file.size>4000000)throw Error('Le DXF dépasse 4 Mo.');const parser=await import('./profile-dxf/preview.mjs');const source=await file.text();const section=parser.dxfSectionFromText(source);dxfPreview=parser.previewFromDxf(source,section);dxfSection=section;output.innerHTML=parser.thumbnail(dxfPreview);}
   catch(error){dxfError=true;output.textContent=error.message;}
   finally{reading=false;}
  };
@@ -574,6 +574,7 @@ async function openEditor(group,id,category,mode){
   if(elementType)record.kind=elementType;
   if(reading||dxfError){message('Attendez la lecture ou sélectionnez un DXF valide.');return;}
   if(dxfPreview)record.dxfPreview=dxfPreview;
+  if(dxfSection)record.dxfSection=dxfSection;
   if(category&&group!=='elements')record.category=category;
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):data[f.key];
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
