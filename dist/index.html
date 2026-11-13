@@ -403,22 +403,53 @@ function mountGlazing(form,old){
   const thickness=slices.reduce((s,v)=>s+v.mm,0),glassMass=slices.filter(s=>s.kind==='glass').reduce((a,s)=>a+s.mm*2.5,0);
   return {slices,thickness,glassMass,glazing:{count:n,panes:p,gaps:g}};
  }
+
+ const performanceFields=[['ug','Ug (W/m²·K)',null],['solar','Facteur solaire g (%)',100],['light','Transmission lumineuse (%)',100],['rw','Rw (dB)',null]];
+ const panel=document.createElement('fieldset');
+ panel.innerHTML='<legend>Performances documentées</legend><p class="muted">Reportez les valeurs pour cette composition depuis <a href="https://calumen.com/" target="_blank" rel="noopener">Calumen</a>, glaCE ou une fiche fabricant.</p><div class="form-grid">'+performanceFields.map(([key,label,max])=>'<label class="field">'+label+'<input type="number" min="0" step="any" '+(max?'max="'+max+'" ':'')+'data-perf="'+key+'"></label>').join('')+'<label class="field wide">Source / référence du rapport<input data-perf-source></label></div><p role="status" data-perf-status></p>';
+ host.append(panel);
+ const source=panel.querySelector('[data-perf-source]'), inputs=[...panel.querySelectorAll('[data-perf]')];
+ const signature=glazing=>JSON.stringify(glazing);
+ let reference=old.performances?.signature??null;
+ for(const input of inputs)input.value=old.performances?.values?.[input.dataset.perf]??'';
+ source.value=old.performances?.source??'';
+ function syncPerformance(){
+  let changed=false;
+  try{changed=Boolean(reference&&signature(read().glazing)!==reference)}catch{changed=Boolean(reference)}
+  panel.querySelector('[data-perf-status]').textContent=changed?'Composition modifiée. Confirmez que les performances correspondent à la nouvelle composition.':'';
+  confirmValues.hidden=!changed;
+ }
+ const confirmValues=document.createElement('button');
+ confirmValues.type='button';confirmValues.textContent='Confirmer les valeurs pour cette composition';confirmValues.hidden=true;
+ confirmValues.onclick=()=>{try{reference=signature(read().glazing);syncPerformance()}catch(error){panel.querySelector('[data-perf-status]').textContent=error.message}};
+ panel.append(confirmValues);
+ panel.addEventListener('input',()=>{if(!reference){try{reference=signature(read().glazing)}catch{}}syncPerformance()});
+ function readPerformance(glazing){
+  const values=Object.fromEntries(inputs.filter(i=>i.value!=='').map(i=>[i.dataset.perf,i.valueAsNumber]));
+  if(!Object.keys(values).length)return null;
+  if(!source.value.trim())throw Error('Indiquez la source des performances du vitrage.');
+  if(reference&&signature(glazing)!==reference)throw Error('Confirmez les performances pour cette composition ou effacez les valeurs.');
+  return {values,source:source.value.trim(),signature:signature(glazing)};
+ }
+
  function draw(){
   try{
    const r=read(),fmt=v=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(v);
    preview.innerHTML='<h3>Coupe du vitrage</h3><div class="panel-cut">'+r.slices.map(s=>'<span class="glass-'+s.kind+'" style="width:'+(100*s.mm/r.thickness)+'%" title="'+esc(s.name)+'"></span>').join('')+'</div><div class="row between"><small>Extérieur</small><small>Intérieur</small></div><ol>'+r.slices.map(s=>'<li>'+esc(s.name)+' · '+fmt(s.mm)+' mm</li>').join('')+'</ol><p><strong>'+fmt(r.thickness)+' mm</strong> · épaisseur nominale</p><p><strong>'+fmt(r.glassMass)+' kg/m²</strong> · masse estimée des feuilles de verre seules</p>';
   }catch(error){preview.textContent=error.message;}
  }
- count.addEventListener('change',render);
+ const refresh=()=>{render();syncPerformance()};
+ count.addEventListener('change',refresh);
  components.addEventListener('input',e=>{
   const key=e.target.dataset.key, pane=e.target.closest('[data-pane]'),gap=e.target.closest('[data-gap]');
   if(!key||(!pane&&!gap))return;
   const target=pane?panes[Number(pane.dataset.pane)]:gaps[Number(gap.dataset.gap)];
   target[key]=e.target.type==='number'?e.target.valueAsNumber:e.target.value;
   if(['type','coating'].includes(key))render();else draw();
+  syncPerformance();
  });
- render();
- return ()=>{const r=read();return {kind:r.glazing.count===1?'Vitrage simple':'Vitrage isolant',thickness:r.thickness,glazing:r.glazing,glassMass:r.glassMass}};
+ render();syncPerformance();
+ return ()=>{const r=read();return {performances:readPerformance(r.glazing),kind:r.glazing.count===1?'Vitrage simple':'Vitrage isolant',thickness:r.thickness,glazing:r.glazing,glassMass:r.glassMass}};
 }
 
 async function openEditor(group,id,category){
