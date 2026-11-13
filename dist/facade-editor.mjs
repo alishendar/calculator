@@ -58,7 +58,7 @@ export function mountFacade(form,project,old){
  }
  let slope=old.grid?.slope??0, migrated=Boolean(old.facade);
  const state={facade:f,tab:'dead',deadMode:'facade'};
- let facadePlacementId='', sectionMemberId='';
+ let facadePlacementId='';
  const $=id=>host.querySelector('#'+id);
  const document={querySelectorAll:s=>host.querySelectorAll(s)};
  const fmt=(v,n=3)=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:n}).format(v);
@@ -104,21 +104,17 @@ export function mountFacade(form,project,old){
  function render(){
   f.width=dimensions[0].valueAsNumber/1000;f.height=dimensions[1].valueAsNumber/1000;
   const valid=f.width>0&&f.height>0, m=valid?model():null;
-  const members=[...f.posts,...f.beams].filter(member=>member.ref);
-  const selected=members.find(member=>member.id===sectionMemberId)??members[0];
-  const profile=project.profiles.find(record=>record.id===selected?.ref);
-  const sectionPicker=roof&&members.length?'<label class="field">Coupe du profilé<select id="section-member">'+members.map(member=>'<option value="'+esc(member.id)+'" '+(selected===member?'selected':'')+'>'+esc(facadeMemberTag(member)+' · '+member.name)+'</option>').join('')+'</select></label>':'';
   const slopeControl=roof?'<label class="field">Inclinaison (°) · 0° = horizontale · 90° = verticale<input id="geometry-slope" type="number" min="0" max="90" step="any" value="'+esc(slope)+'"></label>':'';
   host.innerHTML='<div class="facade-editor"><div>'+
    card('01','Dimensions','', '<div class="form-grid" id="geometry-dimensions"></div>'+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post')).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
    card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam')).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
    card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
-   '</div><div>'+card('',roof?'Verrière · vue 3D et plan':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+sectionPicker+(roof&&m&&!m.issues.length&&slope>=0&&slope<=90?roofView(m,f.width,f.height,slope,selected,profile,f.supports):roof&&selected?sectionView(selected,profile):'')+(!roof&&m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
+   '</div><div>'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   host.querySelectorAll('button').forEach(b=>b.type='button');
-  host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';sectionMemberId=item.id;render()});
+  host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
   host.querySelectorAll('[data-fill-rebate]').forEach(el=>el.onchange=()=>{
    if(!el.checkValidity()){el.reportValidity();return;}
    const id=el.dataset.fillRebate;
@@ -127,7 +123,6 @@ export function mountFacade(form,project,old){
    render();
   });
   host.querySelectorAll('[data-fill-ref]').forEach(el=>el.onchange=()=>{f.fills[el.dataset.fillRef].ref=el.value;render()});
-  if($('section-member'))$('section-member').onchange=e=>{sectionMemberId=e.target.value;render();$('section-member')?.focus()};
   if(roof)$('geometry-slope').onchange=e=>{slope=e.target.valueAsNumber;render()};
   host.querySelectorAll('[data-cut]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.cut;
@@ -163,7 +158,7 @@ function cutControls(){
  '</div></div>';
 }
 function facadeDrawingMetrics(f){
- const scale=Math.min(420/f.width,310/f.height),ox=roof?55:140,oy=roof?60:145;
+ const scale=Math.min(420/f.width,310/f.height),ox=140,oy=145;
  return {scale,ox,oy,W:f.width*scale,H:f.height*scale,base:oy+f.height*scale};
 }
 function cutOverlay(...args){
@@ -221,9 +216,9 @@ function facadeDiagram(model){
  const positions=[...model.posts.map(p=>({tag:facadeMemberTag(p),name:p.name,position:'y = '+mm(p.x),span:p.spanMode==='between'?facadeMemberTag(model.beamMap[p.startBeam||'bottom'])+' → '+facadeMemberTag(model.beamMap[p.endBeam||'top']):'TI → TS (continu)'})),...model.beams.map(b=>({tag:facadeMemberTag(b),name:b.name,position:'z = '+mm(b.y),span:facadeMemberTag(model.postMap[b.start])+' → '+facadeMemberTag(model.postMap[b.end])}))];
  const axisX=20,axisY=base+67;
  svg+=`<g class="facade-axes" stroke="#b54b2b" stroke-width="1.6" fill="none"><path d="M${axisX} ${axisY-38}V${axisY}H${axisX+38}"/><path d="M${axisX-3} ${axisY-32}L${axisX} ${axisY-38}L${axisX+3} ${axisY-32}M${axisX+32} ${axisY-3}L${axisX+38} ${axisY}L${axisX+32} ${axisY+3}"/></g><g fill="#b54b2b" font-size="11"><text x="${axisX+43}" y="${axisY+4}">y</text><text x="${axisX-4}" y="${axisY-44}">z</text></g><text x="${ox-13}" y="${base+14}" fill="#607d72" font-size="9">O</text>`;
- if(!roof)svg+=cutOverlay(model,xx,yy,ox,oy,W,base);
+ svg+=cutOverlay(model,xx,yy,ox,oy,W,base);
  const placement=(f.supports||[]).find(a=>a.id===facadePlacementId);
- return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+ox+190} ${H+oy+120}" role="img" aria-label="Élévation de façade cotée en millimètres, positions des montants et traverses"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Les symboles d’attache indiquent le type d’appui. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · mm</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x*1000,1)}</td><td>${fmt(a.y*1000,1)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
+ return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+ox+190} ${H+oy+120}" role="img" aria-label="${roof?'Plan de la verrière':'Élévation de la façade'} coté en millimètres"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Les symboles d’attache indiquent le type d’appui. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · mm</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x*1000,1)}</td><td>${fmt(a.y*1000,1)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
 }
 function memberEditor(member,index,kind){
  const f=state.facade,post=kind==='post',fixed=post?['left','right'].includes(member.id):['top','bottom'].includes(member.id),attribute=prop=>`data-member-kind="${kind}" data-member-id="${member.id}" data-member-prop="${prop}"`,model=facadeModel(f),comp=model.components.find(c=>c.id===member.id&&c.type===(post?'Montant':'Traverse')),material=PROFILE_MATERIALS[member.material||'aluminium'];
@@ -251,7 +246,7 @@ function bindFacade(){
  else if(prop==='massMode'){const current=facadeModel(f).components.find(c=>c.id===item.id);if(el.value==='value'&&item.massMode==='section'){item.value=current?.kgM||0;item.unit='kg/m'}item.massMode=el.value;if(el.value==='section'){item.material=item.material||'aluminium';if(item.section===undefined)item.section=Math.max(0,current?.kgM||0)*1e6/profileDensity(item)}}
  else if(prop==='face'){item.face=el.value===''?null:Number(el.value)/1000;item.manualFace=item.face}
  else item[prop]=['name','unit','start','end','spanMode','startBeam','endBeam'].includes(prop)?el.value:el.value===''?null:Number(el.value);
- if(prop==='rotation'){sectionMemberId=item.id;f.openMembers={...f.openMembers,[el.dataset.memberKind+'-'+item.id]:true}}
+ if(prop==='rotation'){f.openMembers={...f.openMembers,[el.dataset.memberKind+'-'+item.id]:true}}
  update()});
  document.querySelectorAll('[data-member-remove]').forEach(b=>b.onclick=()=>{if(b.dataset.memberKind==='post'){f.posts=f.posts.filter(p=>p.id!==b.dataset.memberRemove);f.beams.forEach(t=>{if(t.start===b.dataset.memberRemove)t.start='left';if(t.end===b.dataset.memberRemove)t.end='right'})}else{f.beams=f.beams.filter(t=>t.id!==b.dataset.memberRemove);f.posts.forEach(p=>{if(p.startBeam===b.dataset.memberRemove)p.startBeam='bottom';if(p.endBeam===b.dataset.memberRemove)p.endBeam='top'})}update()});
  if($('post-add'))$('post-add').onclick=()=>{const n=Math.max(0,...f.posts.map(p=>parseInt(p.id.slice(1))||0))+1,ordered=[0,...f.posts.filter(p=>!['left','right'].includes(p.id)).map(p=>p.x),f.width].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<ordered.length-1;i++)if(ordered[i+1]-ordered[i]>best[1]-best[0])best=[ordered[i],ordered[i+1]];f.posts.push({id:'m'+n,name:'Montant intermédiaire '+n,x:(best[0]+best[1])/2,face:.05,value:2,unit:'kg/m',spanMode:'full',startBeam:'bottom',endBeam:'top'});update()};
@@ -320,37 +315,3 @@ function sectionGraphic(member,profile){
 }
 
 const sectionAxes='<path d="M0 -39V0H39 M-3 -34L0 -39L3 -34 M34 -3L39 0L34 3" fill="none" stroke="#193d43"/><text x="4" y="-38" font-size="10">z</text><text x="42" y="4" font-size="10">y</text>';
-
-function sectionView(member,profile){
- const graphic=sectionGraphic(member,profile);
- if(!graphic)return '<p class="help">Coupe indisponible pour ce profilé.</p>';
- return '<svg width="135" height="130" viewBox="-67 -65 135 130" role="img" aria-label="Coupe du profilé et axes locaux">'+graphic+sectionAxes+'</svg>';
-}
-
-export function roofView(model,width,height,angle,member,profile,supports=[]){
- const t=angle*Math.PI/180, c=Math.cos(t), s=Math.sin(t);
- const project=(x,y)=>[x-.58*y*c,.24*x-.38*y*c-y*s];
- const corners=[project(0,0),project(width,0),project(0,height),project(width,height)];
- const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys);
- const k=Math.min(455/(Math.max(...xs)-x0),255/(Math.max(...ys)-y0));
- const xy=(x,y)=>{const p=project(x,y);return [30+(p[0]-x0)*k,32+(p[1]-y0)*k]};
- const shape=(r,fill)=>'<polygon points="'+[[r.x,r.y],[r.x+r.width,r.y],[r.x+r.width,r.y+r.height],[r.x,r.y+r.height]].map(p=>xy(...p).join(',')).join(' ')+'" fill="'+fill+'" stroke="#47636a" stroke-width=".7"/>';
- const panes=model.cells.map(cell=>{
-  const [x,y]=xy(cell.x+cell.width/2,cell.y+cell.height/2);
-  return shape(cell,cell.fill?.ref?'#c5e1e8':'#e9eff0')+'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="11" fill="#173942">R'+cell.index+'</text>';
- }).join('');
- const anchors=supports.filter(a=>Number.isFinite(a.x)&&Number.isFinite(a.y)).map(a=>{
-  const [x,y]=xy(a.x,a.y);
-  return supportSymbol(supportType(a),x,y,supportLocks(a));
- }).join('');
- const graphic=sectionGraphic(member,profile);
- const solid=model.solids.filter(r=>r.owner===member?.id).sort((a,b)=>b.width+b.height-a.width-a.height)[0];
- let section='';
- if(graphic&&solid){
-  const [x,y]=xy(solid.x+solid.width/2,solid.y+solid.height/2);
-  const [ux,uy]=solid.kind==='post'?[1,.24]:[-.58*c,-.38*c-s];
-  const [nx,ny]=[-.58*s,-.38*s+c];
-  section='<g transform="translate('+x+' '+y+') matrix('+ux+' '+uy+' '+nx+' '+ny+' 0 0)" aria-label="Coupe du profilé et axes locaux">'+graphic+sectionAxes+'</g>';
- }
- return '<svg viewBox="-24 -25 570 365" role="img" aria-label="Vue axonométrique de la verrière"><text x="30" y="18" font-size="12" fill="#173942">Vue 3D · '+new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(angle)+'°</text>'+panes+model.solids.map(r=>shape(r,'#507168')).join('')+anchors+section+'</svg>'+(member&&!graphic?'<p class="help">Coupe indisponible pour ce profilé.</p>':'');
-}
