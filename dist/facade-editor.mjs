@@ -4,7 +4,6 @@ export function mountFacade(form,project,old){
  const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
  if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
  const dimensions=['width','height'].map(k=>form.elements[k]);
- for(const k of ['profile','secondary','fill'])form.elements[k].closest('label').hidden=true;
  const f=structuredClone(old.facade??defaultFacade());
  if(!old.facade){
   f.posts=(old.grid?.posts??[{ref:old.profile},{ref:old.profile}]).map((p,i,a)=>({...f.posts[0],id:i===0?'left':i===a.length-1?'right':'m'+i,name:i===0?'Montant gauche':i===a.length-1?'Montant droit':'Montant intermédiaire '+i,ref:p.ref,x:(p.at??0)/1000}));
@@ -56,7 +55,7 @@ export function mountFacade(form,project,old){
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post')).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
    card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam')).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
    card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
-   '</div><div>'+card('',roof?'Vue dans le plan':'Élévation de la façade','<p id="geometry-feedback" role="status"></p>'+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
+   '</div><div>'+card('',roof?'Vue dans le plan':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   host.querySelectorAll('button').forEach(b=>b.type='button');
