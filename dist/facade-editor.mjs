@@ -11,7 +11,7 @@ export function mountFacade(form,project,old){
  const size=()=>[form.elements.width.valueAsNumber,form.elements.height.valueAsNumber];
  const axis=(list,length)=>list.map((m,i)=>i===0?0:i===list.length-1?length:Number(m.at??length*i/(list.length-1)));
  function markup(list,key,label,length){
-  return '<fieldset><legend>'+label+'</legend>'+list.map((m,i)=>'<div class="form-grid"><label class="field">'+label+' '+(i+1)+' · profilé'+select(project.profiles,m.ref,'data-axis="'+key+'" data-index="'+i+'" data-prop="ref"')+'</label><label class="field">Position (mm)<input type="number" step="any" data-axis="'+key+'" data-index="'+i+'" data-prop="at" value="'+e(axis(list,length)[i])+'" '+(i===0||i===list.length-1?'readonly':'')+'></label></div>').join('')+'<div class="row"><button type="button" data-add="'+key+'">Ajouter</button>'+(list.length>2?'<button type="button" data-remove="'+key+'">Retirer le dernier intermédiaire</button>':'')+'</div></fieldset>';
+  return '<fieldset><legend>'+label+'</legend>'+list.map((m,i)=>'<details class="geometry-member"><summary>'+label+' '+(i+1)+'</summary><div class="form-grid"><label class="field">'+label+' '+(i+1)+' · profilé'+select(project.profiles,m.ref,'data-axis="'+key+'" data-index="'+i+'" data-prop="ref"')+'</label><label class="field">Position (mm)<input type="number" step="any" data-axis="'+key+'" data-index="'+i+'" data-prop="at" value="'+e(axis(list,length)[i])+'" '+(i===0||i===list.length-1?'readonly':'')+'></label></div></details>').join('')+'<div class="row"><button type="button" data-add="'+key+'">Ajouter</button>'+(list.length>2?'<button type="button" data-remove="'+key+'">Retirer le dernier intermédiaire</button>':'')+'</div></fieldset>';
  }
  const card=(number,title,body)=>'<section class="geometry-card"><h3><span>'+number+'</span> '+title+'</h3><div>'+body+'</div></section>';
  function render(){
@@ -19,7 +19,7 @@ export function mountFacade(form,project,old){
   legacy.forEach(el=>{el.disabled=!host.hidden;el.parentElement.hidden=!host.hidden;el.parentElement.style.display=host.hidden?'':'none'});
   if(host.hidden)return;
   const [w,h]=size();
-  host.innerHTML='<div class="facade-editor"><div>'+card('01',isRoof()?'Dimensions de la verrière':'Dimensions de l’élément de façade','<p>'+e(w)+' × '+e(h)+' mm'+(isRoof()?' · dimensions dans le plan de la verrière':' · dimensions entre axes')+'</p>'+(isRoof()?'<label class="field">Inclinaison par rapport à l’horizontale (°)<input type="number" min="0" max="89.99" step="any" data-slope value="'+e(slope)+'"></label>':''))+card('02',isRoof()?'Profilés dans le sens de la pente':'Montants',markup(grid.posts,'posts',isRoof()?'Profilé':'Montant',w))+card('03','Traverses',markup(grid.rails,'rails','Traverse',h))+'</div><div>'+card('04',isRoof()?'Vue dans le plan et profil de pente':'Élévation de la façade','<div data-grid-preview></div>')+'<fieldset><legend>Remplissages par baie</legend>'+grid.posts.slice(1).map((_,i)=>grid.rails.slice(1).map((_,j)=>'<label class="field">Baie '+(i+1)+' · '+(j+1)+select(project.fills,grid.fills[i+':'+j],'data-bay="'+i+':'+j+'"')+'</label>').join('')).join('')+'</fieldset></div></div>';
+  host.innerHTML='<div class="facade-editor"><div>'+card('01',isRoof()?'Dimensions de la verrière':'Dimensions de l’élément de façade','<p>'+e(w)+' × '+e(h)+' mm'+(isRoof()?' · dimensions dans le plan de la verrière':' · dimensions entre axes')+'</p>'+(isRoof()?'<label class="field">Inclinaison par rapport à l’horizontale (°)<input type="number" min="0" max="89.99" step="any" data-slope value="'+e(slope)+'"></label>':''))+card('02',isRoof()?'Profilés dans le sens de la pente':'Montants',markup(grid.posts,'posts',isRoof()?'Profilé':'Montant',w))+card('03','Traverses',markup(grid.rails,'rails','Traverse',h))+card('04','Remplissages',grid.posts.slice(1).map((_,i)=>grid.rails.slice(1).map((_,j)=>'<details class="geometry-member"><summary>R'+(i*(grid.rails.length-1)+j+1)+' · Remplissage</summary><label class="field">Référence du projet'+select(project.fills,grid.fills[i+':'+j],'data-bay="'+i+':'+j+'"')+'</label></details>').join('')).join(''))+'</div><div>'+card('',isRoof()?'Vue dans le plan et profil de pente':'Élévation de la façade','<div data-grid-preview></div>')+'</div></div>';
   draw();
  }
  function draw(){
@@ -31,9 +31,13 @@ export function mountFacade(form,project,old){
   for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++){
    const x=X(xs[i]),y=Y(ys[j+1]),bw=(xs[i+1]-xs[i])*scale,bh=(ys[j+1]-ys[j])*scale;
    shapes+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" fill="'+(grid.fills[i+':'+j]?'#d8e9eb':'#f2f3f4')+'" stroke="#384d57"/>';
-   if(bw>35&&bh>20)shapes+='<text x="'+(x+bw/2)+'" y="'+(y+bh/2)+'" text-anchor="middle" font-size="12">'+(i+1)+' · '+(j+1)+'</text>';
+   if(bw>35&&bh>20)shapes+='<text x="'+(x+bw/2)+'" y="'+(y+bh/2)+'" text-anchor="middle" font-size="12">'+'R'+(i*(ys.length-1)+j+1)+'</text>';
   }
-  target.innerHTML='<svg viewBox="0 0 380 265" role="img" aria-label="Élévation de la trame de façade">'+shapes+'</svg>'+(isRoof()&&Number.isFinite(slope)?roofProfile(h,slope):'');
+  const dim=(x,y,t)=>'<text x="'+x+'" y="'+y+'" font-size="9" text-anchor="middle">'+t+'</text>';
+  for(let i=1;i<xs.length;i++)shapes+=dim((X(xs[i-1])+X(xs[i]))/2,Y(0)+14,Math.round(xs[i]-xs[i-1]));
+  for(let i=1;i<ys.length;i++)shapes+=dim(X(w)+16,(Y(ys[i-1])+Y(ys[i]))/2,Math.round(ys[i]-ys[i-1]));
+  shapes+=dim((X(0)+X(w))/2,Y(0)+30,w+' × '+h+' mm');
+  target.innerHTML='<svg viewBox="0 0 410 275" role="img" aria-label="Élévation de la trame de façade">'+shapes+'</svg>'+(isRoof()&&Number.isFinite(slope)?roofProfile(h,slope):'');
  }
  host.addEventListener('change',e=>{
   const {axis:key,index,prop,bay}=e.target.dataset;

@@ -183,3 +183,5 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 @media print{body.printing-summary #app .summary-column .help{font-size:8px;line-height:1.25}}
 
 .profile-designer .section-preview .profile-sketch{background:#f5f6f3;border:1px solid var(--line);border-radius:4px;padding:10px;margin:0 0 8px}.profile-designer .profile-sketch svg{margin-inline:auto}
+
+.geometry-member{margin:8px 0;border:1px solid var(--line);border-radius:4px}.geometry-member summary{padding:9px;background:#eef2ed;cursor:pointer;font-weight:650}.geometry-member>.form-grid,.geometry-member>.field{padding:8px 10px}.facade-editor>div:nth-child(2){position:sticky;top:0;align-self:start}
