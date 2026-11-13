@@ -78,7 +78,7 @@ function facadeModel(f){
   for(const c of cells){const mx=c.x+c.width/2,my=c.y+c.height/2;
    const l=posts.find(p=>Math.abs(rightEdge(p)-c.x)<eps&&p.y0<=my&&p.y1>=my),r=posts.find(p=>Math.abs(leftEdge(p)-(c.x+c.width))<eps&&p.y0<=my&&p.y1>=my);
    const below=beams.find(b=>Math.abs(beamRange(b)[1]-c.y)<eps&&beamSegments[b.id]?.some(s=>s.x<=mx&&s.x+s.width>=mx)),above=beams.find(b=>Math.abs(beamRange(b)[0]-(c.y+c.height))<eps&&beamSegments[b.id]?.some(s=>s.x<=mx&&s.x+s.width>=mx));
-   c.id=l&&r?l.id+'|'+r.id+'|'+(below?.id||'floor')+'|'+(above?.id||'ceiling'):'cell_'+[c.x,c.y,c.width,c.height].map(v=>Math.round(v*1e6)).join('_');c.left=l?.id;c.right=r?.id;c.name=(l?tag(l):'Bord')+' → '+(r?tag(r):'Bord')+' · '+(below?tag(below):'bas')+' / '+(above?tag(above):'haut');
+   c.id=l&&r?l.id+'|'+r.id+'|'+(below?.id||'floor')+'|'+(above?.id||'ceiling'):'cell_'+[c.x,c.y,c.width,c.height].map(v=>Math.round(v*1e6)).join('_');c.bearingSegment=below&&beamSegments[below.id].find(segment=>segment.x<=mx&&segment.x+segment.width>=mx);c.left=l?.id;c.right=r?.id;c.name=(l?tag(l):'Bord')+' → '+(r?tag(r):'Bord')+' · '+(below?tag(below):'bas')+' / '+(above?tag(above):'haut');
   }
  }
  function memberComponent(m,type,segments){const length=segments.reduce((n,s)=>n+(type==='Montant'?s.height:s.width),0),kgM=profileKgM(m),mass=m.massMode==='section'?kgM*length:componentMass(m.value,m.unit,length,m.face),sum=segments.reduce((v,s)=>{const len=type==='Montant'?s.height:s.width;v.x+=(s.x+s.width/2)*len;v.y+=(s.y+s.height/2)*len;return v},{x:0,y:0});return {id:m.id,tag:tag(m),name:m.name,type,length,face:m.face,mass,kgM:length?mass/length:0,x:length?sum.x/length:0,y:length?sum.y/length:0,value:m.massMode==='section'?kgM:m.value,unit:m.massMode==='section'?'kg/m':m.unit,section:m.massMode==='section'?m.section:undefined,density:m.massMode==='section'?profileDensity(m):undefined,material:m.massMode==='section'?PROFILE_MATERIALS[m.material||'aluminium']?.name:undefined};}
@@ -92,6 +92,20 @@ function facadeModel(f){
   cell.fabricationWidth=cell.width+2*overlap;
   cell.fabricationHeight=cell.height+2*overlap;
   cell.area=cell.fabricationWidth*cell.fabricationHeight;
+  if(cell.fill.bearingMode==='blocks'){
+   const segment=cell.bearingSegment;
+   const left=(cell.fill.leftBlockMm??200)/1000,right=(cell.fill.rightBlockMm??200)/1000;
+   const length=(cell.fill.blockLengthMm??120)/1000;
+   if(!segment)cell.bearingIssue='Aucune traverse sous ce remplissage.';
+   else{
+    const centers=[segment.x+left,segment.x+segment.width-right];
+    const start=Math.max(segment.x,cell.x-overlap),end=Math.min(segment.x+segment.width,cell.x+cell.width+overlap);
+    if(![left,right,length].every(Number.isFinite)||length<=0||centers[0]-length/2<start-eps||
+       centers[1]+length/2>end+eps||centers[1]-centers[0]<length-eps){
+     cell.bearingIssue='Les deux cales doivent tenir sous le remplissage, sur la traverse, sans se chevaucher.';
+    }else cell.bearingBlocks=centers.map(x=>({x,length}));
+   }
+  }
   cell.rate=fillMassRate(cell.fill);cell.mass=cell.rate*cell.area;
   if(!valid(cell.rate)||cell.rate<0||cell.fill.mode!=='manual'&&cell.fill.layers?.some(l=>!valid(l.mm)||l.mm<0||!valid(l.rho)||l.rho<0))issues.push('Vérifier le poids ou la composition du remplissage R'+cell.index+'.');
   components.push({id:cell.id,tag:'R'+cell.index,name:cell.fill.name||'Remplissage R'+cell.index,type:'Remplissage',area:cell.area,rate:cell.rate,mass:cell.mass,x:cell.x+cell.width/2,y:cell.y+cell.height/2,template:cell.fill.mode==='manual'?'Poids surfacique saisi':FILL_TEMPLATES[cell.fill.template]?.name||'Composition personnalisée'});

@@ -100,8 +100,20 @@ export function mountFacade(form,project,old){
  function linkedMember(m,i,kind){
   return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
  }
+ function bearingFields(cell){
+  const fill=cell.fill,id=esc(cell.id),blocks=fill.bearingMode==='blocks';
+  const field=(label,key,initial)=>facadeField(label,'data-bearing-id="'+id+'" data-bearing-key="'+key+'" required',fill[key]??initial,'mm');
+  const selector='<label class="field">Appui du remplissage sur la traverse<select data-bearing-id="'+id+'" data-bearing-key="bearingMode"><option value="linear">Appui linéaire</option><option value="blocks" '+(blocks?'selected':'')+'>Deux cales</option></select></label>';
+  if(!blocks)return selector;
+  const segment=cell.bearingSegment;
+  const beam=segment?'<p>Traverse porteuse '+esc(facadeMemberTag(f.beams.find(b=>b.id===segment.owner)))+' · longueur nette '+fmt(segment.width*perMetre,6)+' '+(unit??'mm')+'</p>':'';
+  return selector+beam+'<div class="fields three">'+field('Bord gauche de la traverse → axe de la cale','leftBlockMm',200)+
+   field('Bord droit de la traverse → axe de la cale','rightBlockMm',200)+field('Longueur de chaque cale','blockLengthMm',120)+
+   '</div><p class="help">Les cales reprennent le poids propre du remplissage.</p>'+
+   (cell.bearingIssue?'<p class="notice error" role="status">'+esc(cell.bearingIssue)+'</p>':'');
+ }
  function linkedFills(m){
-  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+facadeField('Prise en feuillure par bord','data-fill-rebate="'+esc(c.id)+'"',c.fill.rebateMm??0,'mm')+'<p class="help">Ajoutée sur chacun des quatre côtés pour calculer les cotes et le poids.</p></div></details>').join('');
+  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+facadeField('Prise en feuillure par bord','data-fill-rebate="'+esc(c.id)+'"',c.fill.rebateMm??0,'mm')+'<p class="help">Ajoutée sur chacun des quatre côtés pour calculer les cotes et le poids.</p>'+bearingFields(c)+'</div></details>').join('');
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -121,6 +133,13 @@ export function mountFacade(form,project,old){
    if(!el.checkValidity()){el.reportValidity();return;}
    const id=el.dataset.fillRebate;
    f.fills[id].rebateMm=el.value===''?0:el.valueAsNumber*factor;
+   f.openFills={...f.openFills,[id]:true};
+   render();
+  });
+  host.querySelectorAll('[data-bearing-key]').forEach(el=>el.onchange=()=>{
+   if(!el.checkValidity()){el.reportValidity();return;}
+   const id=el.dataset.bearingId,key=el.dataset.bearingKey;
+   f.fills[id][key]=key==='bearingMode'?el.value:el.valueAsNumber*factor;
    f.openFills={...f.openFills,[id]:true};
    render();
   });
@@ -201,6 +220,11 @@ function facadeDiagram(model){
  const {scale,ox,oy,W,H,base}=facadeDrawingMetrics(f),xx=x=>ox+x*scale,yy=y=>base-y*scale,mm=v=>fmt(v*perMetre,6);
  let svg=model.cells.map(c=>`<g data-facade-cell="${esc(c.id)}" role="button" tabindex="0" aria-label="Sélectionner remplissage R${c.index}"><rect x="${xx(c.x)}" y="${yy(c.y+c.height)}" width="${c.width*scale}" height="${c.height*scale}" fill="${c.id===f.activeCell?'#f5d4b7':c.fill.template?.includes('double')||c.fill.template==='triple'?'#c6e1e9':'#d8e1c9'}" stroke="#fff"/><text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)}" text-anchor="middle" font-size="12" fill="#356171">R${c.index}</text>${c.fill.name?`<text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)+14}" text-anchor="middle" font-size="9" fill="#356171">${esc(c.fill.name)}</text>`:''}</g>`).join('');
  svg+=model.solids.map(r=>`<rect x="${xx(r.x)}" y="${yy(r.y+r.height)}" width="${r.width*scale}" height="${r.height*scale}" fill="${r.kind==='post'?'#507168':'#587a70'}"/>`).join('');
+ for(const cell of model.cells){
+  for(const block of cell.bearingBlocks??[]){
+   svg+='<rect x="'+xx(block.x-block.length/2)+'" y="'+(yy(cell.y)-2)+'" width="'+block.length*scale+'" height="4" fill="#b54b2b"><title>Cale · R'+cell.index+'</title></rect>';
+  }
+ }
  const badge=(x,y,label,title)=>`<g class="profile-tag"><title>${esc(title)}</title><rect x="${x-15}" y="${y-8}" width="30" height="16" rx="3" fill="white" stroke="#587a70"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#193d43">${esc(label)}</text></g>`;
  for(const b of model.beams){const mid=(model.postMap[b.start].x+model.postMap[b.end].x)/2;svg+=badge(xx(mid),yy(b.y),facadeMemberTag(b),b.name+' · z = '+mm(b.y)+' mm')}
  for(const p of model.posts)svg+=badge(xx(p.x),yy((p.y0+p.y1)/2),facadeMemberTag(p),p.name+' · y = '+mm(p.x)+' mm');
@@ -291,6 +315,8 @@ function bindFacade(){
   const badAnchor=f.supports.some(a=>!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.x<0||a.x>f.width||a.y<0||a.y>f.height||(a.carries&&f.reactionMethod==='elastic'&&!(a.stiffness>0)));
   if(badAnchor)throw Error('Vérifiez les coordonnées et la rigidité des attaches.');
   if(m.issues.length)throw Error(m.issues[0]);
+  const unsupported=m.cells.find(c=>c.bearingIssue);
+  if(unsupported)throw Error('R'+unsupported.index+' · '+unsupported.bearingIssue);
   if(roof&&!(slope>=0&&slope<=90))throw Error('Indiquez une inclinaison entre 0° (horizontale) et 90° (verticale).');
   if([...f.posts,...f.beams].some(m=>!project.profiles.some(p=>p.id===m.ref))||m.cells.some(c=>!project.fills.some(r=>r.id===f.fills[c.id]?.ref)))throw Error('Sélectionnez les profilés et remplissages du projet.');
   const fills=Object.fromEntries(m.cells.map(c=>[c.id,f.fills[c.id].ref]));
