@@ -3,10 +3,10 @@ import {profiles} from './catalog.mjs';
 import {flatProfiles} from './flats.mjs';
 import {makeFold} from './folded.mjs';
 
-export function sectionSketch(record,section,{compact=false}={}){
+export function sectionOutline(record,section){
  let p;
- try {p=section??(record.fold?makeFold(record.fold,record.grade):profiles[record.catalogSection]??flatProfiles[record.catalogSection]);} catch {return ''}
- if(!p||!(p.b>0&&p.h>0))return '';
+ try {p=section??(record.fold?makeFold(record.fold,record.grade):profiles[record.catalogSection]??flatProfiles[record.catalogSection]);} catch {return null}
+ if(!p||!(p.b>0&&p.h>0))return null;
  const {b,h,t,tw,tf}=p;
  const x=p.shape==='FOLD'?p.yMin:-b/2, y=p.shape==='FOLD'?-p.zMax:-h/2;
  const radius=(value,limit)=>Math.min(Math.max(0,value??0),limit);
@@ -19,6 +19,13 @@ export function sectionSketch(record,section,{compact=false}={}){
   const r=radius(p.r,Math.min((b-tw)/2,(h-2*tf)/2)),l=-tw/2,k=tw/2,u=y+tf,v=y+h-tf,R=x+b;
   shape='<path d="M '+x+' '+y+' H '+R+' V '+u+' H '+(k+r)+' Q '+k+' '+u+' '+k+' '+(u+r)+' V '+(v-r)+' Q '+k+' '+v+' '+(k+r)+' '+v+' H '+R+' V '+(y+h)+' H '+x+' V '+v+' H '+(l-r)+' Q '+l+' '+v+' '+l+' '+(v-r)+' V '+(u+r)+' Q '+l+' '+u+' '+(l-r)+' '+u+' H '+x+' Z"/>';
  }else shape=rect(x,y,b,h);
+ return {p,x,y,shape};
+}
+
+export function sectionSketch(record,section,{compact=false}={}){
+ const outline=sectionOutline(record,section);
+ if(!outline)return '';
+ const {p,x,y,shape}=outline,{b,h,t,tw,tf}=p;
  const scale=[1,2,5,10,20].find(k=>Math.max(b,h)/k<=85)??50;
  const u=scale, line=(a,b,c,d)=>'<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'"/>';
  const text=(a,b,label)=>'<text x="'+a+'" y="'+b+'" font-size="'+(3.3*u)+'" text-anchor="middle">'+label+'</text>';
