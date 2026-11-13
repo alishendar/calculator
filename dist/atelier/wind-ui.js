@@ -75,9 +75,9 @@ function windSituation(){
   const t=WIND_TABLES[state.table];
   return t.openStructure&&!state.manual?'Configuration ouverte du tableau':state.doorState==='closed'?'Bâtiment fermé':state.doorState==='accidental'?'Ouverture accidentelle':'Ouverture maintenue ouverte';
 }
-function windProfileMarkup(){
+function windProfileMarkup(headline=''){
  const p=windProfileDetails(state.h,state.terrain);
- return `<div class="profile-calculation"><b>${fmt(p.ch)}</b><div>cₕ = 1,6 [(z/zɡ)<sup>αᵣ</sup> + 0,375]²</div><div>= 1,6 [(${fmt(p.z,2)}/${fmt(p.zg,0)})<sup>${fmt(p.alpha,2)}</sup> + 0,375]² = <strong>${fmt(p.ch)}</strong></div><small>z = max(h ; ${p.zmin} m) = ${fmt(p.z,2)} m · zɡ = ${p.zg} m · αᵣ = ${fmt(p.alpha,2)}${p.effective!==state.terrain?' · profil III appliqué au-delà de 30 m en IV':''}</small></div>`;
+ return `<div class="profile-calculation">${headline?'<b>'+headline+'</b>':'<b>'+fmt(p.ch)+'</b>'}<div>cₕ = 1,6 [(z/zɡ)<sup>αᵣ</sup> + 0,375]²</div><div>= 1,6 [(${fmt(p.z,2)}/${fmt(p.zg,0)})<sup>${fmt(p.alpha,2)}</sup> + 0,375]² = <strong>${fmt(p.ch)}</strong></div><small>z = max(h ; ${p.zmin} m) = ${fmt(p.z,2)} m · zɡ = ${p.zg} m · αᵣ = ${fmt(p.alpha,2)}${p.effective!==state.terrain?' · profil III appliqué au-delà de 30 m en IV':''}</small></div>`;
 }
 function windMetricsMarkup(rows,showProfile=true){
  const groups=windGroupExtremes(rows),value=(r,label)=>`<div><small>${label}</small><b>${r?fmt(r.p):'—'} <small>kN/m²</small></b>${r?`<span class="metric-case">Zone ${r.zone} · φ ${fmt(r.angle,r.angle%1?1:0)}°</span>`:'<span class="metric-case">Aucun cas de ce signe / aucune surface correspondante</span>'}</div>`;
