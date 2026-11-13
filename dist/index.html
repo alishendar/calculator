@@ -116,6 +116,10 @@ function fields(list,data={}){
 }
 const info=(msg)=>'<p class="note">'+esc(msg)+'</p>';
 const status=(msg='')=>'<p class="status" role="status">'+esc(msg)+'</p>';
+function recordLabel(group,r){
+ const section=group==='profiles'?(r.sectionName||r.catalogSection):'';
+ return section&&section!==r.name?r.name+' · '+section:r.name;
+}
 function summary(group,r,p){
  if(group==='actions')return r.family+' · '+r.value+' '+r.unit;
  if(group==='combos')return r.state+' · '+r.terms.length+' action(s)';
@@ -127,7 +131,7 @@ function summary(group,r,p){
 function collection(group,p,records=p[group],title=schemas[group].title,category=""){
  const s=schemas[group];
  return '<section class="panel"><div class="row between"><h2>'+esc(title)+'</h2>'+(category||group==='actions'||group==='elements'?'<button class="primary compact" data-group="'+group+'" data-category="'+esc(category)+'">Ajouter</button>':'')+'</div>'+
- (records.length?'<ul class="list">'+records.map(r=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
+ (records.length?'<ul class="list">'+records.map(r=>'<li class="row between"><div><strong>'+esc(recordLabel(group,r))+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
 }
 
 
