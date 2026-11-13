@@ -137,7 +137,11 @@ function summary(group,r,p){
  if(group==='actions')return r.family+' · '+r.value+' '+r.unit;
  if(group==='combos')return r.state+' · '+r.terms.length+' action(s)';
  if(group==='profiles')return [r.kind,r.material,r.revision&&'Rév. '+r.revision].filter(Boolean).join(' · ');
- if(group==='fills')return [r.kind,r.thickness&&r.thickness+' mm'].filter(Boolean).join(' · ');
+ if(group==='fills'){
+  const mass=r.glassMass==null||r.glassMass===''?NaN:Number(r.glassMass);
+  const surfaceMass=Number.isFinite(mass)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(mass)+' kg/m²':'';
+  return [r.kind,r.thickness&&r.thickness+' mm',surfaceMass].filter(Boolean).join(' · ');
+ }
  if(r.grid)return [r.kind,r.width+' × '+r.height+' mm',Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
  return [r.kind,r.width+' × '+r.height+' mm',r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
