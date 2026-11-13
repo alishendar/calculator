@@ -88,7 +88,7 @@ export function mountFacade(form,project,old){
   return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
  }
  function linkedFills(m){
-  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.width*1000,1)+' × '+fmt(c.height*1000,1)+' mm</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label><div class="fields">'+facadeField('Largeur de fabrication','data-fill-cell="'+esc(c.id)+'" data-fill-prop="actualWidth"',c.fill.actualWidth,'m')+facadeField('Hauteur de fabrication','data-fill-cell="'+esc(c.id)+'" data-fill-prop="actualHeight"',c.fill.actualHeight,'m')+'</div></div></details>').join('');
+  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.width*1000,1)+' × '+fmt(c.height*1000,1)+' mm</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label></div></details>').join('');
  }
  function render(){
   f.width=dimensions[0].valueAsNumber/1000;f.height=dimensions[1].valueAsNumber/1000;
@@ -113,10 +113,9 @@ export function mountFacade(form,project,old){
   if(roof)$('geometry-slope').onchange=e=>{slope=e.target.valueAsNumber;render()};
   host.querySelectorAll('[data-cut]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.cut;
-   f[key]=cutPosition(input.valueAsNumber,key==='verticalCut'?f.width:f.height);
-   render();
-   host.querySelector('[data-cut="'+key+'"]')?.focus();
+   updateCut(key,input.valueAsNumber,m);
   });
+  host.querySelectorAll('[data-cut-slider]').forEach(slider=>slider.oninput=()=>updateCut(slider.dataset.cutSlider,slider.valueAsNumber,m));
   bindFacade();
   host.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills={...f.openFills,[f.activeCell]:true};render();host.querySelector('[data-fill-editor="'+CSS.escape(f.activeCell)+'"]')?.scrollIntoView({block:'nearest'})}});
  }
@@ -128,15 +127,29 @@ function facadeMemberTag(m){return ({left:'MG',right:'MD',bottom:'TI',top:'TS'})
 function cutPosition(value,extent){
  return Number.isFinite(value)?Math.max(0,Math.min(extent*1000,value)):extent*500;
 }
+function updateCut(key,value,model){
+ const position=cutPosition(value,key==='verticalCut'?f.width:f.height);
+ f[key]=position;
+ host.querySelector('[data-cut="'+key+'"]').value=position;
+ host.querySelector('[data-cut-slider="'+key+'"]').value=position;
+ const {scale,ox,oy,W,base}=facadeDrawingMetrics(f);
+ host.querySelector('[data-facade-cuts]').outerHTML=cutOverlay(model,x=>ox+x*scale,y=>base-y*scale,ox,oy,W,base);
+}
+function cutSlider(key,extent,label,vertical=false){
+ return '<input type="range" data-cut-slider="'+key+'" min="0" max="'+extent*1000+'" step="any" value="'+cutPosition(f[key],extent)+'" aria-label="'+label+'" style="accent-color:#007f84;'+(vertical?'writing-mode:vertical-lr;direction:rtl;height:7rem':'width:100%')+'">';
+}
 function cutControls(){
  return '<div class="pad"><div class="fields">'+
- facadeField('Coupe verticale B–B · depuis la gauche','data-cut="verticalCut" max="'+f.width*1000+'"',cutPosition(f.verticalCut,f.width),'mm')+
- facadeField('Coupe horizontale A–A · depuis le bas','data-cut="horizontalCut" max="'+f.height*1000+'"',cutPosition(f.horizontalCut,f.height),'mm')+
+ facadeField('Coupe verticale B–B · depuis la gauche','data-cut="verticalCut" max="'+f.width*1000+'"',cutPosition(f.verticalCut,f.width),'mm')+cutSlider('verticalCut',f.width,'Déplacer la coupe verticale B–B de gauche à droite')+
+ facadeField('Coupe horizontale A–A · depuis le bas','data-cut="horizontalCut" max="'+f.height*1000+'"',cutPosition(f.horizontalCut,f.height),'mm')+cutSlider('horizontalCut',f.height,'Déplacer la coupe horizontale A–A de bas en haut',true)+
  '</div></div>';
 }
 function facadeDrawingMetrics(f){
  const scale=Math.min(420/f.width,310/f.height),ox=roof?55:140,oy=roof?60:145;
  return {scale,ox,oy,W:f.width*scale,H:f.height*scale,base:oy+f.height*scale};
+}
+function cutOverlay(...args){
+ return '<g data-facade-cuts="">'+facadeCuts(...args)+'</g>';
 }
 function facadeCuts(model,xx,yy,ox,oy,W,base){
  const x=cutPosition(f.verticalCut,f.width)/1000,y=cutPosition(f.horizontalCut,f.height)/1000;
@@ -190,7 +203,7 @@ function facadeDiagram(model){
  const positions=[...model.posts.map(p=>({tag:facadeMemberTag(p),name:p.name,position:'y = '+mm(p.x),span:p.spanMode==='between'?facadeMemberTag(model.beamMap[p.startBeam||'bottom'])+' → '+facadeMemberTag(model.beamMap[p.endBeam||'top']):'TI → TS (continu)'})),...model.beams.map(b=>({tag:facadeMemberTag(b),name:b.name,position:'z = '+mm(b.y),span:facadeMemberTag(model.postMap[b.start])+' → '+facadeMemberTag(model.postMap[b.end])}))];
  const axisX=20,axisY=base+67;
  svg+=`<g class="facade-axes" stroke="#b54b2b" stroke-width="1.6" fill="none"><path d="M${axisX} ${axisY-38}V${axisY}H${axisX+38}"/><path d="M${axisX-3} ${axisY-32}L${axisX} ${axisY-38}L${axisX+3} ${axisY-32}M${axisX+32} ${axisY-3}L${axisX+38} ${axisY}L${axisX+32} ${axisY+3}"/></g><g fill="#b54b2b" font-size="11"><text x="${axisX+43}" y="${axisY+4}">y</text><text x="${axisX-4}" y="${axisY-44}">z</text></g><text x="${ox-13}" y="${base+14}" fill="#607d72" font-size="9">O</text>`;
- if(!roof)svg+=facadeCuts(model,xx,yy,ox,oy,W,base);
+ if(!roof)svg+=cutOverlay(model,xx,yy,ox,oy,W,base);
  const placement=(f.supports||[]).find(a=>a.id===facadePlacementId);
  return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+ox+190} ${H+oy+120}" role="img" aria-label="Élévation de façade cotée en millimètres, positions des montants et traverses"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Les symboles d’attache indiquent le type d’appui. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · mm</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x*1000,1)}</td><td>${fmt(a.y*1000,1)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
 }
@@ -210,7 +223,7 @@ function reactionResults(f,model){
 function facadeComponentsTable(model){return `<table class="component-table"><thead><tr><th>Repère / élément</th><th>Quantité nette</th><th>Poids retenu</th><th>Masse<br>kg</th><th>Poids<br>kN</th></tr></thead><tbody>${model.components.map(c=>`<tr><td><b>${esc(c.tag)}</b> · ${esc(c.name)}<span class="case-label">${esc(c.type)}${c.material?' · '+esc(c.material)+' · A '+fmt(c.section,0)+' mm² · ρ '+fmt(c.density,0)+' kg/m³':c.template?' · '+esc(c.template):''}</span></td><td>${c.length!==undefined?fmt(c.length,3)+' m':c.area!==undefined?fmt(c.area,3)+' m²':c.percent!==undefined?fmt(c.percent,2)+' % de la masse hors accessoires':'Forfait'}</td><td>${c.value!==undefined?fmt(c.value,3)+' '+c.unit:c.rate!==undefined?fmt(c.rate,2)+' kg/m²':c.percent!==undefined?fmt(c.percent,2)+' %':'—'}</td><td>${fmt(c.mass,2)}</td><td>${fmt(c.mass*GRAVITY/1000,3)}</td></tr>`).join('')}<tr class="totalrow"><td colspan="3">Total · poids propre caractéristique</td><td>${fmt(model.mass,2)}</td><td>${fmt(model.weight,3)}</td></tr></tbody></table>`}
 function bindFacade(){
  if(state.tab!=='dead'||state.deadMode!=='facade')return;
- const f=state.facade,update=()=>{persist();render()},fillFor=el=>f.fills[el.dataset.fillCell];
+ const f=state.facade,update=()=>{persist();render()};
  document.querySelectorAll('[data-member-editor]').forEach(el=>el.ontoggle=()=>{f.openMembers=f.openMembers||{};f.openMembers[el.dataset.memberEditor]=el.open;persist()});
  document.querySelectorAll('[data-fill-editor]').forEach(el=>el.ontoggle=()=>{f.openFills=f.openFills||{};f.openFills[el.dataset.fillEditor]=el.open;persist()});
  document.querySelectorAll('[data-support-editor]').forEach(el=>el.ontoggle=()=>{f.openSupports=f.openSupports||{};f.openSupports[el.dataset.supportEditor]=el.open;persist()});
@@ -226,7 +239,6 @@ function bindFacade(){
  if($('post-add'))$('post-add').onclick=()=>{const n=Math.max(0,...f.posts.map(p=>parseInt(p.id.slice(1))||0))+1,ordered=[0,...f.posts.filter(p=>!['left','right'].includes(p.id)).map(p=>p.x),f.width].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<ordered.length-1;i++)if(ordered[i+1]-ordered[i]>best[1]-best[0])best=[ordered[i],ordered[i+1]];f.posts.push({id:'m'+n,name:'Montant intermédiaire '+n,x:(best[0]+best[1])/2,face:.05,value:2,unit:'kg/m',spanMode:'full',startBeam:'bottom',endBeam:'top'});update()};
  if($('beam-add'))$('beam-add').onclick=()=>{const n=Math.max(0,...f.beams.map(p=>parseInt(p.id.slice(1))||0))+1,levels=[...new Set([0,f.height,...f.beams.filter(b=>!['top','bottom'].includes(b.id)).map(b=>b.y)])].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<levels.length-1;i++)if(levels[i+1]-levels[i]>best[1]-best[0])best=[levels[i],levels[i+1]];f.beams.push({id:'t'+n,name:'Traverse intermédiaire '+n,y:(best[0]+best[1])/2,start:'left',end:'right',face:.05,value:2,unit:'kg/m'});update()};
  document.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills=f.openFills||{};f.openFills[f.activeCell]=true;update()};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
- document.querySelectorAll('[data-fill-prop]').forEach(el=>el.onchange=()=>{const fill=fillFor(el);if(!fill)return;const p=el.dataset.fillProp;fill[p]=el.value===''?null:Number(el.value);update()});
  if($('reaction-method'))$('reaction-method').onchange=e=>{f.reactionMethod=e.target.value;update()};
  if($('facade-gamma'))$('facade-gamma').onchange=e=>{f.gammaG=+e.target.value;update()};
  if($('support-add'))$('support-add').onclick=()=>{f.supports=f.supports||[];const n=Math.max(0,...f.supports.map(a=>+a.id.slice(1)||0))+1;f.openSupports=f.openSupports||{};f.openSupports['a'+n]=true;f.supports.push({id:'a'+n,name:'Attache '+n,x:f.width/2,y:0,stiffness:1,carries:true});update()};

@@ -86,7 +86,6 @@ function facadeModel(f){
  for(const b of beams)components.push(memberComponent(b,'Traverse',beamSegments[b.id]||[]));
  cells.forEach((cell,i)=>{
   cell.index=i+1;cell.area=cell.width*cell.height;cell.fill=f.fills[cell.id]||{mode:'composition',template:f.defaultTemplate};cell.visibleArea=cell.area;
-  if(cell.fill.actualWidth||cell.fill.actualHeight){if(!(cell.fill.actualWidth>0&&cell.fill.actualHeight>0))issues.push('Renseigner les deux dimensions de fabrication du remplissage '+cell.index+'.');else cell.area=cell.fill.actualWidth*cell.fill.actualHeight;}
   cell.rate=fillMassRate(cell.fill);cell.mass=cell.rate*cell.area;
   if(!valid(cell.rate)||cell.rate<0||cell.fill.mode!=='manual'&&cell.fill.layers?.some(l=>!valid(l.mm)||l.mm<0||!valid(l.rho)||l.rho<0))issues.push('Vérifier le poids ou la composition du remplissage R'+cell.index+'.');
   components.push({id:cell.id,tag:'R'+cell.index,name:cell.fill.name||'Remplissage R'+cell.index,type:'Remplissage',area:cell.area,rate:cell.rate,mass:cell.mass,x:cell.x+cell.width/2,y:cell.y+cell.height/2,template:cell.fill.mode==='manual'?'Poids surfacique saisi':FILL_TEMPLATES[cell.fill.template]?.name||'Composition personnalisée'});
