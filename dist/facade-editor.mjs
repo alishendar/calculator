@@ -112,8 +112,14 @@ export function mountFacade(form,project,old){
    '</div><p class="help">Les cales reprennent le poids propre du remplissage.</p>'+
    (cell.bearingIssue?'<p class="notice error" role="status">'+esc(cell.bearingIssue)+'</p>':'');
  }
+ function rebateFields(cell){
+  const {fill}=cell,id=esc(cell.id),uniform=fill.rebateMm??0;
+  const toggle='<label class="check"><input type="checkbox" data-rebate-toggle="'+id+'" '+(fill.customRebate?'checked':'')+'> Prise en feuillure différente selon le côté</label>';
+  if(!fill.customRebate)return toggle+facadeField('Prise en feuillure par bord','data-fill-rebate="'+id+'"',uniform,'mm');
+  return toggle+'<div class="fields">'+[['left','Gauche'],['right','Droite'],['bottom','Bas'],['top','Haut']].map(([key,label])=>facadeField('Prise en feuillure · '+label,'data-fill-rebate="'+id+'" data-rebate-side="'+key+'"',fill.rebateSides?.[key]??uniform,'mm')).join('')+'</div>';
+ }
  function linkedFills(m){
-  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+facadeField('Prise en feuillure par bord','data-fill-rebate="'+esc(c.id)+'"',c.fill.rebateMm??0,'mm')+'<p class="help">Ajoutée sur chacun des quatre côtés pour calculer les cotes et le poids.</p>'+bearingFields(c)+'</div></details>').join('');
+  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+rebateFields(c)+bearingFields(c)+'</div></details>').join('');
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -129,10 +135,18 @@ export function mountFacade(form,project,old){
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   host.querySelectorAll('button').forEach(b=>b.type='button');
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
+  host.querySelectorAll('[data-rebate-toggle]').forEach(el=>el.onchange=()=>{
+   const id=el.dataset.rebateToggle;
+   f.fills[id].customRebate=el.checked;
+   f.openFills={...f.openFills,[id]:true};
+   render();
+  });
   host.querySelectorAll('[data-fill-rebate]').forEach(el=>el.onchange=()=>{
    if(!el.checkValidity()){el.reportValidity();return;}
    const id=el.dataset.fillRebate;
-   f.fills[id].rebateMm=el.value===''?0:el.valueAsNumber*factor;
+   const value=el.value===''?0:el.valueAsNumber*factor,side=el.dataset.rebateSide;
+   if(side)f.fills[id].rebateSides={...f.fills[id].rebateSides,[side]:value};
+   else f.fills[id].rebateMm=value;
    f.openFills={...f.openFills,[id]:true};
    render();
   });
@@ -222,7 +236,7 @@ function facadeDiagram(model){
  svg+=model.solids.map(r=>`<rect x="${xx(r.x)}" y="${yy(r.y+r.height)}" width="${r.width*scale}" height="${r.height*scale}" fill="${r.kind==='post'?'#507168':'#587a70'}"/>`).join('');
  for(const cell of model.cells){
   for(const block of cell.bearingBlocks??[]){
-   svg+='<rect x="'+xx(block.x-block.length/2)+'" y="'+(yy(cell.y)-2)+'" width="'+block.length*scale+'" height="4" fill="#b54b2b"><title>Cale · R'+cell.index+'</title></rect>';
+   svg+='<rect x="'+xx(block.x-block.length/2)+'" y="'+(yy(cell.y)-2)+'" width="'+block.length*scale+'" height="4" fill="#b54b2b" stroke="#fff" stroke-width=".5" pointer-events="none"><title>Cale · R'+cell.index+'</title></rect>';
   }
  }
  const badge=(x,y,label,title)=>`<g class="profile-tag"><title>${esc(title)}</title><rect x="${x-15}" y="${y-8}" width="30" height="16" rx="3" fill="white" stroke="#587a70"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#193d43">${esc(label)}</text></g>`;

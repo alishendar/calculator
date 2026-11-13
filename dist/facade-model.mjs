@@ -87,10 +87,11 @@ function facadeModel(f){
  cells.forEach((cell,i)=>{
   cell.index=i+1;cell.area=cell.width*cell.height;cell.fill=f.fills[cell.id]||{mode:'composition',template:f.defaultTemplate};cell.visibleArea=cell.area;
   const rebate=cell.fill.rebateMm??0;
-  if(!valid(rebate)||rebate<0)issues.push('Vérifier la prise en feuillure du remplissage R'+cell.index+'.');
-  const overlap=valid(rebate)&&rebate>=0?rebate/1000:0;
-  cell.fabricationWidth=cell.width+2*overlap;
-  cell.fabricationHeight=cell.height+2*overlap;
+  const values=['left','right','bottom','top'].map(side=>cell.fill.customRebate?cell.fill.rebateSides?.[side]??rebate:rebate);
+  if(values.some(value=>!valid(value)||value<0))issues.push('Vérifier la prise en feuillure du remplissage R'+cell.index+'.');
+  const [leftOverlap,rightOverlap,bottomOverlap,topOverlap]=values.map(value=>valid(value)&&value>=0?value/1000:0);
+  cell.fabricationWidth=cell.width+leftOverlap+rightOverlap;
+  cell.fabricationHeight=cell.height+bottomOverlap+topOverlap;
   cell.area=cell.fabricationWidth*cell.fabricationHeight;
   if(cell.fill.bearingMode==='blocks'){
    const segment=cell.bearingSegment;
@@ -99,7 +100,7 @@ function facadeModel(f){
    if(!segment)cell.bearingIssue='Aucune traverse sous ce remplissage.';
    else{
     const centers=[segment.x+left,segment.x+segment.width-right];
-    const start=Math.max(segment.x,cell.x-overlap),end=Math.min(segment.x+segment.width,cell.x+cell.width+overlap);
+    const start=Math.max(segment.x,cell.x-leftOverlap),end=Math.min(segment.x+segment.width,cell.x+cell.width+rightOverlap);
     if(![left,right,length].every(Number.isFinite)||length<=0||centers[0]-length/2<start-eps||
        centers[1]+length/2>end+eps||centers[1]-centers[0]<length-eps){
      cell.bearingIssue='Les deux cales doivent tenir sous le remplissage, sur la traverse, sans se chevaucher.';
@@ -108,7 +109,7 @@ function facadeModel(f){
   }
   cell.rate=fillMassRate(cell.fill);cell.mass=cell.rate*cell.area;
   if(!valid(cell.rate)||cell.rate<0||cell.fill.mode!=='manual'&&cell.fill.layers?.some(l=>!valid(l.mm)||l.mm<0||!valid(l.rho)||l.rho<0))issues.push('Vérifier le poids ou la composition du remplissage R'+cell.index+'.');
-  components.push({id:cell.id,tag:'R'+cell.index,name:cell.fill.name||'Remplissage R'+cell.index,type:'Remplissage',area:cell.area,rate:cell.rate,mass:cell.mass,x:cell.x+cell.width/2,y:cell.y+cell.height/2,template:cell.fill.mode==='manual'?'Poids surfacique saisi':FILL_TEMPLATES[cell.fill.template]?.name||'Composition personnalisée'});
+  components.push({id:cell.id,tag:'R'+cell.index,name:cell.fill.name||'Remplissage R'+cell.index,type:'Remplissage',area:cell.area,rate:cell.rate,mass:cell.mass,x:cell.x+(cell.width+rightOverlap-leftOverlap)/2,y:cell.y+(cell.height+topOverlap-bottomOverlap)/2,template:cell.fill.mode==='manual'?'Poids surfacique saisi':FILL_TEMPLATES[cell.fill.template]?.name||'Composition personnalisée'});
  });
  const baseMass=components.reduce((sum,c)=>sum+c.mass,0),cg=baseMass>0?{x:components.reduce((v,c)=>v+c.mass*c.x,0)/baseMass,y:components.reduce((v,c)=>v+c.mass*c.y,0)/baseMass}:{x:f.width/2,y:f.height/2},accessoryMass=baseMass*(f.extraPercent??0)/100;
  if(f.extraPercent)components.push({name:'Accessoires / quincaillerie / autres',tag:'ACC',type:'Complément',percent:f.extraPercent,mass:accessoryMass,x:cg.x,y:cg.y});
