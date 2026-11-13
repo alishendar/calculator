@@ -112,3 +112,6 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
  body.printing-summary #sia-workspace #app .cardhead :is(h2,.ref){color:white}
  body.printing-summary #sia-workspace #app table th{background:#e5eee7;color:#173942}
 }
+
+.summary-wind-group{min-width:0}.summary-wind-group svg{max-width:100%;height:auto}
+@media print{body.printing-summary #app .summary-wind-group figure{margin:1mm 0}body.printing-summary #app .summary-wind-group svg{max-height:48mm}}
