@@ -181,3 +181,5 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 }
 
 @media print{body.printing-summary #app .summary-column .help{font-size:8px;line-height:1.25}}
+
+.profile-designer .section-preview .profile-sketch{background:#f5f6f3;border:1px solid var(--line);border-radius:4px;padding:10px;margin:0 0 8px}.profile-designer .profile-sketch svg{margin-inline:auto}

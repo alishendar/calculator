@@ -1,3 +1,4 @@
+import {sectionSketch} from './sketch.mjs';
 
 import {profiles as catalog} from './catalog.mjs';
 import {flatProfiles} from './flats.mjs';
@@ -58,6 +59,7 @@ export function mountProfileDesigner(host,folded,previous){
    const {selected,reference,record:r}=read();
    const fmt=new Intl.NumberFormat(document.documentElement.lang||'fr-CH',{maximumFractionDigits:3});
    const entries=(target,rows)=>{for(const [label,value,unit] of rows){const line=document.createElement('div');line.textContent=label+' : '+(value==null?'—':fmt.format(value)+' '+unit);target.append(line)}};
+   if(folded)preview.innerHTML=sectionSketch(r,selected);
    entries(preview,[['A',selected.A,'cm²'],['Iy',selected.Iy,'cm⁴'],['Iz',selected.Iz,'cm⁴'],['Wy',selected.Wy,'cm³'],['Wz',selected.Wz,'cm³'],['Masse linéique',r.mass,'kg/m'],...(folded?[['Épaisseur',selected.t,'mm'],['Rayon intérieur',selected.ri,'mm'],['Développé de la section',selected.fabrication.developed,'mm']]:[])]);
    entries(properties,[['E',r.E,'MPa'],['fᵧ / Rₚ₀,₂',r.fy,'MPa'],['ρ',r.rho,'kg/m³'],['ν',r.nu,'']]);
    if(reference&&!reference.valid)warning.textContent=reference.note;
