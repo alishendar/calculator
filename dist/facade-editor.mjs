@@ -8,6 +8,7 @@ export function mountFacade(form,project,old){
  const grid=structuredClone(old.grid??{posts:[{ref:old.profile??''},{ref:old.profile??''}],rails:[{ref:old.secondary??''},{ref:old.secondary??''}],fills:{'0:0':old.fill??''}});
  const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
  const select=(rows,value,attr)=>'<select '+attr+'><option value="">Sélectionner</option>'+rows.map(r=>'<option value="'+e(r.id)+'"'+(r.id===value?' selected':'')+'>'+e(r.name+(r.sectionName?' · '+r.sectionName:''))+'</option>').join('')+'</select>';
+ const dimensions=['width','height'].map(key=>form.elements[key].parentElement);
  const size=()=>[form.elements.width.valueAsNumber,form.elements.height.valueAsNumber];
  const axis=(list,length)=>list.map((m,i)=>i===0?0:i===list.length-1?length:Number(m.at??length*i/(list.length-1)));
  function markup(list,key,label,length){
@@ -19,12 +20,15 @@ export function mountFacade(form,project,old){
   legacy.forEach(el=>{el.disabled=!host.hidden;el.parentElement.hidden=!host.hidden;el.parentElement.style.display=host.hidden?'':'none'});
   if(host.hidden)return;
   const [w,h]=size();
-  host.innerHTML='<div class="facade-editor"><div>'+card('01',isRoof()?'Dimensions de la verrière':'Dimensions de l’élément de façade','<p>'+e(w)+' × '+e(h)+' mm'+(isRoof()?' · dimensions dans le plan de la verrière':' · dimensions entre axes')+'</p>'+(isRoof()?'<label class="field">Inclinaison par rapport à l’horizontale (°)<input type="number" min="0" max="89.99" step="any" data-slope value="'+e(slope)+'"></label>':''))+card('02',isRoof()?'Profilés dans le sens de la pente':'Montants',markup(grid.posts,'posts',isRoof()?'Profilé':'Montant',w))+card('03','Traverses',markup(grid.rails,'rails','Traverse',h))+card('04','Remplissages',grid.posts.slice(1).map((_,i)=>grid.rails.slice(1).map((_,j)=>'<details class="geometry-member"><summary>R'+(i*(grid.rails.length-1)+j+1)+' · Remplissage</summary><label class="field">Référence du projet'+select(project.fills,grid.fills[i+':'+j],'data-bay="'+i+':'+j+'"')+'</label></details>').join('')).join(''))+'</div><div>'+card('',isRoof()?'Vue dans le plan et profil de pente':'Élévation de la façade','<div data-grid-preview></div>')+'</div></div>';
+  dimensions.forEach(el=>el.remove());
+  host.innerHTML='<div class="facade-editor"><div>'+card('01',isRoof()?'Dimensions de la verrière':'Dimensions de l’élément de façade','<div class="form-grid" data-dimension-fields></div>'+(isRoof()?'<label class="field">Inclinaison par rapport à l’horizontale (°)<input type="number" min="0" max="89.99" step="any" data-slope value="'+e(slope)+'"></label>':''))+card('02',isRoof()?'Profilés dans le sens de la pente':'Montants',markup(grid.posts,'posts',isRoof()?'Profilé':'Montant',w))+card('03','Traverses',markup(grid.rails,'rails','Traverse',h))+card('04','Remplissages',grid.posts.slice(1).map((_,i)=>grid.rails.slice(1).map((_,j)=>'<details class="geometry-member"><summary>R'+(i*(grid.rails.length-1)+j+1)+' · Remplissage</summary><label class="field">Référence du projet'+select(project.fills,grid.fills[i+':'+j],'data-bay="'+i+':'+j+'"')+'</label></details>').join('')).join(''))+'</div><div>'+card('',isRoof()?'Vue dans le plan et profil de pente':'Élévation de la façade','<div data-grid-preview></div>')+'</div></div>';
+  host.querySelector('[data-dimension-fields]').append(...dimensions);
   draw();
  }
  function draw(){
   const [w,h]=size(), xs=axis(grid.posts,w),ys=axis(grid.rails,h), target=host.querySelector('[data-grid-preview]');
   if(!target)return;
+  if(!(w>0&&h>0)){target.textContent='Renseignez la largeur et la hauteur pour afficher la trame.';return;}
   if(![xs,ys].every(a=>a.every((v,i)=>Number.isFinite(v)&&(i===0||v>a[i-1])))){target.textContent='Vérifiez les dimensions et l’ordre des positions.';return;}
   const scale=Math.min(340/w,220/h), X=x=>20+x*scale,Y=y=>20+(h-y)*scale;
   let shapes='';
