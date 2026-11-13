@@ -26,3 +26,26 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 #sia-workspace #app .grid>*{min-width:0}
 #sia-workspace .load-summary-values dt{min-width:0;overflow-wrap:anywhere}
 @media screen and (max-width:1050px){#sia-workspace #app .grid{grid-template-columns:minmax(0,1fr)}}
+
+.summary-print-heading{display:none}
+@media print{
+ body.printing-summary #sia-workspace .summary-print-heading{display:block;margin:0 0 6mm}
+ body.printing-summary #sia-workspace .summary-print-heading h1{margin:2mm 0}
+ body.printing-summary #sia-workspace .title{display:none!important}
+ body.printing-summary #sia-workspace>main{padding:0;margin:0;width:100%}
+ body.printing-summary #sia-workspace #app .grid{display:block}
+ body.printing-summary #sia-workspace #app .card{break-inside:auto;overflow:visible;margin:0 0 4mm}
+ body.printing-summary #sia-workspace #app .cardhead{break-after:avoid;padding:2mm 3mm}
+ body.printing-summary #sia-workspace #app .pad{padding:2mm 3mm}
+ body.printing-summary #sia-workspace .load-summary-values>div{break-inside:avoid;padding:1mm 0}
+}
+
+.load-print-details{display:none}
+@media print{
+ body.printing-all-loads #all-load-reports{display:block}
+ .load-print-module{break-before:page}
+ .load-print-module h2{break-after:avoid}
+ .load-print-module .print-sheet{height:auto!important;min-height:0!important;overflow:visible!important;break-after:page}
+ .load-print-module .print-sheet:last-child{break-after:auto}
+ .load-print-module .print-sheet-content{transform:none!important}
+}
