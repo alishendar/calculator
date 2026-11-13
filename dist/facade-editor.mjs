@@ -2,6 +2,40 @@ import {sectionOutline} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
 import {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
 
+const supportDofs=['ux','uy','uz','rx','ry','rz'];
+const supportTypes={
+ fixed:['Rotule fixe',['ux','uy','uz']],
+ roller:['Rotule mobile · Y et Z',['uy','uz']],
+ fork:['Fourche',['uy','uz','rx']],
+ clamp:['Encastrement',supportDofs],
+ guide:['Guide horizontal',['uy']],
+ custom:['Personnalisé',[]]
+};
+const supportType=a=>a.type??(a.carries===false?'guide':'fixed');
+const supportLocks=a=>a.locks??supportTypes[supportType(a)][1];
+
+export function supportSymbol(type,x,y){
+ const triangle='<path d="M0 0L-9 14H9Z"/>';
+ const wheels='<circle cx="-4.5" cy="17" r="2"/><circle cx="4.5" cy="17" r="2"/>';
+ const shapes={
+  fixed:triangle,
+  roller:triangle+wheels,
+  fork:triangle+'<path d="M-10 4V-3H10V4"/>',
+  clamp:'<path d="M-10 2H10M-9 2l-4 6m9-6l-4 6m9-6l-4 6m9-6l-4 6m9-6l-4 6"/>',
+  guide:'<g transform="rotate(-90)">'+triangle+wheels+'</g>',
+  custom:'<path d="M0 -5L5 0L0 5L-5 0Z"/>'
+ };
+ return '<g transform="translate('+x+' '+y+')" fill="white" stroke="#007f84" stroke-width="1.35">'+(shapes[type]??shapes.custom)+'</g>';
+}
+
+function supportControls(a,attr){
+ const options=Object.entries(supportTypes).map(([key,[label]])=>
+  '<option value="'+key+'" '+(supportType(a)===key?'selected':'')+'>'+label+'</option>').join('');
+ const checks=supportDofs.map((d,i)=>
+  '<label class="check"><input type="checkbox" '+attr(d)+' '+(supportLocks(a).includes(d)?'checked':'')+'>'+['ux','uy','uz','θx','θy','θz'][i]+'</label>').join('');
+ return '<label class="field">Type d’appui<select '+attr('type')+'>'+options+'</select></label><div style="display:flex;flex-wrap:wrap;gap:8px">'+checks+'</div><p class="help">Cases cochées = déplacements ou rotations bloqués. Le calcul des réactions verticales au poids propre utilise le blocage uz.</p>';
+}
+
 export function mountFacade(form,project,old){
  const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
  if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
@@ -61,7 +95,7 @@ export function mountFacade(form,project,old){
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post')).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
    card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam')).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
    card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
-   '</div><div>'+card('',roof?'Verrière · vue 3D et plan':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+sectionPicker+(roof&&m&&!m.issues.length&&slope>=0&&slope<=90?roofView(m,f.width,f.height,slope,selected,profile):selected?sectionView(selected,profile):'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
+   '</div><div>'+card('',roof?'Verrière · vue 3D et plan':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+sectionPicker+(roof&&m&&!m.issues.length&&slope>=0&&slope<=90?roofView(m,f.width,f.height,slope,selected,profile,f.supports):selected?sectionView(selected,profile):'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   host.querySelectorAll('button').forEach(b=>b.type='button');
@@ -92,7 +126,7 @@ function facadeDiagram(model){
  svg+=positionsX.map(x=>`<text x="${xx(x)}" y="${oy-15}" text-anchor="middle" font-size="9" fill="#607d72">y ${mm(x)}</text>`).join('');
  for(const a of f.supports||[])if(Number.isFinite(a.x)&&Number.isFinite(a.y)){
  const {cx,cy}=facadeSupportSvgPoint(a,f),label=esc(a.id.toUpperCase()),overlaps=(f.supports||[]).filter(b=>b.id!==a.id&&Math.abs(b.x-a.x)<.0005&&Math.abs(b.y-a.y)<.0005),offset=(f.supports||[]).filter(b=>b.x===a.x&&b.y===a.y).findIndex(b=>b.id===a.id)*15;
- svg+=`<g class="support-marker" data-support-marker="${esc(a.id)}" data-y-mm="${a.x*1000}" data-z-mm="${a.y*1000}"><title>${label} : y = ${fmt(a.x*1000,1)} mm ; z = ${fmt(a.y*1000,1)} mm${overlaps.length?' · superposé à '+overlaps.map(b=>esc(b.id.toUpperCase())).join(', '):''}</title><path d="M${cx} ${yy(0)}V${cy}H${xx(0)}" stroke="#dc653e" stroke-width=".7" stroke-dasharray="3 3" opacity=".65" fill="none" pointer-events="none"/><circle cx="${cx}" cy="${cy}" r="5" fill="${a.carries===false?'white':'#dc653e'}" stroke="#bc4b29" stroke-width="1.5"/><text x="${cx+(a.x>f.width/2?-10:10)}" y="${cy-11-offset}" text-anchor="${a.x>f.width/2?'end':'start'}" font-size="10" fill="#b54b2b">${label}</text></g>`;
+ svg+=`<g class="support-marker" data-support-marker="${esc(a.id)}" data-y-mm="${a.x*1000}" data-z-mm="${a.y*1000}"><title>${label} : y = ${fmt(a.x*1000,1)} mm ; z = ${fmt(a.y*1000,1)} mm${overlaps.length?' · superposé à '+overlaps.map(b=>esc(b.id.toUpperCase())).join(', '):''}</title><path d="M${cx} ${yy(0)}V${cy}H${xx(0)}" stroke="#dc653e" stroke-width=".7" stroke-dasharray="3 3" opacity=".65" fill="none" pointer-events="none"/>${supportSymbol(supportType(a),cx,cy)}<text x="${cx+(a.x>f.width/2?-10:10)}" y="${cy-11-offset}" text-anchor="${a.x>f.width/2?'end':'start'}" font-size="10" fill="#b54b2b">${label}</text></g>`;
  }
  const line=(x1,y1,x2,y2)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#81978b" stroke-width=".8"/>`;
  const bottom=yy(0)+35;
@@ -103,7 +137,7 @@ function facadeDiagram(model){
  const axisX=20,axisY=base+67;
  svg+=`<g class="facade-axes" stroke="#b54b2b" stroke-width="1.6" fill="none"><path d="M${axisX} ${axisY-38}V${axisY}H${axisX+38}"/><path d="M${axisX-3} ${axisY-32}L${axisX} ${axisY-38}L${axisX+3} ${axisY-32}M${axisX+32} ${axisY-3}L${axisX+38} ${axisY}L${axisX+32} ${axisY+3}"/></g><g fill="#b54b2b" font-size="11"><text x="${axisX+43}" y="${axisY+4}">y</text><text x="${axisX-4}" y="${axisY-44}">z</text></g><text x="${ox-13}" y="${base+14}" fill="#607d72" font-size="9">O</text>`;
  const placement=(f.supports||[]).find(a=>a.id===facadePlacementId);
- return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+245} ${H+180}" role="img" aria-label="Élévation de façade cotée en millimètres, positions des montants et traverses"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Attaches : ● porteur, ○ guide. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · mm</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x*1000,1)}</td><td>${fmt(a.y*1000,1)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
+ return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+245} ${H+180}" role="img" aria-label="Élévation de façade cotée en millimètres, positions des montants et traverses"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Les symboles d’attache indiquent le type d’appui. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · mm</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x*1000,1)}</td><td>${fmt(a.y*1000,1)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
 }
 function memberEditor(member,index,kind){
  const f=state.facade,post=kind==='post',fixed=post?['left','right'].includes(member.id):['top','bottom'].includes(member.id),attribute=prop=>`data-member-kind="${kind}" data-member-id="${member.id}" data-member-prop="${prop}"`,model=facadeModel(f),comp=model.components.find(c=>c.id===member.id&&c.type===(post?'Montant':'Traverse')),material=PROFILE_MATERIALS[member.material||'aluminium'];
@@ -112,7 +146,7 @@ function memberEditor(member,index,kind){
 }
 function supportsEditor(){
  const f=state.facade;
- return `<div class="pad"><p class="help" style="margin-top:0">Positionnez les attaches A1, A2… dans le plan de la façade, en millimètres : y depuis le bord gauche, z depuis le bas (origine O). Cochez les points qui reprennent le poids ; un guide sans portance verticale ne reçoit pas de réaction de poids propre.</p><div class="fields"><label class="field">Répartition des réactions<select id="reaction-method"><option value="two" ${f.reactionMethod!=='elastic'?'selected':''}>Deux points porteurs · équilibre statique</option><option value="elastic" ${f.reactionMethod==='elastic'?'selected':''}>Panneau rigide · ressorts verticaux</option></select></label><label class="field">Facteur du poids propre<select id="facade-gamma"><option value="1" ${f.gammaG!==1.35?'selected':''}>Caractéristique · γG = 1,00</option><option value="1.35" ${f.gammaG===1.35?'selected':''}>Majoré · γG = 1,35</option></select></label></div>${(f.supports||[]).map(a=>{const attr=p=>`data-support-id="${a.id}" data-support-prop="${p}"`;return `<details class="member-editor" data-support-editor="${esc(a.id)}" ${f.openSupports?.[a.id]?'open':''}><summary>${esc(a.id.toUpperCase())} · ${esc(a.name)} <span>y ${fmt(a.x*1000,1)} / z ${fmt(a.y*1000,1)} mm · ${a.carries!==false?'porteur':'guide'}</span></summary><div class="pad"><div class="fields">${facadeField('Nom',attr('name'),a.name,'','text')}${facadeField('Position y → · depuis la gauche',attr('x'),a.x==null?null:a.x*1000,'mm')}${facadeField('Position z ↑ · depuis le bas',attr('y'),a.y==null?null:a.y*1000,'mm')}${f.reactionMethod==='elastic'?facadeField('Rigidité verticale relative k',attr('stiffness'),a.stiffness,'relative'):''}</div><label class="check"><input type="checkbox" ${attr('carries')} ${a.carries!==false?'checked':''}>Reprend le poids propre</label><button class="secondary" data-place-support="${a.id}">Placer sur le schéma</button><button class="quiet" data-support-remove="${a.id}">Supprimer cette attache</button></div></details>`}).join('')}<div class="actions"><button class="secondary" id="support-add">+ Attache</button>${!(f.supports||[]).length?'<button class="secondary" id="supports-two">Deux attaches en pied</button>':''}</div><div class="dimension-guide"><b>Modèle de réaction au poids propre</b><p>Équilibre global dans le plan : ΣRz = G et Σ(y Rz) = G yG. Deux points porteurs : solution statique. Au-delà : panneau indéformable sur ressorts verticaux bilatéraux, Rz,ᵢ = kᵢ (v + θ yᵢ). La position z sert au repérage ; elle ne change pas les réactions verticales dans ce modèle. Les guides stabilisent horizontalement sans reprendre G. Les rigidités des profils, les jeux, les moments locaux de console, le vent et la résistance des fixations ne sont pas calculés.</p></div></div>`;
+ return `<div class="pad"><p class="help" style="margin-top:0">Positionnez les attaches A1, A2… dans le plan de la façade, en millimètres : y depuis le bord gauche, z depuis le bas (origine O). Choisissez le type d’appui puis ajustez les blocages.</p><div class="fields"><label class="field">Répartition des réactions<select id="reaction-method"><option value="two" ${f.reactionMethod!=='elastic'?'selected':''}>Deux points porteurs · équilibre statique</option><option value="elastic" ${f.reactionMethod==='elastic'?'selected':''}>Panneau rigide · ressorts verticaux</option></select></label><label class="field">Facteur du poids propre<select id="facade-gamma"><option value="1" ${f.gammaG!==1.35?'selected':''}>Caractéristique · γG = 1,00</option><option value="1.35" ${f.gammaG===1.35?'selected':''}>Majoré · γG = 1,35</option></select></label></div>${(f.supports||[]).map(a=>{const attr=p=>`data-support-id="${a.id}" data-support-prop="${p}"`;return `<details class="member-editor" data-support-editor="${esc(a.id)}" ${f.openSupports?.[a.id]?'open':''}><summary>${esc(a.id.toUpperCase())} · ${esc(a.name)} <span>y ${fmt(a.x*1000,1)} / z ${fmt(a.y*1000,1)} mm · ${a.carries!==false?'porteur':'guide'}</span></summary><div class="pad"><div class="fields">${facadeField('Nom',attr('name'),a.name,'','text')}${facadeField('Position y → · depuis la gauche',attr('x'),a.x==null?null:a.x*1000,'mm')}${facadeField('Position z ↑ · depuis le bas',attr('y'),a.y==null?null:a.y*1000,'mm')}${f.reactionMethod==='elastic'?facadeField('Rigidité verticale relative k',attr('stiffness'),a.stiffness,'relative'):''}</div>${supportControls(a,attr)}<button class="secondary" data-place-support="${a.id}">Placer sur le schéma</button><button class="quiet" data-support-remove="${a.id}">Supprimer cette attache</button></div></details>`}).join('')}<div class="actions"><button class="secondary" id="support-add">+ Attache</button>${!(f.supports||[]).length?'<button class="secondary" id="supports-two">Deux attaches en pied</button>':''}</div><div class="dimension-guide"><b>Modèle de réaction au poids propre</b><p>Équilibre global dans le plan : ΣRz = G et Σ(y Rz) = G yG. Deux points porteurs : solution statique. Au-delà : panneau indéformable sur ressorts verticaux bilatéraux, Rz,ᵢ = kᵢ (v + θ yᵢ). La position z sert au repérage ; elle ne change pas les réactions verticales dans ce modèle. Les guides stabilisent horizontalement sans reprendre G. Les rigidités des profils, les jeux, les moments locaux de console, le vent et la résistance des fixations ne sont pas calculés.</p></div></div>`;
 }
 function reactionResults(f,model){
  const r=facadeReactions(f,model);
@@ -150,7 +184,19 @@ function bindFacade(){
   if(p.x<-.00001||p.x>f.width+.00001||p.y<-.00001||p.y>f.height+.00001){toast('Cliquez dans le cadre de la façade.');return;}
   a.x=Math.round(Math.max(0,Math.min(f.width,p.x))*1000)/1000;a.y=Math.round(Math.max(0,Math.min(f.height,p.y))*1000)/1000;facadePlacementId='';update();
  },true));
- document.querySelectorAll('[data-support-prop]').forEach(el=>el.onchange=()=>{const a=f.supports.find(a=>a.id===el.dataset.supportId),p=el.dataset.supportProp;a[p]=p==='name'?el.value:p==='carries'?el.checked:el.value===''?null:Number(el.value)/(['x','y'].includes(p)?1000:1);update()});
+ document.querySelectorAll('[data-support-prop]').forEach(el=>el.onchange=()=>{const a=f.supports.find(a=>a.id===el.dataset.supportId),p=el.dataset.supportProp;if(p==='type'||supportDofs.includes(p)){
+  const previous=supportLocks(a);
+  if(p==='type'){
+   a.type=el.value;
+   a.locks=[...(el.value==='custom'?previous:supportTypes[el.value][1])];
+  }else{
+   a.type='custom';
+   a.locks=supportDofs.filter(d=>d===p?el.checked:previous.includes(d));
+  }
+  a.carries=a.locks.includes('uz');
+  f.openSupports={...f.openSupports,[a.id]:true};
+ }else a[p]=p==='name'?el.value:el.value===''?null:Number(el.value)/(['x','y'].includes(p)?1000:1);
+ update()});
  document.querySelectorAll('[data-support-remove]').forEach(el=>el.onclick=()=>{f.supports=f.supports.filter(a=>a.id!==el.dataset.supportRemove);update()});
 }
 
@@ -195,7 +241,7 @@ function sectionView(member,profile){
  return '<svg width="135" height="130" viewBox="-67 -65 135 130" role="img" aria-label="Coupe du profilé et axes locaux">'+graphic+sectionAxes+'</svg>';
 }
 
-export function roofView(model,width,height,angle,member,profile){
+export function roofView(model,width,height,angle,member,profile,supports=[]){
  const t=angle*Math.PI/180, c=Math.cos(t), s=Math.sin(t);
  const project=(x,y)=>[x-.58*y*c,.24*x-.38*y*c-y*s];
  const corners=[project(0,0),project(width,0),project(0,height),project(width,height)];
@@ -207,6 +253,10 @@ export function roofView(model,width,height,angle,member,profile){
   const [x,y]=xy(cell.x+cell.width/2,cell.y+cell.height/2);
   return shape(cell,cell.fill?.ref?'#c5e1e8':'#e9eff0')+'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="11" fill="#173942">R'+cell.index+'</text>';
  }).join('');
+ const anchors=supports.filter(a=>Number.isFinite(a.x)&&Number.isFinite(a.y)).map(a=>{
+  const [x,y]=xy(a.x,a.y);
+  return supportSymbol(supportType(a),x,y);
+ }).join('');
  const graphic=sectionGraphic(member,profile);
  const solid=model.solids.filter(r=>r.owner===member?.id).sort((a,b)=>b.width+b.height-a.width-a.height)[0];
  let section='';
@@ -216,5 +266,5 @@ export function roofView(model,width,height,angle,member,profile){
   const [nx,ny]=[-.58*s,-.38*s+c];
   section='<g transform="translate('+x+' '+y+') matrix('+ux+' '+uy+' '+nx+' '+ny+' 0 0)" aria-label="Coupe du profilé et axes locaux">'+graphic+sectionAxes+'</g>';
  }
- return '<svg viewBox="-24 -25 570 365" role="img" aria-label="Vue axonométrique de la verrière"><text x="30" y="18" font-size="12" fill="#173942">Vue 3D · '+new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(angle)+'°</text>'+panes+model.solids.map(r=>shape(r,'#507168')).join('')+section+'</svg>'+(member&&!graphic?'<p class="help">Coupe indisponible pour ce profilé.</p>':'');
+ return '<svg viewBox="-24 -25 570 365" role="img" aria-label="Vue axonométrique de la verrière"><text x="30" y="18" font-size="12" fill="#173942">Vue 3D · '+new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(angle)+'°</text>'+panes+model.solids.map(r=>shape(r,'#507168')).join('')+anchors+section+'</svg>'+(member&&!graphic?'<p class="help">Coupe indisponible pour ce profilé.</p>':'');
 }
