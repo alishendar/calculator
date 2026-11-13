@@ -86,7 +86,7 @@ const current=()=>state.projects.find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return tabs.some(t=>t[0]===page)?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (page==='calcul-facade'||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -273,6 +273,7 @@ function loadAtelier(){
  return atelierLoading;
 }
 const homeTools=[
+ ['Calcul statique des éléments de façade',4,'#calcul-facade'],
  ['Atelier poutres',2,'https://atelier-poutres-acier-prive.icyfir.chatgpt.site'],
  ['Façade ventilée',4,'https://facade-profils-plies-elastique.icyfir.chatgpt.site'],
  ['Contrôle des vitrages',5,'https://atelier-verre-sia-2057.bsp94.chatgpt.site'],
@@ -284,6 +285,32 @@ function homeCard(name,i,url){
  const body=svg+'<div><h3>'+esc(name)+'</h3>'+(url?'':'<span class="muted">À venir</span>')+'</div>'+(url?'<span class="card-arrow" aria-hidden="true">›</span>':'');
  return url?'<a class="card home-card" href="'+url+'"'+(url.startsWith('https:')?' target="_blank" rel="noopener"':'')+'>'+body+'</a>':'<div class="card home-card upcoming">'+body+'</div>';
 }
+function facadeCalculationMarkup(project){
+ const facades=project.elements.filter(element=>element.kind==='Panneau de façade');
+ if(!facades.length)return '<section class="panel"><p>Aucune façade dans ce projet.</p><a href="#geometrie">Définir une façade</a></section>';
+ return '<section class="panel"><div class="row between"><label class="field">Élément de façade<select id="facade-calculation-element">'+
+  facades.map(element=>opt(element.id,[element.name,element.elementName].filter(Boolean).join(' · '),'')).join('')+
+  '</select></label><a href="#geometrie">Modifier la géométrie</a></div><p class="muted">Poids propre et réactions aux attaches. Le calcul sous vent et les vérifications des profilés restent à intégrer.</p><div id="facade-calculation-results" aria-live="polite"></div></section>';
+}
+async function bindFacadeCalculation(project){
+ const picker=$('facade-calculation-element'),results=$('facade-calculation-results');
+ if(!picker||!results)return;
+ try{
+  const {mountFacade}=await import('./facade-editor.mjs');
+  if(!picker.isConnected)return;
+  const update=()=>{
+   const element=project.elements.find(record=>record.id===picker.value);
+   if(!element)return;
+   const form=document.createElement('form');
+   form.innerHTML='<input name="kind" type="hidden" value="Panneau de façade"><div class="form-grid">'+fields(schemas.elements.fields.filter(field=>['width','height'].includes(field.key)),element)+'</div><div data-facade-grid></div>';
+   form.addEventListener('submit',event=>event.preventDefault());
+   results.replaceChildren(form);
+   mountFacade(form,project,element,{readOnly:true});
+  };
+  picker.onchange=update;
+  update();
+ }catch{results.textContent='Impossible de charger le calcul de façade.';}
+}
 function render(){
  const p=current(), page=route();
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
@@ -293,6 +320,9 @@ function render(){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
    '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div>';
+ }else if(page==='calcul-facade'){
+  body='<p class="eyebrow">Outils de calcul</p><h1>Calcul statique des éléments de façade</h1>'+
+   (p?facadeCalculationMarkup(p):'<p>Sélectionne un projet actif pour accéder à ses façades.</p><button class="primary" data-new>Nouveau projet</button>');
  }else{
   const t=tabs.find(x=>x[0]===page);
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
@@ -312,6 +342,7 @@ function render(){
  }).catch(()=>{});
  document.querySelectorAll('#main h1,#main h2,#main h3,#main button,#main .eyebrow,#main .upcoming .muted').forEach(el=>{el.textContent=siteText(el.textContent)});
  toggleAtelier(page==='actions');
+ if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 

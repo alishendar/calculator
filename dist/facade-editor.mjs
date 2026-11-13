@@ -47,7 +47,7 @@ function supportControls(a,attr){
  return '<label class="field">Type d’appui<select '+attr('type')+'>'+options+'</select></label><div style="display:flex;flex-wrap:wrap;gap:8px">'+checks+'</div><p class="help">Cases cochées = déplacements ou rotations bloqués. Le calcul des réactions verticales au poids propre utilise le blocage uz.</p>';
 }
 
-export function mountFacade(form,project,old){
+export function mountFacade(form,project,old,{readOnly=false}={}){
  const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
  if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
  const unit=['m','cm','mm'].includes(project.preferences?.lengthUnit)?project.preferences.lengthUnit:null;
@@ -133,6 +133,11 @@ export function mountFacade(form,project,old){
    '</div><div>'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
+  if(readOnly){
+   const inputs=host.querySelector('.facade-editor > div');
+   inputs.hidden=true;
+   host.querySelector('.facade-editor').style.gridTemplateColumns='minmax(0, 1fr)';
+  }
   host.querySelectorAll('button').forEach(b=>b.type='button');
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
   host.querySelectorAll('[data-rebate-toggle]').forEach(el=>el.onchange=()=>{
