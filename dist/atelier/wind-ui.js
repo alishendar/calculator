@@ -52,8 +52,8 @@ function tableSuggestions(){
  const suggestions=nearbyWindTables(state);
  return `<div class="suggestions">${field('windFamily','Chercher des cas types proches','',choices)}<div class="suggestion-list">${suggestions.map(r=>`<button data-propose-table="${r.id}" class="suggestion">${windVector(r.id,true)}<span><b>Tableau ${r.id}</b><small>${esc(WIND_TABLES[r.id].name)}</small></span><em>${r.id===state.table?'Choisi':'Utiliser →'}</em></button>`).join('')}</div><p class="help">Classement par proximité des rapports h/d et b/d au sein de la famille choisie. Vérifiez aussi la forme, les ouvertures et la pente : ce classement ne vaut pas validation du cas type.</p></div>`;
 }
-function directionEnvelopeTable(){
- const envelope=windEnvelope(exportedRows),value=r=>r?(r.exteriorOnly?r.pe:r.p):null;
+function directionEnvelopeTable(rows=exportedRows){
+ const envelope=windEnvelope(rows),value=r=>r?(r.exteriorOnly?r.pe:r.p):null;
  const cell=r=>r?`<b>${fmt(value(r))}</b><span class="case-label">φ = ${fmt(r.angle,r.angle%1?1:0)}° · ${esc(r.case)}</span>`:'—';
  return `<div class="tablewrap"><table><thead><tr><th>Surface</th><th>Pression max.<br>kN/m² / direction</th><th>Succion min.<br>kN/m² / direction</th><th>Cas le plus fort<br>en valeur absolue</th></tr></thead><tbody>${envelope.map(r=>`<tr><td>${r.zone}<span class="case-label">${r.exteriorOnly?'Extérieur seul':'Pression nette'}${r.worst.local?' · local':''}</span></td><td class="pos">${cell(r.pressure)}</td><td class="neg">${cell(r.suction)}</td><td>${cell(r.worst)}</td></tr>`).join('')}</tbody></table></div><p class="help pad">Chaque ligne est une enveloppe de cas distincts. Les maxima des différentes surfaces ne constituent pas un chargement global simultané.</p>`;
 }
@@ -79,9 +79,9 @@ function windProfileMarkup(){
  const p=windProfileDetails(state.h,state.terrain);
  return `<div class="profile-calculation"><b>${fmt(p.ch)}</b><div>cₕ = 1,6 [(z/zɡ)<sup>αᵣ</sup> + 0,375]²</div><div>= 1,6 [(${fmt(p.z,2)}/${fmt(p.zg,0)})<sup>${fmt(p.alpha,2)}</sup> + 0,375]² = <strong>${fmt(p.ch)}</strong></div><small>z = max(h ; ${p.zmin} m) = ${fmt(p.z,2)} m · zɡ = ${p.zg} m · αᵣ = ${fmt(p.alpha,2)}${p.effective!==state.terrain?' · profil III appliqué au-delà de 30 m en IV':''}</small></div>`;
 }
-function windMetricsMarkup(rows){
+function windMetricsMarkup(rows,showProfile=true){
  const groups=windGroupExtremes(rows),value=(r,label)=>`<div><small>${label}</small><b>${r?fmt(r.p):'—'} <small>kN/m²</small></b>${r?`<span class="metric-case">Zone ${r.zone} · φ ${fmt(r.angle,r.angle%1?1:0)}°</span>`:'<span class="metric-case">Aucun cas de ce signe / aucune surface correspondante</span>'}</div>`;
- return `<div class="metrics wind-primary-metrics"><div><small>PROFIL cₕ · CALCUL COMPLET</small>${windProfileMarkup()}</div>${value(groups.facade.pressure,'PRESSION NETTE MAX. · FAÇADES')}${value(groups.facade.suction,'SUCCION NETTE MIN. · FAÇADES')}</div><div class="metrics wind-zone-metrics">${value(groups.o.suction,'SUCCION NETTE MIN. · ZONE o')}${value(groups.mn.suction,'SUCCION NETTE MIN. · ZONES m/n')}${value(groups.roof.pressure,'PRESSION NETTE MAX. · TOITURE')}${value(groups.roof.suction,'SUCCION NETTE MIN. · TOITURE')}</div>`;
+ return `<div class="metrics wind-primary-metrics">${showProfile?`<div><small>PROFIL cₕ · CALCUL COMPLET</small>${windProfileMarkup()}</div>`:''}${value(groups.facade.pressure,'PRESSION NETTE MAX. · FAÇADES')}${value(groups.facade.suction,'SUCCION NETTE MIN. · FAÇADES')}</div><div class="metrics wind-zone-metrics">${value(groups.o.suction,'SUCCION NETTE MIN. · ZONE o')}${value(groups.mn.suction,'SUCCION NETTE MIN. · ZONES m/n')}${value(groups.roof.pressure,'PRESSION NETTE MAX. · TOITURE')}${value(groups.roof.suction,'SUCCION NETTE MIN. · TOITURE')}</div>`;
 }
 function calcWind() {
   const out=$('wind-results');if(!out)return;

@@ -44,10 +44,10 @@ function stateAtelierRefresh(){if(['projectValues','summary'].includes(state.tab
 function loadSummary(){
  const pending=seisText('Résultats en attente','Ergebnisse ausstehend','Resultados pendientes','Results pending');
  const row=(label,value,unit,signed=false)=>Number.isFinite(value)?[label,value,unit,signed]:null;
- const section=(title,rows,context='')=>card('',title,'', '<div class="pad">'+(context?'<p class="help">'+esc(context)+'</p>':'')+(rows.filter(Boolean).length?
+ const section=(title,rows,context='')=>'<div class="'+(rows.some(Boolean)?'':'summary-empty')+'">'+card('',title,'', '<div class="pad">'+(context?'<p class="help">'+esc(context)+'</p>':'')+(rows.filter(Boolean).length?
   '<dl class="load-summary-values">'+rows.filter(Boolean).map(([label,value,unit,signed])=>'<div><dt>'+esc(label)+'</dt><dd>'+(signed&&value>0?'+':'')+fmt(value)+' '+esc(unit)+'</dd></div>').join('')+'</dl>':
-  '<p>'+pending+'</p>')+'</div>');
- let windRows=[];
+  '<p>'+pending+'</p>')+'</div>')+'</div>';
+ let windRows=[], windTable="";
  const windContext=specialWindTable(state.table)?'':state.directionMode==='all'
   ?seisText('Toutes les incidences du tableau','Alle tabellierten Anströmrichtungen','Todas las incidencias de la tabla','All tabulated wind directions')
   :seisText('Incidence sélectionnée','Gewählte Anströmrichtung','Incidencia seleccionada','Selected wind direction')+' · '+state.angle+'°';
@@ -57,25 +57,8 @@ function loadSummary(){
  }else{
   const {q,issues,items}=standardWindCalculation();
   if(!issues.length){
-   const byZone=new Map();
-   for(const item of items){
-    const external=item.ci===null;
-    const value=external?q*item.ce:windPressure(q,item.ce,item.ci);
-    const label=item.zone+(item.pairedZone?' / '+item.pairedZone:'')+(external?' · pₑ':' · p net');
-    const group=byZone.get(label)??[];
-    if(Number.isFinite(value))group.push({value,angle:item.angle});
-    byZone.set(label,group);
-   }
-   windRows=[row('qₚ · '+state.table,q,'kN/m²')];
-   for(const [label,group] of byZone){
-    if(!group.length)continue;
-    group.sort((a,b)=>a.value-b.value);
-    const suction=group.find(item=>item.value<0);
-    const pressure=group.at(-1);
-    if(pressure.value>0)windRows.push(row(label+' · + · '+pressure.angle+'°',pressure.value,'kN/m²',true));
-    if(suction)windRows.push(row(label+' · − · '+suction.angle+'°',suction.value,'kN/m²',true));
-    if(!suction&&pressure.value===0)windRows.push(row(label+' · '+pressure.angle+'°',0,'kN/m²'));
-   }
+   const rows=items.map(r=>({...r,pe:q*r.ce,p:r.ci===null?null:windPressure(q,r.ce,r.ci)}));
+   windTable=card('','Vent','', '<div class="summary-wind"><p class="help pad">'+esc(windContext)+'</p>'+windMetricsMarkup(rows,false)+'<div class="tabletitle"><b>Pressions par surface</b></div>'+directionEnvelopeTable(rows)+'</div>');
   }
  }
  const snowResult=snowModel(state);
@@ -85,9 +68,9 @@ function loadSummary(){
  const s=seismicResult(state.seismic), element=nonStructuralResult(state.seismic);
  const seismicRows=[row('Fₓ',s.fx,'kN'),row('Fᵧ',s.fy,'kN'),row('Fₐ · X',element?.dirs[0].force,'kN'),row('Fₐ · Y',element?.dirs[1].force,'kN')];
  const rail=state.railing??{}, railValue=railingValue(rail.kind,rail);
- const manual=(window.sottasActions?.list?.()??[]).map(a=>row(a.name,Number(a.value),a.unit));
+ const manual=(window.sottasActions?.list?.()??[]).map(a=>row(a.name,a.value==null||String(a.value).trim()===''?NaN:Number(a.value),a.unit));
  return '<div class="summary-print-sheet"><div class="summary-print-content"><div class="summary-print-heading"><strong>SOTTAS SA · STATIQUE</strong><h1>'+esc(seisText('Résumé des charges','Lastübersicht','Resumen de cargas','Load summary'))+'</h1><p>'+esc(window.sottasActions?.identity?.()??'')+'</p><p>SIA 261:2020 · '+esc(new Date().toLocaleDateString(typeof currentLocale==='function'?currentLocale():'fr-CH'))+'</p></div><div class="grid">'+[
-  section('Vent',windRows,windContext),section('Neige',snowRows),section('Exploitation',useRows),
+  windTable||section('Vent',windRows,windContext),section('Neige',snowRows),section('Exploitation',useRows),
   section('Séisme',seismicRows),section('Garde-corps',[row('qₖ',railValue.value,'kN/m')]),section('Valeurs du projet',manual)
  ] .join('')+'</div></div></div>';
 }
@@ -103,14 +86,16 @@ function allLoadReports(){
   }
   const rail=state.railing??{},value=railingValue(rail.kind,rail).value;
   const pending=tr('Résultats en attente');
-  const manual=window.sottasActions?.list?.()??[];
+  const manual=(window.sottasActions?.list?.()??[]).filter(a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value)));
+  const usage=USES[state.usage], seismic=seismicResult(state.seismic);
+  const hasUse=usage&&[usage[1]??state.customQ,usage[2]??state.customP].some(Number.isFinite);
   const element=nonStructuralResult(state.seismic),e=state.seismic.element??{};
   const elementFields=reportFields([['Gₐ (kN)',e.ga],['zₐ (m)',e.za],['h (m)',e.height],['Tₐ (s)',e.ta],['T₁X (s)',e.t1x],['T₁Y (s)',e.t1y],['qₐ',e.qa],['Fₐ X / Y',element?element.dirs.map(d=>fmt(d.force)+' kN').join(' / '):pending]]);
   return [
-   ['Vent',specialWindTable(state.table)?'<article class="action-report wind-action-report">'+windPrintReport()+'</article>':windPrintReport()],['Neige',snowPrintReport()],['Exploitation',use()],
-   ['Séisme',seismicOutput()+'<h3>'+esc(tr('Éléments non structurels'))+'</h3>'+elementFields],
-   ['Garde-corps',reportFields([[tr('Utilisation'),railingCases()[rail.kind]?.[1]],['qₖ',Number.isFinite(value)?fmt(value)+' kN/m':pending]])],
-   ['Valeurs du projet',manual.length?manual.map(a=>'<h3>'+esc(a.name)+'</h3>'+reportFields([[tr('Famille'),a.family],[tr('Valeur caractéristique'),fmt(Number(a.value))+' '+a.unit],[tr('Provenance / référence'),a.source],[tr('Hypothèses'),a.notes]])).join(''):'<p>'+esc(pending)+'</p>']
-  ].map(([title,html],index)=>index<2?html:'<section class="load-print-module"><h2>'+esc(tr(title))+'</h2>'+html+'</section>').join('');
+   ['Vent',(specialWindTable(state.table)?!!specialWindResult(state.table):exportedRows.length>0),specialWindTable(state.table)?'<article class="action-report wind-action-report">'+windPrintReport()+'</article>':windPrintReport()],['Neige',!snowModel(state).issues.length,snowPrintReport()],['Exploitation',hasUse,use()],
+   ['Séisme',!seismic.error||!!element,(!seismic.error?seismicOutput():'')+'<h3>'+esc(tr('Éléments non structurels'))+'</h3>'+elementFields],
+   ['Garde-corps',Number.isFinite(value),reportFields([[tr('Utilisation'),railingCases()[rail.kind]?.[1]],['qₖ',Number.isFinite(value)?fmt(value)+' kN/m':pending]])],
+   ['Valeurs du projet',manual.length,manual.length?manual.map(a=>'<h3>'+esc(a.name)+'</h3>'+reportFields([[tr('Famille'),a.family],[tr('Valeur caractéristique'),fmt(Number(a.value))+' '+a.unit],[tr('Provenance / référence'),a.source],[tr('Hypothèses'),a.notes]])).join(''):'<p>'+esc(pending)+'</p>']
+  ].filter(([,available])=>available).map(([title,,html])=>['Vent','Neige'].includes(title)?html:'<section class="load-print-module"><h2>'+esc(tr(title))+'</h2>'+html+'</section>').join('');
  }finally{exportedRows=previousRows}
 }
