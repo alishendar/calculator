@@ -2,14 +2,14 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Statique"><title>SOTTAS – Statique</title>
 <style>
 :root{--red:#bc1327;--dark:#1c1e21;--paper:#f3f3f2;--line:#dcdcdf;--muted:#555961}*{box-sizing:border-box}body{margin:0;background:var(--paper);font:15px/1.55 "Inter",Arial,sans-serif;color:var(--dark)}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button{cursor:pointer}a{color:inherit}header{background:var(--dark);color:white;border-bottom:4px solid var(--red)}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;align-items:center;gap:14px;text-decoration:none;font-weight:800;letter-spacing:.07em}.brand strong{font-size:24px;letter-spacing:-.035em}.brand strong span{color:#ff6a78;font-size:.54em}.brand small{border-left:1px solid #666;padding-left:14px}.top select{background:#2c2e33;color:white;border-color:#64666b;max-width:250px}.top label{display:flex;gap:12px;align-items:center}.nav{background:white;border-bottom:1px solid var(--line)}nav{display:flex;gap:24px;overflow-x:auto}nav a{text-decoration:none;white-space:nowrap;padding:14px 1px;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--red);font-weight:750;color:var(--red)}main{padding:35px 0 60px}.hero{position:relative;background:var(--dark);color:#fff;padding:42px 38px;overflow:hidden;border-left:6px solid var(--red)}.hero:after{content:"";position:absolute;inset:-80px -50px -80px auto;width:42%;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 29px),linear-gradient(90deg,transparent,#bd172c45);pointer-events:none}.hero>*{position:relative;z-index:1}.eyebrow{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:var(--red)}.hero .eyebrow{color:#ff7a86}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,49px);line-height:1.08;letter-spacing:-.035em;text-transform:uppercase;margin:.22em 0}h2{font-size:21px;line-height:1.2}h3{font-size:17px}.hero p:last-child{color:#e5e5e5}.section-title{margin:28px 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);padding:22px}.card{text-decoration:none;display:grid;gap:9px;border-top:3px solid var(--red)}.card:hover{border-color:var(--red)}.card .symbol{color:var(--red);font-size:27px;font-weight:700;line-height:1}.card p,.muted{color:var(--muted)}.panel{margin-top:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.button,button{border:1px solid #a9a9af;padding:8px 13px;border-radius:3px;background:white;color:var(--dark);font-weight:650;text-decoration:none}.primary{background:var(--red);color:white;border-color:var(--red)}.compact{font-size:13px;padding:5px 10px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}.field{display:grid;gap:5px;align-content:start;font-weight:650}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #a9a9af;border-radius:3px;background:white;color:inherit;padding:8px 10px;width:100%;min-width:0}textarea{min-height:72px;resize:vertical}.list{list-style:none;padding:0;margin:12px 0 0}.list li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.list strong{display:block}.note{padding:12px 14px;background:#f6f1f2;border-left:3px solid var(--red);margin:14px 0}.status{min-height:24px;margin-top:10px;color:var(--muted)}.foot{border-top:1px solid var(--line);color:var(--muted);padding:16px 0;font-size:13px}dialog{width:min(650px,calc(100% - 32px));max-height:90vh;padding:22px;border:1px solid var(--line)}dialog::backdrop{background:#17181b99}.factor{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin:8px 0}.error{color:#a50f20}.measure{max-width:720px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.wrap{width:calc(100% - 28px)}.grid,.form-grid{grid-template-columns:1fr}.hero{padding:24px 18px}.panel{padding:15px}.top label{width:100%}}
-.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}</style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"></head>
-<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
+.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}.library-layout{display:grid;grid-template-columns:minmax(190px,248px) minmax(0,1fr);align-items:start;gap:18px;margin-top:18px}.library-layout .panel{margin-top:0;margin-bottom:12px}.library-nav{display:flex;flex-direction:column;gap:0;background:var(--dark);color:white;padding:8px;overflow:visible}.library-nav a{padding:10px 12px;white-space:normal;border:0;border-left:3px solid transparent}.library-nav a[aria-current]{color:white;border-color:var(--red);background:#3c262a}@media(max-width:650px){.library-layout{grid-template-columns:1fr}}</style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"></head>
+<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
-<main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="project-settings-button" class="secondary">Réglages du projet</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
+<main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
 <section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><button id="print" class="secondary">↗ Imprimer la note</button><button id="print-all-loads" class="secondary" hidden>Imprimer toutes les notes de calcul</button></section>
 <div class="projectbar building-profile"><label>TYPE DE BÂTIMENT<select id="building"><option>Immeuble d’habitation</option><option>Bâtiment administratif</option><option>Halle industrielle</option><option>Commerce</option><option>École / bâtiment public</option><option>Autre bâtiment</option></select></label><label>UTILISATION<select id="usage"></select></label></div>
 <div id="print-context"></div><div id="app"></div><div id="all-load-reports" class="load-print-details"></div><div id="action-print" class="print-only"></div><footer><span>Atelier charge selon SIA 261</span><p>Valeurs caractéristiques</p><span id="saved">Projet conservé sur cet appareil</span></footer></main>
-<dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="editor"><form id="edit-form"></form></dialog>
+<dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><dialog id="editor"><form id="edit-form"></form></dialog>
 <script>
 (() => {
 const tabs=[
@@ -77,6 +77,7 @@ function updateLanguage(){
  $('language').value=window.sottasLanguage;
  $('language-label').textContent=siteText('Langue');
  $('project-label').textContent=siteText('Projet actif');
+ $('project-settings-button').textContent=({de:'Projekteinstellungen',es:'Ajustes del proyecto',en:'Project settings'})[window.sottasLanguage]??'Réglages du projet';
 }
 try{const saved=localStorage.getItem(key);if(saved)state=JSON.parse(saved)}catch{storageError='Le stockage local est inaccessible.'}
 const current=()=>state.projects.find(p=>p.id===state.active);
@@ -123,16 +124,60 @@ function summary(group,r,p){
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
  return [r.kind,r.width+' × '+r.height+' mm',r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
 }
-function collection(group,p){
+function collection(group,p,records=p[group],title=schemas[group].title,category=""){
  const s=schemas[group];
- return '<section class="panel"><div class="row between"><h2>'+s.title+'</h2><button class="primary compact" data-group="'+group+'">Ajouter</button></div>'+
- (p[group].length?'<ul class="list">'+p[group].map(r=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
+ return '<section class="panel"><div class="row between"><h2>'+esc(title)+'</h2>'+(category||group==='actions'||group==='elements'?'<button class="primary compact" data-group="'+group+'" data-category="'+esc(category)+'">Ajouter</button>':'')+'</div>'+
+ (records.length?'<ul class="list">'+records.map(r=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
 }
 
+
+
+const libraryTabs=[
+ ['marchands','Profilés marchands à froid','profiles','Standard'],
+ ['isolants-standard','Profilés isolants standard','profiles','À rupture thermique'],
+ ['isolants-specifiques','Profilés isolants spécifiques','profiles','À rupture thermique'],
+ ['anciens-projets','Bibliothèque d’anciens projets'],
+ ['vitre','Remplissage vitré','fills','Vitrage isolant'],
+ ['tole','Remplissage tôlé','fills','Bardage'],
+ ['resume','Résumé des profilés et remplissages']
+];
+function libraryCategory(group,r){
+ if(r.category)return r.category;
+ if(group==='profiles')return r.kind==='À rupture thermique'?'isolants-standard':'marchands';
+ return r.kind?.startsWith('Vitrage')?'vitre':r.kind==='Bardage'?'tole':'';
+}
+function libraryView(p){
+ const selected=libraryTabs.find(t=>t[0]===location.hash.split('/')[1])??libraryTabs[0];
+ const [id,title,group]=selected;
+ const nav='<nav class="library-nav" aria-label="Profilés et remplissages">'+libraryTabs.map(([k,label])=>'<a href="#profils/'+k+'"'+(k===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</nav>';
+ let content;
+ if(!p)content='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
+ else if(group)content=collection(group,p,p[group].filter(r=>libraryCategory(group,r)===id),title,id);
+ else if(id==='resume')content=collection('profiles',p,p.profiles,'Tous les profilés')+collection('fills',p,p.fills,'Tous les remplissages');
+ else{
+  const sources=state.projects.filter(x=>x.id!==p.id).flatMap(x=>['profiles','fills'].flatMap(g=>x[g].map(r=>({x,g,r}))));
+  content='<section class="panel"><h2>'+esc(title)+'</h2>'+(sources.length?'<ul class="list">'+sources.map(({x,g,r})=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(x.name+' · '+r.kind)+'</span></div><button data-import-project="'+esc(x.id)+'" data-import-group="'+g+'" data-import-id="'+esc(r.id)+'">Copier dans le projet</button></li>').join('')+'</ul>':'<p class="muted">Aucune référence dans les autres projets enregistrés.</p>')+'<p role="status" id="library-status"></p></section>';
+ }
+ return '<div class="library-layout">'+nav+'<div>'+content+'</div></div>';
+}
+function copyLibraryRecord(button){
+ const {importProject,importGroup,importId}=button.dataset;
+ const source=state.projects.find(p=>p.id===importProject)?.[importGroup]?.find(r=>r.id===importId);
+ if(!source)return;
+ const p=current();
+ if(p[importGroup].some(r=>r.copiedFrom?.project===importProject&&r.copiedFrom?.id===importId)){
+  $('library-status').textContent='Cette référence a déjà été copiée.';return;
+ }
+ const copied={...structuredClone(source),id:uid(),copiedFrom:{project:importProject,id:importId}};
+ if(changeProject(x=>x[importGroup].push(copied)))$('library-status').textContent='Référence copiée dans '+p.name+'.';
+ else $('library-status').textContent=storageError;
+}
 
 let atelierLoading;
 window.sottasActions={
  list:()=>current()?.actions??[],
+ preferences:()=>current()?.preferences,
+ savePreferences:preferences=>Boolean(current())&&changeProject(p=>{p.preferences=preferences}),
  identity:()=>{const p=current();return p?[p.number,p.name,p.revision].filter(Boolean).join(" · "):""},
  panel(){
   const p=current();
@@ -143,7 +188,7 @@ $('sia-workspace').addEventListener('click',e=>{
  const button=e.target.closest('[data-group],[data-new]');
  if(!button)return;
  if(button.hasAttribute('data-new'))openEditor('new');
- else openEditor(button.dataset.group,button.dataset.id);
+ else openEditor(button.dataset.group,button.dataset.id,button.dataset.category);
 });
 function toggleAtelier(visible){
  document.body.classList.toggle('sia-open',visible);
@@ -151,7 +196,9 @@ function toggleAtelier(visible){
  $('main').hidden=visible;
  $('sia-style').disabled=!visible;
  $('sia-extra-style').disabled=!visible;
- if(!visible)return;
+ if(visible)loadAtelier().then(()=>{if(route()==='actions'&&typeof stateAtelierRefresh==='function')stateAtelierRefresh()});
+}
+function loadAtelier(){
  if(!atelierLoading){
   atelierLoading=(async()=>{
    for(const file of ["data.js","wind-extra.js","wind-model.js","wind-coefficients.js","wind-technical.js","wind-diagrams.js","wind-ui.js","snow-model.js","snow-chart.js","snow-ui.js","facade-model.js","facade-ui.js","project-validation.js","action-reports.js","locales.js","manuals.js","project-shell.js","seismic.js","load-references.js","wind-references.js","wind-special-calculation.js","app.js"]){
@@ -165,9 +212,7 @@ function toggleAtelier(visible){
    }
   })().catch(()=>{$('app').textContent='Impossible de charger les modules Actions SIA.';});
  }
- atelierLoading.then(()=>{
-  if(route()==='actions'&&typeof stateAtelierRefresh==='function')stateAtelierRefresh();
- });
+ return atelierLoading;
 }
 const homeTools=[
  ['Atelier poutres',2,'https://atelier-poutres-acier-prive.icyfir.chatgpt.site'],
@@ -193,10 +238,10 @@ function render(){
  }else{
   const t=tabs.find(x=>x[0]===page);
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
-  if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
+  if(page==='profils')body+=libraryView(p);
+  else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
   else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
   else if(page==='actions')body='';
-  else if(page==='profils')body+=info('Enregistrez les propriétés de section issues de votre catalogue, d’un calcul ou d’une fiche fournisseur.')+collection('profiles',p)+collection('fills',p);
   else body+=collection('elements',p);
  }
  $('main').innerHTML=body+(storageError?info(storageError):'');
@@ -204,16 +249,17 @@ function render(){
  toggleAtelier(page==='actions');
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
-function openEditor(group,id){
+function openEditor(group,id,category){
  const p=current();
  const old=id?p[group].find(x=>x.id===id):null;
  const s=schemas[group],form=$('edit-form');
+ const defaultKind=libraryTabs.find(t=>t[0]===category)?.[3];
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(group==='new'?[projectFields[0],projectFields[1]]:s.fields,old??{})+'</div>'+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(old?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(group==='new'?[projectFields[0],projectFields[1]]:s.fields,old??{kind:defaultKind})+'</div>'+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(old?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
  const message=text=>{form.querySelector('[role=status]').textContent=text};
  form.querySelector('[data-close]').onclick=()=>$('editor').close();
  const remove=form.querySelector('[data-remove]');
@@ -231,7 +277,8 @@ function openEditor(group,id){
   if(!data.name){message('Saisissez un nom ou un repère.');return}
   const list=group==='new'?[projectFields[0],projectFields[1]]:s.fields;
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
-  const record={id:id??uid()};
+  const record={...old,id:id??uid()};
+  if(category)record.category=category;
   for(const f of list)record[f.key]=data[f.key];
   if(group==='actions'&&old?.zone)record.zone=old.zone;
   if(group==='combos'){
@@ -250,6 +297,11 @@ function openEditor(group,id){
  $('editor').setAttribute('aria-labelledby','editor-title');
  $('editor').showModal();
 }
+$('project-settings-button').addEventListener('click',async()=>{
+ if(!current()){location.hash='projet';openEditor('new');return}
+ await loadAtelier();
+ if(typeof showProjectSettings==='function')showProjectSettings();
+});
 $('language').addEventListener('change',e=>{
  window.sottasLanguage=e.target.value;
  try{localStorage.setItem('sottas-language',window.sottasLanguage)}catch{}
@@ -257,13 +309,14 @@ $('language').addEventListener('change',e=>{
  if(typeof refreshAtelierLanguage==='function')refreshAtelierLanguage();
 });
 updateLanguage();
-$('project').addEventListener('change',e=>{persist({...state,active:e.target.value});render()});
+$('project').addEventListener('change',e=>{persist({...state,active:e.target.value});render();if(typeof applyProjectAppearance==='function')applyProjectAppearance()});
 $('main').addEventListener('click',e=>{
  const button=e.target.closest('button');
  if(!button)return;
- if(button.hasAttribute('data-switch'))$('project').focus();
+ if(button.dataset.importProject)copyLibraryRecord(button);
+ else if(button.hasAttribute('data-switch'))$('project').focus();
  else if(button.hasAttribute('data-new'))openEditor('new');
- else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id);
+ else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id,button.dataset.category);
 });
 $('main').addEventListener('submit',e=>{
  if(e.target.id!=='project-form')return;
