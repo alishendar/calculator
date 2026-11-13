@@ -42,7 +42,7 @@ input('source','Provenance / référence','text',req),input('notes','Hypothèses
  input('source','Provenance des coefficients','text',req),input('notes','Situation et hypothèses','textarea')
  ]},
  profiles:{title:'Profilés',single:'Profilé',fields:[
- input('name','Référence du profilé','text',req),input('kind','Type','select',{options:options('Standard','Sur mesure','À rupture thermique'),...req}),
+ input('name','Référence du profilé','text',req),input('kind','Type','select',{options:options('Standard','Sur mesure','À rupture thermique','Tôle pliée'),...req}),
  input('material','Matériau / nuance'),input('revision','Révision'),input('area','Aire (mm²)','number',{min:0}),
  input('iy','Inertie Iy (mm⁴)','number',{min:0}),input('iz','Inertie Iz (mm⁴)','number',{min:0}),
  input('wy','Module Wy (mm³)','number',{min:0}),input('wz','Module Wz (mm³)','number',{min:0}),
@@ -134,6 +134,7 @@ function collection(group,p,records=p[group],title=schemas[group].title,category
 
 const libraryTabs=[
  ['marchands','Profilés marchands à froid','profiles','Standard'],
+ ['tole-pliee','Profilés en tôle pliée','profiles','Tôle pliée'],
  ['isolants-standard','Profilés isolants standard','profiles','À rupture thermique'],
  ['isolants-specifiques','Profilés isolants spécifiques','profiles','À rupture thermique'],
  ['anciens-projets','Bibliothèque d’anciens projets'],
@@ -142,7 +143,8 @@ const libraryTabs=[
  ['resume','Résumé des profilés et remplissages']
 ];
 function libraryCategory(group,r){
- if(r.category)return r.category;
+ if(group==='profiles'&&r.kind==='Tôle pliée')return 'tole-pliee';
+ if(r.category&&r.category!=='tole-pliee')return r.category;
  if(group==='profiles')return r.kind==='À rupture thermique'?'isolants-standard':'marchands';
  return r.kind?.startsWith('Vitrage')?'vitre':r.kind==='Bardage'?'tole':'';
 }
