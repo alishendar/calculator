@@ -119,3 +119,44 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 .summary-columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,.7fr);gap:16px;align-items:start}.summary-column{min-width:0}.summary-column-title{margin:0 0 8px;padding:8px 10px;background:#173942;color:white;border-left:3px solid #bc1327;font-size:15px}.summary-column table{width:100%}
 @media screen and (max-width:1200px){.summary-columns{grid-template-columns:1fr}}
 @media print{body.printing-summary #app .summary-columns{gap:3mm;font-size:9px;line-height:1.25}.summary-column-title{padding:1.5mm 2mm;margin:0 0 2mm;font-size:11px}.summary-columns .summary-column:not(:has(.card:not(.summary-empty .card))){display:none}.summary-columns .tablewrap{overflow:visible}.summary-columns table{table-layout:fixed}}
+
+body.measuring-summary #app .summary-print-sheet{width:190mm;height:265mm}
+body.measuring-summary #app .summary-print-content{width:190mm}
+body.measuring-summary #app .summary-columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,.7fr);gap:3mm;font-size:9px;line-height:1.25}
+body.measuring-summary #app .summary-empty,body.measuring-summary #app .summary-column:not(:has(.card:not(.summary-empty .card))){display:none!important}
+body.measuring-summary #app .summary-column-title{padding:1.5mm 2mm;margin:0 0 2mm;font-size:11px}
+body.measuring-summary #app table{table-layout:fixed}
+@media print{
+ body.printing-summary #sia-workspace #app .summary-print-sheet{overflow:hidden;break-inside:avoid;contain:layout paint}
+ body.printing-summary #sia-workspace #app .summary-print-content{max-width:100%}
+}
+body.measuring-summary #sia-workspace .summary-print-heading{display:block;margin:0 0 6mm}
+body.measuring-summary #sia-workspace .summary-print-heading h1{margin:2mm 0}
+body.measuring-summary #sia-workspace #app .grid{display:block}
+body.measuring-summary #sia-workspace #app .card{break-inside:auto;overflow:visible;margin:0 0 4mm}
+body.measuring-summary #sia-workspace #app .cardhead{break-after:avoid;padding:2mm 3mm}
+body.measuring-summary #sia-workspace #app .pad{padding:2mm 3mm}
+body.measuring-summary #sia-workspace #app .summary-print-sheet{position:relative;width:190mm;height:273mm}
+body.measuring-summary #sia-workspace #app .summary-print-content{position:absolute;top:0;left:0;width:190mm;transform-origin:top left}
+body.measuring-summary #sia-workspace #app .grid{column-count:3;column-gap:4mm;font-size:9px;line-height:1.25}
+body.measuring-summary #sia-workspace #app .card{break-inside:auto;margin:0 0 3mm}
+body.measuring-summary #sia-workspace #app .cardhead h2{font-size:10px}
+body.measuring-summary #sia-workspace #app .summary-print-sheet{height:269mm}
+body.measuring-summary #app .summary-wind :is(.metrics,.tablewrap){overflow:visible;min-width:0}
+body.measuring-summary #app .summary-wind :is(td,th){padding:.65mm;font-size:7px;white-space:normal;overflow-wrap:anywhere}
+body.measuring-summary #app .summary-wind .case-label{font-size:6px}
+body.measuring-summary #app .summary-wind .metrics>div{padding:1mm}
+body.measuring-summary #app .summary-wind .metrics b{font-size:9px}
+body.measuring-summary #app .summary-snow :is(td,th){padding:.65mm;font-size:7px;white-space:normal;overflow-wrap:anywhere}
+body.measuring-summary #app .summary-snow .tablewrap{overflow:visible}
+body.measuring-summary #app .summary-snow :is(.results-top,.snow-secondary,.formula){padding:1mm 2mm}
+body.measuring-summary #app .summary-snow .big{font-size:12px}
+body.measuring-summary #app .summary-snow .case-label{font-size:6px}
+body.measuring-summary #sia-workspace #app{display:block;margin:0;padding:0;max-width:none}
+body.measuring-summary #sia-workspace #app .summary-print-sheet{height:265mm}
+body.measuring-summary #sia-workspace #app .summary-print-content{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body.measuring-summary #sia-workspace .summary-print-heading{background:#1c1e21;color:white;border-left:3mm solid #bc1327;padding:3mm 4mm;margin-bottom:4mm}
+body.measuring-summary #sia-workspace .summary-print-heading h1{color:white;font-size:19px}
+body.measuring-summary #sia-workspace #app .cardhead{background:#173942;color:white}
+body.measuring-summary #sia-workspace #app .cardhead :is(h2,.ref){color:white}
+body.measuring-summary #sia-workspace #app table th{background:#e5eee7;color:#173942}

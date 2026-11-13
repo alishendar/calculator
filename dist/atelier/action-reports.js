@@ -1,6 +1,6 @@
 // Three explicit A4 sheets per action, independent of the interactive input layout.
 function reportFields(entries){return `<dl class="report-fields">${entries.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v??'—')}</dd></div>`).join('')}</dl>`}
-function actionSheet(kind,n,title,body){return `<section class="print-sheet" data-report-page="${n}"><div class="print-sheet-content"><header class="action-report-header"><div><b>Atelier charge selon SIA 261</b><h1>${kind} · ${title}</h1></div><span>${new Date().toLocaleDateString('fr-CH')}<br>${n} / 3</span></header>${n===1&&typeof reportProjectIdentity==='function'?reportProjectIdentity():''}${body}</div><div class="action-report-footer">SIA 261:2020 · ${esc(state.building)} · utilisation ${esc(state.usage)} · ${kind} · ${n} / 3</div></section>`}
+function actionSheet(kind,n,title,body){const heading=state.tab==='summary'&&typeof loadChapter==='function'?loadChapter(kind):kind;return `<section class="print-sheet" data-report-page="${n}"><div class="print-sheet-content"><header class="action-report-header"><div><b>Atelier charge selon SIA 261</b><h1>${esc(heading)} · ${title}</h1></div><span>${new Date().toLocaleDateString('fr-CH')}<br>${n} / 3</span></header>${n===1&&typeof reportProjectIdentity==='function'?reportProjectIdentity():''}${body}</div><div class="action-report-footer">SIA 261:2020 · ${esc(state.building)} · utilisation ${esc(state.usage)} · ${kind} · ${n} / 3</div></section>`}
 function reportList(lines){return `<ul class="report-notes-list">${lines.filter(Boolean).map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`}
 function windPressurePrintTable(){
  if(state.directionMode!=='all')return `<table class="wind-pressure-print"><thead><tr><th>Surface</th><th>cₚₑ</th><th>cₚᵢ</th><th>p net<br>kN/m²</th></tr></thead><tbody>${[...new Set(exportedRows.map(r=>r.zone))].map(zone=>{const rows=exportedRows.filter(r=>r.zone===zone),lines=prop=>rows.map(r=>prop==='p'?r.p===null?'—':fmt(r.p):r[prop]===null?'—':fmt(r[prop],2)).join('<br>');return `<tr><td>${zone}<small>${rows[0].angle}°${rows.length>1?' · '+rows.length+' cas':''}</small></td><td>${lines('ce')}</td><td>${lines('ci')}</td><td>${lines('p')}</td></tr>`}).join('')}</tbody></table>`;
@@ -43,7 +43,11 @@ function preparePrint(){printContext();const details=$('all-load-reports');if(de
 function fitLoadSummary(){
  const sheet=document.querySelector?.('.summary-print-sheet'), content=sheet?.firstElementChild;
  if(!content)return;
- content.style.transform='';
- const available=sheet.clientHeight;
- if(available>0&&content.scrollHeight>available)content.style.transform='scale('+available/content.scrollHeight+')';
+ const measuring=document.body?.classList;
+ measuring?.add('measuring-summary');
+ try {
+  content.style.transform='none';
+  const available=sheet.clientHeight-4;
+  if(available>0&&content.scrollHeight>available)content.style.transform='scale('+available/content.scrollHeight+')';
+ } finally {measuring?.remove('measuring-summary');}
 }

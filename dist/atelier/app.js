@@ -41,11 +41,13 @@ if(typeof initializeProjectShell==='function')initializeProjectShell();
 function stateAtelierRefresh(){if(['projectValues','summary'].includes(state.tab))render()}
 
 
-function summaryColumn(title,html){return '<section class="summary-column"><h2 class="summary-column-title">'+esc(tr(title))+'</h2>'+html+'</section>'}
+const loadChapters={'Vent':1,'Neige':2,'Exploitation':3,'Séisme':4,'Garde-corps':5,'Valeurs du projet':6};
+function loadChapter(title){return (loadChapters[title]?loadChapters[title]+'. ':'')+tr(title)}
+function summaryColumn(title,html){return '<section class="summary-column"><h2 class="summary-column-title">'+esc(loadChapter(title))+'</h2>'+html+'</section>'}
 function loadSummary(){
  const pending=seisText('Résultats en attente','Ergebnisse ausstehend','Resultados pendientes','Results pending');
  const row=(label,value,unit,signed=false)=>Number.isFinite(value)?[label,value,unit,signed]:null;
- const section=(title,rows,context='')=>'<div class="'+(rows.some(Boolean)?'':'summary-empty')+'">'+card('',title,'', '<div class="pad">'+(context?'<p class="help">'+esc(context)+'</p>':'')+(rows.filter(Boolean).length?
+ const section=(title,rows,context='')=>'<div class="'+(rows.some(Boolean)?'':'summary-empty')+'">'+card('',loadChapters[title]>2?esc(loadChapter(title)):title,'', '<div class="pad">'+(context?'<p class="help">'+esc(context)+'</p>':'')+(rows.filter(Boolean).length?
   '<dl class="load-summary-values">'+rows.filter(Boolean).map(([label,value,unit,signed])=>'<div><dt>'+esc(label)+'</dt><dd>'+(signed&&value>0?'+':'')+fmt(value)+' '+esc(unit)+'</dd></div>').join('')+'</dl>':
   '<p>'+pending+'</p>')+'</div>')+'</div>';
  let windRows=[], windTable="";
@@ -94,6 +96,6 @@ function allLoadReports(){
    ['Séisme',!seismic.error||!!element,(!seismic.error?seismicOutput():'')+'<h3>'+esc(tr('Éléments non structurels'))+'</h3>'+elementFields],
    ['Garde-corps',Number.isFinite(value),reportFields([[tr('Utilisation'),railingCases()[rail.kind]?.[1]],['qₖ',Number.isFinite(value)?fmt(value)+' kN/m':pending]])],
    ['Valeurs du projet',manual.length,manual.length?manual.map(a=>'<h3>'+esc(a.name)+'</h3>'+reportFields([[tr('Famille'),a.family],[tr('Valeur caractéristique'),fmt(Number(a.value))+' '+a.unit],[tr('Provenance / référence'),a.source],[tr('Hypothèses'),a.notes]])).join(''):'<p>'+esc(pending)+'</p>']
-  ].filter(([,available])=>available).map(([title,,html])=>['Vent','Neige'].includes(title)?html:'<section class="load-print-module"><h2>'+esc(tr(title))+'</h2>'+html+'</section>').join('');
+  ].filter(([,available])=>available).map(([title,,html])=>['Vent','Neige'].includes(title)?html:'<section class="load-print-module"><h2>'+esc(loadChapter(title))+'</h2>'+html+'</section>').join('');
  }finally{exportedRows=previousRows}
 }
