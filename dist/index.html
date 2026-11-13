@@ -106,10 +106,15 @@ function compassField(value){
 function projectUseFields(p){
  return '<div class="wide">'+fields([input('buildingType','Type de bâtiment','select',{options:options(...buildingTypes)})],p)+'</div><fieldset class="project-uses wide"><legend>Catégories d’utilisation · SIA 261</legend><div>'+Object.entries(projectUses).map(([key,[label]])=>'<label><input type="checkbox" name="projectUse" value="'+esc(key)+'"'+((p.uses??[]).includes(key)?' checked':'')+'>'+esc(key+' · '+label)+'</label>').join('')+'</div></fieldset>'+fields([input('useQ','Catégorie E · qₖ (kN/m²)','number',{min:0}),input('useP','Catégorie E · Qₖ (kN)','number',{min:0})],p);
 }
+function lengthUnit(p=current()){const unit=p?.preferences?.lengthUnit;return ['mm','cm','m'].includes(unit)?unit:null;}
+function lengthScale(p=current()){return ({mm:1,cm:10,m:1000})[lengthUnit(p)]??1;}
+function displayMm(value,p=current()){return new Intl.NumberFormat('fr-CH',{maximumFractionDigits:6}).format(Number(value)/lengthScale(p));}
 function fields(list,data={}){
  const p=current();
  return list.map(f=>{
-  const value=data[f.key]??'';
+  const length=f.type==='number'&&f.label.includes('(mm)');
+  const scale=length?lengthScale(p):1;
+  const value=length&&data[f.key]!=null&&data[f.key]!==''?Number(data[f.key])/scale:data[f.key]??'';
   if(f.type==='compass')return compassField(value);
   const attrs=' name="'+f.key+'"'+(f.required?' required':'');
   let control;
@@ -121,9 +126,9 @@ function fields(list,data={}){
   }else if(f.type==='textarea'){
    control='<textarea'+attrs+'>'+esc(value)+'</textarea>';
   }else{
-   control='<input'+attrs+' type="'+f.type+'" value="'+esc(value)+'"'+(f.type==='number'?' step="any"':'')+(f.min==null?'':' min="'+f.min+'"')+'>';
+   control='<input'+attrs+' type="'+f.type+'" value="'+esc(value)+'"'+(f.type==='number'?' step="any"':'')+(f.min==null?'':' min="'+f.min/scale+'"')+'>';
   }
-  return '<label class="field'+(f.type==='textarea'?' wide':'')+'">'+esc(f.label)+control+'</label>';
+  return '<label class="field'+(f.type==='textarea'?' wide':'')+'">'+esc(length?f.label.replace('(mm)','('+(lengthUnit(p)??'mm')+')'):f.label)+control+'</label>';
  }).join('');
 }
 const info=(msg)=>'<p class="note">'+esc(msg)+'</p>';
@@ -140,11 +145,11 @@ function summary(group,r,p){
  if(group==='fills'){
   const mass=r.glassMass==null||r.glassMass===''?NaN:Number(r.glassMass);
   const surfaceMass=Number.isFinite(mass)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(mass)+' kg/m²':'';
-  return [r.kind,r.thickness&&r.thickness+' mm',surfaceMass].filter(Boolean).join(' · ');
+  return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass].filter(Boolean).join(' · ');
  }
- if(r.grid)return [r.kind,r.width+' × '+r.height+' mm',Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
+ if(r.grid)return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
- return [r.kind,r.width+' × '+r.height+' mm',r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
+ return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
 }
 
 function elementSnapshot(record){
@@ -303,7 +308,7 @@ function render(){
  if(thumbnails.length)import('./profile-dxf/preview.mjs').then(({thumbnail})=>{for(const el of thumbnails){const r=state.projects.find(p=>p.id===el.dataset.dxfProject)?.profiles.find(r=>r.id===el.dataset.dxfProfile);if(el.isConnected&&r?.dxfPreview)el.innerHTML=thumbnail(r.dxfPreview);}}).catch(()=>{});
  const sketches=[...document.querySelectorAll('[data-section-sketch]')];
  if(sketches.length)import('./sections/sketch.mjs').then(({sectionSketch})=>{
-  for(const host of sketches){const record=p.profiles.find(r=>r.id===host.dataset.sectionSketch);if(record&&host.isConnected)host.innerHTML=sectionSketch(record,undefined,{compact:true});}
+  for(const host of sketches){const record=p.profiles.find(r=>r.id===host.dataset.sectionSketch);if(record&&host.isConnected)host.innerHTML=sectionSketch(record,undefined,{compact:true,unit:lengthUnit(p)??'mm'});}
  }).catch(()=>{});
  document.querySelectorAll('#main h1,#main h2,#main h3,#main button,#main .eyebrow,#main .upcoming .muted').forEach(el=>{el.textContent=siteText(el.textContent)});
  toggleAtelier(page==='actions');
@@ -341,7 +346,7 @@ function physicsMarkup(layers,c){
  const colors=['#bacbd3','#ecd98b','#d6b3a2','#a9c4b0','#bdb6d2','#d5d7dc'];
  const f=n=>Number.isFinite(n)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3}).format(n):'—';
  const thickness=layers.reduce((sum,l)=>sum+l.mm,0);
- const cut='<h3>Coupe de la composition</h3><div class="panel-cut" aria-label="Coupe proportionnelle">'+layers.map((l,i)=>'<span style="width:'+(100*l.mm/thickness)+'%;background:'+colors[i%6]+'" title="'+esc(l.name)+'"></span>').join('')+'</div><div class="row between"><small>Intérieur</small><small>Extérieur</small></div><ol class="panel-key">'+layers.map((l,i)=>'<li><i style="background:'+colors[i%6]+'"></i>'+esc(l.name)+' · '+f(l.mm)+' mm</li>').join('')+'</ol>';
+ const cut='<h3>Coupe de la composition</h3><div class="panel-cut" aria-label="Coupe proportionnelle">'+layers.map((l,i)=>'<span style="width:'+(100*l.mm/thickness)+'%;background:'+colors[i%6]+'" title="'+esc(l.name)+'"></span>').join('')+'</div><div class="row between"><small>Intérieur</small><small>Extérieur</small></div><ol class="panel-key">'+layers.map((l,i)=>'<li><i style="background:'+colors[i%6]+'"></i>'+esc(l.name)+' · '+displayMm(l.mm)+' '+(lengthUnit()??'mm')+'</li>').join('')+'</ol>';
  const r=panelPhysics(layers,c);
  if(!r)return cut+'<p>Renseignez λ ou une résistance R pour chaque couche, ainsi que Rsi et Rse, pour calculer U.</p>';
  const table='<div class="panel-results-table"><table><thead><tr><th>Couche</th><th>R (m²·K/W)</th><th>Temp. int. → ext. (°C)</th><th>sd (m)</th><th>Masse (kg/m²)</th></tr></thead><tbody>'+layers.map((l,i)=>'<tr><td>'+esc(l.name)+'</td><td>'+f(r.thermal[i])+'</td><td>'+f(r.temperatures[i])+' → '+f(r.temperatures[i+1])+'</td><td>'+f(r.sd[i])+'</td><td>'+f(l.mm*l.rho/1000)+'</td></tr>').join('')+'</tbody></table></div>';
@@ -379,8 +384,8 @@ function sheetEditor(form,old){
  mode.value=old.fillMode??'direct';mass.value=old.fillValue??old.mass??'';unit.value=old.fillUnit??'kg/m²';
  function add(layer={}){
   const row=document.createElement('div');row.className='form-grid';
-  row.innerHTML='<label class="field">Matériau<select data-layer-material></select></label><label class="field">Nom de la couche<input data-layer-name></label><label class="field">Épaisseur (mm)<input data-mm type="number" min="0" step="any"></label><label class="field">Masse volumique (kg/m³)<input data-rho type="number" min="0" step="any"></label><label class="field">λ (W/m·K)<input data-lambda type="number" min="0" step="any"></label><label class="field">μ (sans unité)<input data-mu type="number" min="0" step="any"></label><label class="field">R direct (m²·K/W, facultatif)<input data-r type="number" min="0" step="any"></label><label class="field">ID / référence KBOB<input data-carbon-ref></label><label class="field">Facteur fabrication (kg CO₂e/kg)<input data-carbon-factor type="number" step="any"></label><button type="button" data-remove-layer aria-label="Supprimer cette couche" title="Supprimer cette couche">×</button>';
-  row.querySelector('[data-layer-name]').value=layer.name??'';row.querySelector('[data-mm]').value=layer.mm??'';row.querySelector('[data-rho]').value=layer.rho??'';for(const key of ['lambda','mu','r'])row.querySelector('[data-'+key+']').value=layer[key]??'';
+  row.innerHTML='<label class="field">Matériau<select data-layer-material></select></label><label class="field">Nom de la couche<input data-layer-name></label><label class="field">Épaisseur ('+(lengthUnit()??'mm')+')<input data-mm type="number" min="0" step="any"></label><label class="field">Masse volumique (kg/m³)<input data-rho type="number" min="0" step="any"></label><label class="field">λ (W/m·K)<input data-lambda type="number" min="0" step="any"></label><label class="field">μ (sans unité)<input data-mu type="number" min="0" step="any"></label><label class="field">R direct (m²·K/W, facultatif)<input data-r type="number" min="0" step="any"></label><label class="field">ID / référence KBOB<input data-carbon-ref></label><label class="field">Facteur fabrication (kg CO₂e/kg)<input data-carbon-factor type="number" step="any"></label><button type="button" data-remove-layer aria-label="Supprimer cette couche" title="Supprimer cette couche">×</button>';
+  row.querySelector('[data-layer-name]').value=layer.name??'';row.querySelector('[data-mm]').value=layer.mm==null?'':layer.mm/lengthScale();row.querySelector('[data-rho]').value=layer.rho??'';for(const key of ['lambda','mu','r'])row.querySelector('[data-'+key+']').value=layer[key]??'';
   row.querySelector('[data-carbon-ref]').value=layer.carbonRef??'';
   row.querySelector('[data-carbon-factor]').value=layer.carbonFactor??'';
   list.append(row);
@@ -397,7 +402,7 @@ function sheetEditor(form,old){
    if(!Number.isFinite(kg)||kg<0)throw Error('Renseignez une valeur surfacique positive ou nulle.');
    return {fillMode:'direct',fillUnit:unit.value,fillValue:v,mass:kg,layers:[],thickness:old.fillMode==='layers'?null:old.thickness};
   }
-  const layers=[...list.children].map(r=>({name:r.querySelector('[data-layer-name]').value.trim(),mm:r.querySelector('[data-mm]').valueAsNumber,rho:r.querySelector('[data-rho]').valueAsNumber,carbonRef:r.querySelector('[data-carbon-ref]').value.trim(),carbonFactor:Number.isFinite(r.querySelector('[data-carbon-factor]').valueAsNumber)?r.querySelector('[data-carbon-factor]').valueAsNumber:null,...Object.fromEntries(['lambda','mu','r'].map(key=>{const v=r.querySelector('[data-'+key+']').valueAsNumber;return [key,Number.isFinite(v)?v:null]}))}));
+  const layers=[...list.children].map(r=>({name:r.querySelector('[data-layer-name]').value.trim(),mm:r.querySelector('[data-mm]').valueAsNumber*lengthScale(),rho:r.querySelector('[data-rho]').valueAsNumber,carbonRef:r.querySelector('[data-carbon-ref]').value.trim(),carbonFactor:Number.isFinite(r.querySelector('[data-carbon-factor]').valueAsNumber)?r.querySelector('[data-carbon-factor]').valueAsNumber:null,...Object.fromEntries(['lambda','mu','r'].map(key=>{const v=r.querySelector('[data-'+key+']').valueAsNumber;return [key,Number.isFinite(v)?v:null]}))}));
   if(!layers.length||layers.some(l=>!l.name||!(l.mm>0)||!Number.isFinite(l.rho)||l.rho<0))throw Error('Renseignez le nom, l’épaisseur et la masse volumique de chaque couche.');
   const mass=layers.reduce((sum,l)=>sum+l.mm*l.rho/1000,0),thickness=layers.reduce((sum,l)=>sum+l.mm,0);
   if(!Number.isFinite(mass)||!Number.isFinite(thickness))throw Error('Vérifiez les valeurs saisies.');
@@ -421,7 +426,7 @@ function sheetEditor(form,old){
 
 function filmOptions(current){
  const values=[.38,.76,1.14,1.52,1.9,2.28];
- return (values.includes(current)?'':opt(String(current),'Ancienne épaisseur · '+current+' mm',String(current)))+values.map((v,i)=>opt(String(v),(i+1)+' × 0,38 mm',String(current))).join('');
+ return (values.includes(current)?'':opt(String(current),'Ancienne épaisseur · '+displayMm(current)+' '+(lengthUnit()??'mm'),String(current)))+values.map((v,i)=>opt(String(v),(i+1)+' × 0,38 mm',String(current))).join('');
 }
 function glazingThumbnail(g){
  const slices=[];
@@ -443,12 +448,12 @@ function mountGlazing(form,old){
  const panes=structuredClone(old.glazing?.panes??[]), gaps=structuredClone(old.glazing?.gaps??[]);
  count.value=String(old.glazing?.count??(old.kind==='Vitrage simple'?1:2));
  const options=(values,current)=>values.map(v=>opt(v,v,current)).join('');
- const num=(key,label,value)=>'<label class="field">'+label+'<input required type="number" min="0.01" step="any" data-key="'+key+'" value="'+esc(value??'')+'"></label>';
+ const num=(key,label,value)=>'<label class="field">'+label.replace('(mm)','('+(lengthUnit()??'mm')+')')+'<input required type="number" min="'+(.01/lengthScale())+'" step="any" data-key="'+key+'" value="'+esc(value==null?'':value/lengthScale())+'"></label>';
  function render(){
   components.innerHTML='';
   for(let i=0;i<Number(count.value);i++){
    const p=panes[i]??={type:'Monolithique',finish:'Recuit',mm:4,second:4,film:.76,coating:'Aucune',face:'Face extérieure',product:''};
-   components.insertAdjacentHTML('beforeend','<fieldset data-pane="'+i+'"><legend>Verre '+(i+1)+'</legend><div class="form-grid"><label class="field">Assemblage<select data-key="type">'+options(['Monolithique','Feuilleté'],p.type)+'</select></label><label class="field">Traitement des feuilles<select data-key="finish">'+options(['Recuit','Durci','Trempé'],p.finish)+'</select></label>'+num('mm','Épaisseur du verre (mm)',p.mm)+(p.type==='Feuilleté'?'<label class="field">Intercalaires de 0,38 mm<select data-key="film">'+filmOptions(p.film)+'</select></label>'+num('second','Seconde feuille (mm)',p.second):'')+'<label class="field">Couche<select data-key="coating">'+options(['Aucune','Faible émissivité','Contrôle solaire','Autre'],p.coating)+'</select></label>'+(p.coating!=='Aucune'?'<label class="field">Position de la couche<select data-key="face">'+options(['Face extérieure','Face intérieure'],p.face)+'</select></label>':'')+'<label class="field">Référence produit<input data-key="product" value="'+esc(p.product)+'"></label></div></fieldset>');
+   components.insertAdjacentHTML('beforeend','<fieldset data-pane="'+i+'"><legend>Verre '+(i+1)+'</legend><div class="form-grid"><label class="field">Assemblage<select data-key="type">'+options(['Monolithique','Feuilleté'],p.type)+'</select></label><label class="field">Traitement des feuilles<select data-key="finish">'+options(['Recuit','Durci','Trempé'],p.finish)+'</select></label>'+num('mm','Épaisseur du verre (mm)',p.mm)+(p.type==='Feuilleté'?'<label class="field">Intercalaires de '+displayMm(.38)+' '+(lengthUnit()??'mm')+'<select data-key="film">'+filmOptions(p.film)+'</select></label>'+num('second','Seconde feuille (mm)',p.second):'')+'<label class="field">Couche<select data-key="coating">'+options(['Aucune','Faible émissivité','Contrôle solaire','Autre'],p.coating)+'</select></label>'+(p.coating!=='Aucune'?'<label class="field">Position de la couche<select data-key="face">'+options(['Face extérieure','Face intérieure'],p.face)+'</select></label>':'')+'<label class="field">Référence produit<input data-key="product" value="'+esc(p.product)+'"></label></div></fieldset>');
    if(i<Number(count.value)-1){
     const g=gaps[i]??={mm:16,gas:'Argon'};
     components.insertAdjacentHTML('beforeend','<fieldset data-gap="'+i+'"><legend>Lame '+(i+1)+'</legend><div class="form-grid">'+num('mm','Largeur (mm)',g.mm)+'<label class="field">Gaz<select data-key="gas">'+options(['Air','Argon','Krypton'],g.gas)+'</select></label></div></fieldset>');
@@ -499,7 +504,7 @@ function mountGlazing(form,old){
  function draw(){
   try{
    const r=read(),fmt=v=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(v);
-   preview.innerHTML='<h3>Coupe du vitrage</h3><div class="panel-cut">'+r.slices.map(s=>'<span class="glass-'+s.kind+'" style="width:'+(100*s.mm/r.thickness)+'%" title="'+esc(s.name)+'"></span>').join('')+'</div><div class="row between"><small>Extérieur</small><small>Intérieur</small></div><ol>'+r.slices.map(s=>'<li>'+esc(s.name)+' · '+fmt(s.mm)+' mm</li>').join('')+'</ol><p><strong>'+fmt(r.thickness)+' mm</strong> · épaisseur nominale</p><p><strong>'+fmt(r.glassMass)+' kg/m²</strong> · masse estimée des feuilles de verre seules</p>';
+   preview.innerHTML='<h3>Coupe du vitrage</h3><div class="panel-cut">'+r.slices.map(s=>'<span class="glass-'+s.kind+'" style="width:'+(100*s.mm/r.thickness)+'%" title="'+esc(s.name)+'"></span>').join('')+'</div><div class="row between"><small>Extérieur</small><small>Intérieur</small></div><ol>'+r.slices.map(s=>'<li>'+esc(s.name)+' · '+displayMm(s.mm)+' '+(lengthUnit()??'mm')+'</li>').join('')+'</ol><p><strong>'+displayMm(r.thickness)+' '+(lengthUnit()??'mm')+'</strong> · épaisseur nominale</p><p><strong>'+fmt(r.glassMass)+' kg/m²</strong> · masse estimée des feuilles de verre seules</p>';
   }catch(error){preview.textContent=error.message;}
  }
  const refresh=()=>{render();syncPerformance()};
@@ -508,7 +513,7 @@ function mountGlazing(form,old){
   const key=e.target.dataset.key, pane=e.target.closest('[data-pane]'),gap=e.target.closest('[data-gap]');
   if(!key||(!pane&&!gap))return;
   const target=pane?panes[Number(pane.dataset.pane)]:gaps[Number(gap.dataset.gap)];
-  target[key]=e.target.type==='number'?e.target.valueAsNumber:key==='film'?Number(e.target.value):e.target.value;
+  target[key]=e.target.type==='number'?e.target.valueAsNumber*lengthScale():key==='film'?Number(e.target.value):e.target.value;
   if(['type','coating'].includes(key))render();else draw();
   syncPerformance();
  });
@@ -538,7 +543,7 @@ async function openEditor(group,id,category,mode){
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
  form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<label class="field">Dessin DXF de la section<input type="file" accept=".dxf" id="profile-dxf"></label><p id="dxf-status" role="status"></p>':'')+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
- if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old);
+ if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readGlass=glazed?mountGlazing(form,old??{}):null;
@@ -580,7 +585,7 @@ async function openEditor(group,id,category,mode){
   if(dxfPreview)record.dxfPreview=dxfPreview;
   if(dxfSection)record.dxfSection=dxfSection;
   if(category&&group!=='elements')record.category=category;
-  for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):data[f.key];
+  for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}
   if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}
