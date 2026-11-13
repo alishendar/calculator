@@ -1,3 +1,15 @@
+function railingValue(kind,saved){
+ const entry=railingCases()[kind];
+  const crowdAllowed=kind==='c'||kind==='bridge';
+  const allowed=['base',...(crowdAllowed?['crowd','custom']:kind==='efg'?['custom']:[]),...(kind==='bridge'?['reduced']:[])];
+  const mode=allowed.includes(saved.mode)?saved.mode:'base';
+  const needsValue=mode==='crowd'||mode==='custom'||mode==='reduced';
+  const min=mode==='crowd'||(mode==='custom'&&crowdAllowed)?3:mode==='reduced'?.8:0;
+  const max=mode==='reduced'?1.6:Infinity;
+ const raw=needsValue?saved.value:entry?.[0];
+ const value=entry&&Number.isFinite(raw)&&raw>0&&raw>=min&&raw<=max?raw:null;
+ return {allowed,mode,needsValue,min,max,value};
+}
 
 function referenceTable(title, headings, rows, note=''){
  return `<details class="advanced"><summary>${title}</summary><div class="tablewrap"><table><thead><tr>${headings.map(v=>`<th scope="col">${v}</th>`).join('')}</tr></thead><tbody>${rows.map(([name,...cells])=>`<tr><th scope="row">${name}</th>${cells.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${note?'<p class="help">'+note+'</p>':''}</details>`;
@@ -57,16 +69,11 @@ function bindRailing(){
  const L=seisText,select=$('rail-kind'), controls=$('rail-controls'), result=$('rail-result'), cases=railingCases();
  function show(){
   const kind=select.value, entry=cases[kind], saved=state.railing??{};
-  const crowdAllowed=kind==='c'||kind==='bridge';
   const modes={base:L('Valeur du tableau','Tabellenwert','Valor de la tabla','Table value'),crowd:L('Rassemblement possible','Ansammlung möglich','Concentración posible','Gathering possible'),custom:L('Valeur justifiée dans la base du projet','Wert gemäss Projektbasis','Valor justificado en el proyecto','Value justified in the design basis'),reduced:L('Pont sans rassemblement · réduction justifiée','Brücke ohne Ansammlung · begründete Abminderung','Puente sin concentración · reducción justificada','Bridge without gatherings · justified reduction')};
-  const allowed=['base',...(crowdAllowed?['crowd','custom']:kind==='efg'?['custom']:[]),...(kind==='bridge'?['reduced']:[])];
-  const mode=allowed.includes(saved.mode)?saved.mode:'base';
-  const needsValue=mode==='crowd'||mode==='custom'||mode==='reduced';
-  const min=mode==='crowd'||(mode==='custom'&&crowdAllowed)?3:mode==='reduced'?.8:0;
-  const max=mode==='reduced'?1.6:Infinity;
+  const {allowed,mode,needsValue,min,max}=railingValue(kind,saved);
   controls.innerHTML=entry&&allowed.length>1?`<label class="field">${L('Situation','Situation','Situación','Situation')}<select id="rail-mode">${allowed.map(k=>`<option value="${k}" ${k===mode?'selected':''}>${modes[k]}</option>`).join('')}</select></label>${needsValue?`<label class="field">qₖ (kN/m)<input id="rail-value" type="number" min="${min}" ${Number.isFinite(max)?'max="'+max+'"':''} step="any" value="${Number.isFinite(saved.value)?saved.value:''}"></label>`:''}`:'';
   const renderValue=()=>{
-   const value=needsValue?state.railing?.value:entry?.[0];
+   const {value}=railingValue(kind,state.railing??{});
    result.innerHTML=entry&&Number.isFinite(value)&&value>0&&value>=min&&value<=max?`<p class="formula">qₖ = <strong>${fmt(value,2)} kN/m</strong></p>`:entry&&needsValue?`<p class="notice">${L('Saisir la valeur retenue dans la base du projet.','Wert aus der Projektbasis eingeben.','Introduzca el valor adoptado en el proyecto.','Enter the value specified in the design basis.')} ${min?'qₖ ≥ '+fmt(min,1)+' kN/m':''}${Number.isFinite(max)?' · qₖ ≤ '+fmt(max,1)+' kN/m':''}</p>`:'';
   };
   if($('rail-mode'))$('rail-mode').onchange=ev=>{state.railing={kind,mode:ev.target.value,value:null};show();persist()};

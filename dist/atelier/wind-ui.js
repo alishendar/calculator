@@ -1,3 +1,22 @@
+function standardWindCalculation(){
+  const t=WIND_TABLES[state.table],q0=['custom','alps1','alps2'].includes(state.qzone)?state.qcustom:+state.qzone,ch=profile(state.h,state.terrain),q=q0*ch,issues=[];
+  if(![state.b,state.d,state.h,q0].every(x=>Number.isFinite(x)&&x>0))issues.push('Saisir des dimensions et une pression de référence strictement positives.');
+  if(state.h>200)issues.push('Hauteur supérieure à 200 m : hors du domaine général de calcul.');
+  if(state.special)issues.push('Les conditions particulières du site nécessitent une étude : calcul automatique suspendu.');
+  if(!state.zoneOK)issues.push('Confirmer la valeur de référence de vent dans les données du site.');
+  
+  if(state.qzone==='alps1'&&(q0<1.1||q0>2.7)||state.qzone==='alps2'&&(q0<1.4||q0>3.3))issues.push('La pression doit appartenir à l’intervalle de la zone alpine sélectionnée.');
+  const geometryWarnings=state.manual?[]:geometryIssues(state.table,state);
+  let items;
+  if(state.manual){
+    items=Object.entries(state.manualCpMap).filter(([z,v])=>t.zones.includes(z)&&Number.isFinite(v)).map(([zone,ce])=>({zone,ce,ci:state.includeCpi===false?0:state.manualCi,case:'Coefficients spécifiques',local:/^[a-z]/.test(zone),angle:+state.angle,exteriorOnly:false}));
+    if(state.directionMode==='all')issues.push('Le mode coefficients spécifiques représente une incidence : sélectionnez une direction ou revenez aux coefficients automatiques.');if(state.includeCpi!==false&&!Number.isFinite(state.manualCi)||!items.length)issues.push('Renseigner au moins un coefficient extérieur et le coefficient intérieur du cas.');
+  }else{
+    items=(state.directionMode==='all'?tableAngles(state.table):[+state.angle]).flatMap(angle=>selectedWindCases(state,angle));
+    if(!items.length)issues.push('Sélectionner une incidence et une face d’ouverture définies par le tableau.');
+  }
+  return {t,q,issues,geometryWarnings,items};
+}
 function windSiteCard(){return `${card('01','Le site et son exposition','§ 6.2.1',`<div class="pad">${officialMapLink('vent')}<div class="fields">${field('qzone','Origine de qₚ₀','kN/m²',[
       ['custom','Valeur relevée sur la carte SIA / étude'],['.9','Zone générale · 0,9'],['1.1','Zone générale · 1,1'],['1.3','Zone générale · 1,3'],['2.4','Jura · crêtes et sommets · 2,4'],['alps1','Alpes · transition 1,1–2,7'],['alps2','Alpes · transition 1,4–3,3'],['3.3','Alpes · crêtes et sommets · 3,3']
     ])}${field('terrain','Catégorie de terrain','',[['II','II · Rive lacustre'],['IIa','IIa · Grande plaine'],['III','III · Localité, milieu rural'],['IV','IV · Zone urbaine étendue']])}${['custom','alps1','alps2'].includes(state.qzone)?field('qcustom','qₚ₀ relevé sur la carte / étude','kN/m²'):''}</div><p class="help">Le lien ouvre la carte officielle dans un autre onglet. Reportez sa valeur dans le champ qₚ₀ ; le site SIA ne transmet pas automatiquement votre sélection à ce calculateur.</p>${check('zoneOK','Valeur qₚ₀ vérifiée sur la carte SIA ou justifiée par une étude.')}${check('special','Site exceptionnel : sommet, arête, talus raide ou effets d’interférence.')}<p class="help">Hauteur minimale : 5 m (II–III), 10 m (IV). Au-delà de 30 m en IV : profil III.</p></div>`)}`;}
@@ -68,22 +87,7 @@ function calcWind() {
   const out=$('wind-results');if(!out)return;
   exportedRows=[];
   if(specialWindTable(state.table)){out.innerHTML=specialWindResultMarkup(state.table);return;}
-  const t=WIND_TABLES[state.table],q0=['custom','alps1','alps2'].includes(state.qzone)?state.qcustom:+state.qzone,ch=profile(state.h,state.terrain),q=q0*ch,issues=[];
-  if(![state.b,state.d,state.h,q0].every(x=>Number.isFinite(x)&&x>0))issues.push('Saisir des dimensions et une pression de référence strictement positives.');
-  if(state.h>200)issues.push('Hauteur supérieure à 200 m : hors du domaine général de calcul.');
-  if(state.special)issues.push('Les conditions particulières du site nécessitent une étude : calcul automatique suspendu.');
-  if(!state.zoneOK)issues.push('Confirmer la valeur de référence de vent dans les données du site.');
-  
-  if(state.qzone==='alps1'&&(q0<1.1||q0>2.7)||state.qzone==='alps2'&&(q0<1.4||q0>3.3))issues.push('La pression doit appartenir à l’intervalle de la zone alpine sélectionnée.');
-  const geometryWarnings=state.manual?[]:geometryIssues(state.table,state);
-  let items;
-  if(state.manual){
-    items=Object.entries(state.manualCpMap).filter(([z,v])=>t.zones.includes(z)&&Number.isFinite(v)).map(([zone,ce])=>({zone,ce,ci:state.includeCpi===false?0:state.manualCi,case:'Coefficients spécifiques',local:/^[a-z]/.test(zone),angle:+state.angle,exteriorOnly:false}));
-    if(state.directionMode==='all')issues.push('Le mode coefficients spécifiques représente une incidence : sélectionnez une direction ou revenez aux coefficients automatiques.');if(state.includeCpi!==false&&!Number.isFinite(state.manualCi)||!items.length)issues.push('Renseigner au moins un coefficient extérieur et le coefficient intérieur du cas.');
-  }else{
-    items=(state.directionMode==='all'?tableAngles(state.table):[+state.angle]).flatMap(angle=>selectedWindCases(state,angle));
-    if(!items.length)issues.push('Sélectionner une incidence et une face d’ouverture définies par le tableau.');
-  }
+  const {t,q,issues,geometryWarnings,items}=standardWindCalculation();
   if(issues.length){out.innerHTML=card('','Résultats en attente','',`<div class="pad">${issues.map(s=>`<div class="notice">${esc(s)}</div>`).join('')}<p class="help">Les coefficients de l’incidence choisie sont visibles à gauche ; les pressions seront calculées après validation des hypothèses.</p></div>`);refreshActionReport();return;}
   exportedRows=items.map(r=>({...r,type:r.local?'Local':windSurfaceGroup(r)==='facade'?'Façade':'Toiture',pe:q*r.ce,pi:r.ci===null?null:q*r.ci,p:r.ci===null?null:windPressure(q,r.ce,r.ci)}));
   const net=exportedRows.map(r=>r.p).filter(Number.isFinite),min=net.length?Math.min(...net):null,max=net.length?Math.max(...net):null,paired=String(state.table).startsWith('57')||state.table==='50';

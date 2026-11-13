@@ -15,3 +15,5 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 @media print{body.sia-open>header,body.sia-open>.nav{display:none!important}#sia-workspace{display:block}}
 
 #sia-workspace>aside>nav#nav{display:flex;flex-direction:column;align-items:stretch;gap:0;overflow:visible}#sia-workspace>aside>nav#nav button{width:100%;white-space:normal}.top-controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.top-controls select,.top-controls label{width:auto}
+
+.load-summary-values{margin:0}.load-summary-values>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.load-summary-values dd{margin:0;text-align:right;font-weight:700;white-space:nowrap}
