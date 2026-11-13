@@ -115,3 +115,7 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 
 .summary-wind-group{min-width:0}.summary-wind-group svg{max-width:100%;height:auto}
 @media print{body.printing-summary #app .summary-wind-group figure{margin:1mm 0}body.printing-summary #app .summary-wind-group svg{max-height:48mm}}
+
+.summary-columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,.7fr);gap:16px;align-items:start}.summary-column{min-width:0}.summary-column-title{margin:0 0 8px;padding:8px 10px;background:#173942;color:white;border-left:3px solid #bc1327;font-size:15px}.summary-column table{width:100%}
+@media screen and (max-width:1200px){.summary-columns{grid-template-columns:1fr}}
+@media print{body.printing-summary #app .summary-columns{gap:3mm;font-size:9px;line-height:1.25}.summary-column-title{padding:1.5mm 2mm;margin:0 0 2mm;font-size:11px}.summary-columns .summary-column:not(:has(.card:not(.summary-empty .card))){display:none}.summary-columns .tablewrap{overflow:visible}.summary-columns table{table-layout:fixed}}
