@@ -6,7 +6,7 @@
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
-<section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><button id="print" class="secondary">↗ Imprimer la note</button><button id="print-all-loads" class="secondary" hidden>Imprimer toutes les notes de calcul</button></section>
+<section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><div class="print-controls"><button id="print" class="secondary">↗ Imprimer la note</button><button id="print-all-loads" class="secondary" hidden>Imprimer toutes les notes de calcul</button></div></section>
 <div class="projectbar building-profile"><label>TYPE DE BÂTIMENT<select id="building"><option>Immeuble d’habitation</option><option>Bâtiment administratif</option><option>Halle industrielle</option><option>Commerce</option><option>École / bâtiment public</option><option>Autre bâtiment</option></select></label><label>UTILISATION<select id="usage"></select></label></div>
 <div id="print-context"></div><div id="app"></div><div id="all-load-reports" class="load-print-details"></div><div id="action-print" class="print-only"></div><footer><span>Atelier charge selon SIA 261</span><p>Valeurs caractéristiques</p><span id="saved">Projet conservé sur cet appareil</span></footer></main>
 <dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><dialog id="editor"><form id="edit-form"></form></dialog>
@@ -146,7 +146,7 @@ function libraryCategory(group,r){
  if(group==='profiles')return r.kind==='À rupture thermique'?'isolants-standard':'marchands';
  return r.kind?.startsWith('Vitrage')?'vitre':r.kind==='Bardage'?'tole':'';
 }
-function libraryView(p){
+function libraryView(p,heading){
  const selected=libraryTabs.find(t=>t[0]===location.hash.split('/')[1])??libraryTabs[0];
  const [id,title,group]=selected;
  const nav='<nav class="library-nav" aria-label="Profilés et remplissages">'+libraryTabs.map(([k,label])=>'<a href="#profils/'+k+'"'+(k===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</nav>';
@@ -158,7 +158,7 @@ function libraryView(p){
   const sources=state.projects.filter(x=>x.id!==p.id).flatMap(x=>['profiles','fills'].flatMap(g=>x[g].map(r=>({x,g,r}))));
   content='<section class="panel"><h2>'+esc(title)+'</h2>'+(sources.length?'<ul class="list">'+sources.map(({x,g,r})=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(x.name+' · '+r.kind)+'</span></div><button data-import-project="'+esc(x.id)+'" data-import-group="'+g+'" data-import-id="'+esc(r.id)+'">Copier dans le projet</button></li>').join('')+'</ul>':'<p class="muted">Aucune référence dans les autres projets enregistrés.</p>')+'<p role="status" id="library-status"></p></section>';
  }
- return '<div class="library-layout">'+nav+'<div>'+content+'</div></div>';
+ return '<div class="library-layout site-library">'+nav+'<div class="library-content">'+heading+content+'</div></div>';
 }
 function copyLibraryRecord(button){
  const {importProject,importGroup,importId}=button.dataset;
@@ -238,12 +238,13 @@ function render(){
  }else{
   const t=tabs.find(x=>x[0]===page);
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
-  if(page==='profils')body+=libraryView(p);
+  if(page==='profils')body=libraryView(p,body);
   else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
   else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
   else if(page==='actions')body='';
   else body+=collection('elements',p);
  }
+ $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
  document.querySelectorAll('#main h1,#main h2,#main h3,#main button,#main .eyebrow,#main .upcoming .muted').forEach(el=>{el.textContent=siteText(el.textContent)});
  toggleAtelier(page==='actions');

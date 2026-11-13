@@ -45,9 +45,6 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
  body.printing-all-loads #all-load-reports{display:block}
  .load-print-module{break-before:page}
  .load-print-module h2{break-after:avoid}
- .load-print-module .print-sheet{height:auto!important;min-height:0!important;overflow:visible!important;break-after:page}
- .load-print-module .print-sheet:last-child{break-after:auto}
- .load-print-module .print-sheet-content{transform:none!important}
 }
 
 .top-controls #project-settings-button{color:white;background:#2c2e33;border:1px solid #64666b;white-space:nowrap}
@@ -58,3 +55,22 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 #workspace-dialog .settings-footer{grid-column:1/-1}
 #workspace-dialog #logo-preview img{max-width:180px;max-height:90px}
 @media(max-width:640px){#workspace-dialog .settings-grid{grid-template-columns:1fr}}
+
+.print-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#main.library-page{width:100%;max-width:none;padding:0}
+.library-layout.site-library{grid-template-columns:238px minmax(0,1fr);gap:0;margin:0}
+.site-library>.library-nav{position:sticky;top:0;padding:24px 16px;max-height:100vh;overflow:auto}
+.site-library>.library-content{padding:28px clamp(16px,3vw,38px);min-width:0}
+.site-library .library-nav a{border-radius:5px;margin:3px 0;padding:13px}
+@media(max-width:760px){.library-layout.site-library{grid-template-columns:1fr}.site-library>.library-nav{position:static;max-height:none}}
+@media print{
+ body.printing-summary{background:white}
+ body.printing-summary #sia-workspace #app .summary-print-sheet{position:relative;width:190mm;height:273mm}
+ body.printing-summary #sia-workspace #app .summary-print-content{position:absolute;top:0;left:0;width:190mm;transform-origin:top left}
+ body.printing-summary #sia-workspace #app .grid{column-count:3;column-gap:4mm;font-size:9px;line-height:1.25}
+ body.printing-summary #sia-workspace #app .card{break-inside:auto;margin:0 0 3mm}
+ body.printing-summary #sia-workspace #app .cardhead h2{font-size:10px}
+ body.printing-summary #sia-workspace .load-summary-values>div{gap:2mm;padding:.7mm 0}
+ body.printing-all-loads #all-load-reports>.action-report{break-before:page}
+ body.printing-all-loads #all-load-reports header.action-report-header{display:flex!important;height:auto;align-items:start;justify-content:space-between;gap:5mm;font-size:9px;padding:0 0 3mm;margin:0 0 4mm;letter-spacing:0;border-bottom:1px solid #c7d5cc}
+}

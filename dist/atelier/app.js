@@ -86,10 +86,10 @@ function loadSummary(){
  const seismicRows=[row('Fₓ',s.fx,'kN'),row('Fᵧ',s.fy,'kN'),row('Fₐ · X',element?.dirs[0].force,'kN'),row('Fₐ · Y',element?.dirs[1].force,'kN')];
  const rail=state.railing??{}, railValue=railingValue(rail.kind,rail);
  const manual=(window.sottasActions?.list?.()??[]).map(a=>row(a.name,Number(a.value),a.unit));
- return '<div class="summary-print-heading"><strong>SOTTAS SA · STATIQUE</strong><h1>'+esc(seisText('Résumé des charges','Lastübersicht','Resumen de cargas','Load summary'))+'</h1><p>'+esc(window.sottasActions?.identity?.()??'')+'</p><p>SIA 261:2020 · '+esc(new Date().toLocaleDateString(typeof currentLocale==='function'?currentLocale():'fr-CH'))+'</p></div><div class="grid">'+[
+ return '<div class="summary-print-sheet"><div class="summary-print-content"><div class="summary-print-heading"><strong>SOTTAS SA · STATIQUE</strong><h1>'+esc(seisText('Résumé des charges','Lastübersicht','Resumen de cargas','Load summary'))+'</h1><p>'+esc(window.sottasActions?.identity?.()??'')+'</p><p>SIA 261:2020 · '+esc(new Date().toLocaleDateString(typeof currentLocale==='function'?currentLocale():'fr-CH'))+'</p></div><div class="grid">'+[
   section('Vent',windRows,windContext),section('Neige',snowRows),section('Exploitation',useRows),
   section('Séisme',seismicRows),section('Garde-corps',[row('qₖ',railValue.value,'kN/m')]),section('Valeurs du projet',manual)
- ].join('')+'</div>';
+ ] .join('')+'</div></div></div>';
 }
 
 
@@ -107,10 +107,10 @@ function allLoadReports(){
   const element=nonStructuralResult(state.seismic),e=state.seismic.element??{};
   const elementFields=reportFields([['Gₐ (kN)',e.ga],['zₐ (m)',e.za],['h (m)',e.height],['Tₐ (s)',e.ta],['T₁X (s)',e.t1x],['T₁Y (s)',e.t1y],['qₐ',e.qa],['Fₐ X / Y',element?element.dirs.map(d=>fmt(d.force)+' kN').join(' / '):pending]]);
   return [
-   ['Vent',windPrintReport()],['Neige',snowPrintReport()],['Exploitation',use()],
+   ['Vent',specialWindTable(state.table)?'<article class="action-report wind-action-report">'+windPrintReport()+'</article>':windPrintReport()],['Neige',snowPrintReport()],['Exploitation',use()],
    ['Séisme',seismicOutput()+'<h3>'+esc(tr('Éléments non structurels'))+'</h3>'+elementFields],
    ['Garde-corps',reportFields([[tr('Utilisation'),railingCases()[rail.kind]?.[1]],['qₖ',Number.isFinite(value)?fmt(value)+' kN/m':pending]])],
    ['Valeurs du projet',manual.length?manual.map(a=>'<h3>'+esc(a.name)+'</h3>'+reportFields([[tr('Famille'),a.family],[tr('Valeur caractéristique'),fmt(Number(a.value))+' '+a.unit],[tr('Provenance / référence'),a.source],[tr('Hypothèses'),a.notes]])).join(''):'<p>'+esc(pending)+'</p>']
-  ].map(([title,html])=>'<section class="load-print-module"><h2>'+esc(tr(title))+'</h2>'+html+'</section>').join('');
+  ].map(([title,html],index)=>index<2?html:'<section class="load-print-module"><h2>'+esc(tr(title))+'</h2>'+html+'</section>').join('');
  }finally{exportedRows=previousRows}
 }
