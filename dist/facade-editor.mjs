@@ -1,83 +1,166 @@
+import {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
 
 export function mountFacade(form,project,old){
- const host=form.querySelector('[data-facade-grid]');
- const kind=form.elements.kind;
- const isRoof=()=>kind.value==='Verrière';
- let slope=old.grid?.slope??0;
- const legacy=['profile','secondary','fill'].map(key=>form.elements[key]);
- const grid=structuredClone(old.grid??{posts:[{ref:old.profile??''},{ref:old.profile??''}],rails:[{ref:old.secondary??''},{ref:old.secondary??''}],fills:{'0:0':old.fill??''}});
- const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
- const select=(rows,value,attr)=>'<select '+attr+'><option value="">Sélectionner</option>'+rows.map(r=>'<option value="'+e(r.id)+'"'+(r.id===value?' selected':'')+'>'+e(r.name+(r.sectionName?' · '+r.sectionName:''))+'</option>').join('')+'</select>';
- const dimensions=['width','height'].map(key=>form.elements[key].parentElement);
- const size=()=>[form.elements.width.valueAsNumber,form.elements.height.valueAsNumber];
- const axis=(list,length)=>list.map((m,i)=>i===0?0:i===list.length-1?length:Number(m.at??length*i/(list.length-1)));
- function markup(list,key,label,length){
-  return '<fieldset><legend>'+label+'</legend>'+list.map((m,i)=>'<details class="geometry-member"><summary>'+label+' '+(i+1)+'</summary><div class="form-grid"><label class="field">'+label+' '+(i+1)+' · profilé'+select(project.profiles,m.ref,'data-axis="'+key+'" data-index="'+i+'" data-prop="ref"')+'</label><label class="field">Position (mm)<input type="number" step="any" data-axis="'+key+'" data-index="'+i+'" data-prop="at" value="'+e(axis(list,length)[i])+'" '+(i===0||i===list.length-1?'readonly':'')+'></label></div></details>').join('')+'<div class="row"><button type="button" data-add="'+key+'">Ajouter</button>'+(list.length>2?'<button type="button" data-remove="'+key+'">Retirer le dernier intermédiaire</button>':'')+'</div></fieldset>';
+ const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
+ if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
+ const dimensions=['width','height'].map(k=>form.elements[k]);
+ for(const k of ['profile','secondary','fill'])form.elements[k].closest('label').hidden=true;
+ const f=structuredClone(old.facade??defaultFacade());
+ if(!old.facade){
+  f.posts=(old.grid?.posts??[{ref:old.profile},{ref:old.profile}]).map((p,i,a)=>({...f.posts[0],id:i===0?'left':i===a.length-1?'right':'m'+i,name:i===0?'Montant gauche':i===a.length-1?'Montant droit':'Montant intermédiaire '+i,ref:p.ref,x:(p.at??0)/1000}));
+  f.beams=(old.grid?.rails??[{ref:old.secondary},{ref:old.secondary}]).map((p,i,a)=>({...f.beams[0],id:i===0?'bottom':i===a.length-1?'top':'t'+i,name:i===0?'Traverse inférieure':i===a.length-1?'Traverse supérieure':'Traverse intermédiaire '+i,ref:p.ref,start:'left',end:'right',y:(p.at??0)/1000}));
  }
- const card=(number,title,body)=>'<section class="geometry-card"><h3><span>'+number+'</span> '+title+'</h3><div>'+body+'</div></section>';
+ let slope=old.grid?.slope??0, migrated=Boolean(old.facade);
+ const state={facade:f,tab:'dead',deadMode:'facade'};
+ let facadePlacementId='';
+ const $=id=>host.querySelector('#'+id);
+ const document={querySelectorAll:s=>host.querySelectorAll(s)};
+ const fmt=(v,n=3)=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:n}).format(v);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+ const card=(n,title,ref,html)=>'<section class="geometry-card"><h3><span>'+n+'</span>'+title+' <small>'+ref+'</small></h3><div>'+html+'</div></section>';
+ const persist=()=>{}, toast=msg=>{const el=$('geometry-feedback');if(el)el.textContent=msg};
+ const pick=(rows,value,attrs)=>'<select '+attrs+'><option value="">Sélectionner</option>'+rows.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===value?'selected':'')+'>'+esc(r.name+(r.sectionName?' · '+r.sectionName:''))+'</option>').join('')+'</select>';
+ let missing=[];
+ function model(){
+  missing=[];
+  for(const m of [...f.posts,...f.beams]){
+   const p=project.profiles.find(p=>p.id===m.ref);
+   if(m.massMode==='project'||!m.massMode){m.value=Number(p?.mass)||0;m.unit='kg/m';if(p?.mass==null||p.mass===''||!Number.isFinite(Number(p.mass)))missing.push(m.name);}
+  }
+  const result=facadeModel(f);
+  if(!migrated&&result.cells.length&&!result.issues.length){
+   const columns=[...new Set(result.cells.map(c=>c.x))];
+   for(const cell of result.cells){const col=columns.indexOf(cell.x),row=result.cells.filter(c=>c.x===cell.x).indexOf(cell),ref=old.grid?.fills[col+':'+row]??old.fill;if(ref)f.fills[cell.id]={ref};}
+   migrated=true;
+  }
+  for(const cell of result.cells){
+   const fill=f.fills[cell.id]??={};
+   const ref=project.fills.find(r=>r.id===fill.ref),mass=ref?.mass!==''&&ref?.mass!=null?ref.mass:ref?.glassMass;
+   if(mass==null||!Number.isFinite(Number(mass)))missing.push('R'+cell.index);
+   Object.assign(fill,{name:ref?.name??'',mode:'manual',unit:'kg/m²',value:Number(mass)||0});
+  }
+  return facadeModel(f);
+ }
+ function linkedMember(m,i,kind){
+  return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>');
+ }
+ function linkedFills(m){
+  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.width*1000,1)+' × '+fmt(c.height*1000,1)+' mm</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label><div class="fields">'+facadeField('Largeur de fabrication','data-fill-cell="'+esc(c.id)+'" data-fill-prop="actualWidth"',c.fill.actualWidth,'m')+facadeField('Hauteur de fabrication','data-fill-cell="'+esc(c.id)+'" data-fill-prop="actualHeight"',c.fill.actualHeight,'m')+'</div></div></details>').join('');
+ }
  function render(){
-  host.hidden=!['Panneau de façade','Verrière'].includes(kind.value);
-  legacy.forEach(el=>{el.disabled=!host.hidden;el.parentElement.hidden=!host.hidden;el.parentElement.style.display=host.hidden?'':'none'});
-  if(host.hidden)return;
-  const [w,h]=size();
-  dimensions.forEach(el=>el.remove());
-  host.innerHTML='<div class="facade-editor"><div>'+card('01',isRoof()?'Dimensions de la verrière':'Dimensions de l’élément de façade','<div class="form-grid" data-dimension-fields></div>'+(isRoof()?'<label class="field">Inclinaison par rapport à l’horizontale (°)<input type="number" min="0" max="89.99" step="any" data-slope value="'+e(slope)+'"></label>':''))+card('02',isRoof()?'Profilés dans le sens de la pente':'Montants',markup(grid.posts,'posts',isRoof()?'Profilé':'Montant',w))+card('03','Traverses',markup(grid.rails,'rails','Traverse',h))+card('04','Remplissages',grid.posts.slice(1).map((_,i)=>grid.rails.slice(1).map((_,j)=>'<details class="geometry-member"><summary>R'+(i*(grid.rails.length-1)+j+1)+' · Remplissage</summary><label class="field">Référence du projet'+select(project.fills,grid.fills[i+':'+j],'data-bay="'+i+':'+j+'"')+'</label></details>').join('')).join(''))+'</div><div>'+card('',isRoof()?'Vue dans le plan et profil de pente':'Élévation de la façade','<div data-grid-preview></div>')+'</div></div>';
-  host.querySelector('[data-dimension-fields]').append(...dimensions);
-  draw();
+  f.width=dimensions[0].valueAsNumber/1000;f.height=dimensions[1].valueAsNumber/1000;
+  const valid=f.width>0&&f.height>0, m=valid?model():null;
+  const slopeControl=roof?'<label class="field">Inclinaison (°)<input id="geometry-slope" type="number" min="0" max="89.99" step="any" value="'+esc(slope)+'"></label>':'';
+  host.innerHTML='<div class="facade-editor"><div>'+
+   card('01','Dimensions','', '<div class="form-grid" id="geometry-dimensions"></div>'+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
+   card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post')).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
+   card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam')).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
+   card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
+   '</div><div>'+card('',roof?'Vue dans le plan':'Élévation de la façade','<p id="geometry-feedback" role="status"></p>'+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope):''))+
+   (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
+  $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
+  host.querySelectorAll('button').forEach(b=>b.type='button');
+  host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
+  host.querySelectorAll('[data-fill-ref]').forEach(el=>el.onchange=()=>{f.fills[el.dataset.fillRef].ref=el.value;render()});
+  if(roof)$('geometry-slope').onchange=e=>{slope=e.target.valueAsNumber;render()};
+  bindFacade();
+  host.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills={...f.openFills,[f.activeCell]:true};render();host.querySelector('[data-fill-editor="'+CSS.escape(f.activeCell)+'"]')?.scrollIntoView({block:'nearest'})}});
  }
- function draw(){
-  const [w,h]=size(), xs=axis(grid.posts,w),ys=axis(grid.rails,h), target=host.querySelector('[data-grid-preview]');
-  if(!target)return;
-  if(!(w>0&&h>0)){target.textContent='Renseignez la largeur et la hauteur pour afficher la trame.';return;}
-  if(![xs,ys].every(a=>a.every((v,i)=>Number.isFinite(v)&&(i===0||v>a[i-1])))){target.textContent='Vérifiez les dimensions et l’ordre des positions.';return;}
-  const scale=Math.min(340/w,220/h), X=x=>20+x*scale,Y=y=>20+(h-y)*scale;
-  let shapes='';
-  for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++){
-   const x=X(xs[i]),y=Y(ys[j+1]),bw=(xs[i+1]-xs[i])*scale,bh=(ys[j+1]-ys[j])*scale;
-   shapes+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" fill="'+(grid.fills[i+':'+j]?'#d8e9eb':'#f2f3f4')+'" stroke="#384d57"/>';
-   if(bw>35&&bh>20)shapes+='<text x="'+(x+bw/2)+'" y="'+(y+bh/2)+'" text-anchor="middle" font-size="12">'+'R'+(i*(ys.length-1)+j+1)+'</text>';
-  }
-  const dim=(x,y,t)=>'<text x="'+x+'" y="'+y+'" font-size="9" text-anchor="middle">'+t+'</text>';
-  for(let i=1;i<xs.length;i++)shapes+=dim((X(xs[i-1])+X(xs[i]))/2,Y(0)+14,Math.round(xs[i]-xs[i-1]));
-  for(let i=1;i<ys.length;i++)shapes+=dim(X(w)+16,(Y(ys[i-1])+Y(ys[i]))/2,Math.round(ys[i]-ys[i-1]));
-  shapes+=dim((X(0)+X(w))/2,Y(0)+30,w+' × '+h+' mm');
-  target.innerHTML='<svg viewBox="0 0 410 275" role="img" aria-label="Élévation de la trame de façade">'+shapes+'</svg>'+(isRoof()&&Number.isFinite(slope)?roofProfile(h,slope):'');
+function facadeField(label,attr,value,unit='',type='number',disabled=false){return `<label class="field">${label}<span class="unit">${unit}</span><input ${attr} type="${type}" ${type==='number'?'step="any" min="0"':''} value="${value===null||value===undefined?'':esc(value)}" ${disabled?'disabled':''}></label>`}
+function facadeUnitSelect(attr,value,fill=false){const units=fill?['kg/m²','kN/m²']:['kg/m','kN/m','kg/m²','kN/m²','kg','kN'];return `<label class="field">Unité<select ${attr}>${units.map(u=>`<option ${value===u?'selected':''}>${u}</option>`).join('')}</select></label>`}
+function facadeMemberTag(m){return ({left:'MG',right:'MD',bottom:'TI',top:'TS'})[m.id]||m.id.toUpperCase()}
+// Saved geometry remains in its historical x/horizontal, y/vertical storage convention.
+// The displayed engineering plane is y to the right, z upwards, from the lower-left edge.
+function facadeDrawingMetrics(f){const scale=Math.min(420/f.width,310/f.height);return {scale,ox:55,oy:60,W:f.width*scale,H:f.height*scale,base:60+f.height*scale}}
+function facadeSupportSvgPoint(a,f){const m=facadeDrawingMetrics(f);return {cx:m.ox+a.x*m.scale,cy:m.base-a.y*m.scale}}
+function facadePointFromSvg(p,f){const m=facadeDrawingMetrics(f);return {x:(p.x-m.ox)/m.scale,y:(m.base-p.y)/m.scale}}
+function facadeDiagram(model){
+ const f=state.facade;if(model.issues.length)return `<div class="pad"><p class="help">Le schéma se met à jour lorsque la géométrie est cohérente.</p></div>`;
+ const {scale,ox,oy,W,H,base}=facadeDrawingMetrics(f),xx=x=>ox+x*scale,yy=y=>base-y*scale,mm=v=>fmt(v*1000,0);
+ let svg=model.cells.map(c=>`<g data-facade-cell="${esc(c.id)}" role="button" tabindex="0" aria-label="Sélectionner remplissage R${c.index}"><rect x="${xx(c.x)}" y="${yy(c.y+c.height)}" width="${c.width*scale}" height="${c.height*scale}" fill="${c.id===f.activeCell?'#f5d4b7':c.fill.template?.includes('double')||c.fill.template==='triple'?'#c6e1e9':'#d8e1c9'}" stroke="#fff"/><text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)}" text-anchor="middle" font-size="12" fill="#356171">R${c.index}</text>${c.fill.name?`<text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)+14}" text-anchor="middle" font-size="9" fill="#356171">${esc(c.fill.name)}</text>`:''}</g>`).join('');
+ svg+=model.solids.map(r=>`<rect x="${xx(r.x)}" y="${yy(r.y+r.height)}" width="${r.width*scale}" height="${r.height*scale}" fill="${r.kind==='post'?'#507168':'#587a70'}"/>`).join('');
+ const badge=(x,y,label,title)=>`<g class="profile-tag"><title>${esc(title)}</title><rect x="${x-15}" y="${y-8}" width="30" height="16" rx="3" fill="white" stroke="#587a70"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" fill="#193d43">${esc(label)}</text></g>`;
+ for(const b of model.beams){const mid=(model.postMap[b.start].x+model.postMap[b.end].x)/2;svg+=badge(xx(mid),yy(b.y),facadeMemberTag(b),b.name+' · z = '+mm(b.y)+' mm')}
+ for(const p of model.posts)svg+=badge(xx(p.x),yy((p.y0+p.y1)/2),facadeMemberTag(p),p.name+' · y = '+mm(p.x)+' mm');
+ const positionsX=[...new Set(model.posts.map(p=>p.x))].sort((a,b)=>a-b);
+ svg+=positionsX.map(x=>`<text x="${xx(x)}" y="${oy-15}" text-anchor="middle" font-size="9" fill="#607d72">y ${mm(x)}</text>`).join('');
+ for(const a of f.supports||[])if(Number.isFinite(a.x)&&Number.isFinite(a.y)){
+ const {cx,cy}=facadeSupportSvgPoint(a,f),label=esc(a.id.toUpperCase()),overlaps=(f.supports||[]).filter(b=>b.id!==a.id&&Math.abs(b.x-a.x)<.0005&&Math.abs(b.y-a.y)<.0005),offset=(f.supports||[]).filter(b=>b.x===a.x&&b.y===a.y).findIndex(b=>b.id===a.id)*15;
+ svg+=`<g class="support-marker" data-support-marker="${esc(a.id)}" data-y-mm="${a.x*1000}" data-z-mm="${a.y*1000}"><title>${label} : y = ${fmt(a.x,3)} m ; z = ${fmt(a.y,3)} m${overlaps.length?' · superposé à '+overlaps.map(b=>esc(b.id.toUpperCase())).join(', '):''}</title><path d="M${cx} ${yy(0)}V${cy}H${xx(0)}" stroke="#dc653e" stroke-width=".7" stroke-dasharray="3 3" opacity=".65" fill="none" pointer-events="none"/><circle cx="${cx}" cy="${cy}" r="5" fill="${a.carries===false?'white':'#dc653e'}" stroke="#bc4b29" stroke-width="1.5"/><text x="${cx+(a.x>f.width/2?-10:10)}" y="${cy-11-offset}" text-anchor="${a.x>f.width/2?'end':'start'}" font-size="10" fill="#b54b2b">${label}</text></g>`;
  }
- host.addEventListener('change',e=>{
-  const {axis:key,index,prop,bay}=e.target.dataset;
-  if(key)grid[key][index][prop]=prop==='at'?e.target.valueAsNumber:e.target.value;
-  if(bay)grid.fills[bay]=e.target.value;
-  if(e.target.hasAttribute('data-slope'))slope=e.target.valueAsNumber;
-  draw();
- });
- host.addEventListener('click',e=>{
-  const {add,remove}=e.target.dataset;
-  if(!add&&!remove)return;
-  if(add){if(grid[add].length>=12)return;grid[add].splice(-1,0,{ref:''});}
-  else grid[remove].splice(-2,1);
-  const key=add??remove, last=grid[key].length-2;
-  for(const bay of Object.keys(grid.fills))if(Number(bay.split(':')[key==='posts'?0:1])>=last-(add?1:0))delete grid.fills[bay];
-  render();
- });
- kind.addEventListener('change',render);
- for(const key of ['width','height'])form.elements[key].addEventListener('change',render);
- render();
- return ()=>{
-  if(host.hidden)return {};
-  const [w,h]=size();
-  if(isRoof()&&(!Number.isFinite(slope)||slope<0||slope>=90))throw Error('Indiquez un angle de 0° inclus à moins de 90°.');
-  const result={fills:{...grid.fills},...(isRoof()?{slope}: {})};
-  for(const [key,length] of [['posts',w],['rails',h]]){
-   const positions=axis(grid[key],length);
-   if(!positions.every((x,i)=>Number.isFinite(x)&&(i===0||x>positions[i-1])))throw Error('Les positions doivent être croissantes et comprises dans le panneau.');
-   result[key]=grid[key].map((m,i)=>({at:positions[i],ref:m.ref}));
-   if(result[key].some(m=>!project.profiles.some(p=>p.id===m.ref)))throw Error('Sélectionnez un profilé du projet pour chaque montant et traverse.');
-  }
-  for(let i=0;i<result.posts.length-1;i++)for(let j=0;j<result.rails.length-1;j++)if(!project.fills.some(f=>f.id===result.fills[i+':'+j]))throw Error('Sélectionnez un remplissage du projet pour chaque baie.');
-  return {grid:result,profile:'',secondary:'',fill:''};
- };
+ const line=(x1,y1,x2,y2)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#81978b" stroke-width=".8"/>`;
+ const bottom=yy(0)+35;
+ for(let i=0;i<positionsX.length;i++){const x=positionsX[i];svg+=line(xx(x),yy(0)+8,xx(x),bottom+6)+line(xx(x)-3,bottom+3,xx(x)+3,bottom-3);if(i){const a=positionsX[i-1];svg+=line(xx(a),bottom,xx(x),bottom)+`<text x="${xx((a+x)/2)}" y="${bottom-7}" text-anchor="middle" font-size="10" fill="#506e60">${mm(x-a)}</text>`}}
+ const levels=[...new Set(model.beams.map(b=>b.y))].sort((a,b)=>a-b),right=xx(f.width)+30;
+ for(let i=0;i<levels.length;i++){const y=levels[i],tags=model.beams.filter(b=>b.y===y).map(facadeMemberTag).join(' / ');svg+=line(xx(f.width)+8,yy(y),right+6,yy(y))+line(right-3,yy(y)+3,right+3,yy(y)-3)+`<text x="${right+12}" y="${yy(y)+4}" font-size="10" fill="#506e60">${esc(tags)} · z ${mm(y)}</text>`;if(i){const prev=levels[i-1],mid=yy((prev+y)/2);svg+=line(right,yy(prev),right,yy(y))+`<text x="${right-7}" y="${mid}" text-anchor="middle" transform="rotate(-90 ${right-7} ${mid})" font-size="10" fill="#506e60">${mm(y-prev)}</text>`}}
+ const positions=[...model.posts.map(p=>({tag:facadeMemberTag(p),name:p.name,position:'y = '+mm(p.x),span:p.spanMode==='between'?facadeMemberTag(model.beamMap[p.startBeam||'bottom'])+' → '+facadeMemberTag(model.beamMap[p.endBeam||'top']):'TI → TS (continu)'})),...model.beams.map(b=>({tag:facadeMemberTag(b),name:b.name,position:'z = '+mm(b.y),span:facadeMemberTag(model.postMap[b.start])+' → '+facadeMemberTag(model.postMap[b.end])}))];
+ const axisX=20,axisY=base+67;
+ svg+=`<g class="facade-axes" stroke="#b54b2b" stroke-width="1.6" fill="none"><path d="M${axisX} ${axisY-38}V${axisY}H${axisX+38}"/><path d="M${axisX-3} ${axisY-32}L${axisX} ${axisY-38}L${axisX+3} ${axisY-32}M${axisX+32} ${axisY-3}L${axisX+38} ${axisY}L${axisX+32} ${axisY+3}"/></g><g fill="#b54b2b" font-size="11"><text x="${axisX+43}" y="${axisY+4}">y</text><text x="${axisX-4}" y="${axisY-44}">z</text></g><text x="${ox-13}" y="${base+14}" fill="#607d72" font-size="9">O</text>`;
+ const placement=(f.supports||[]).find(a=>a.id===facadePlacementId);
+ return `${placement?`<div class="placement-hint">Cliquer dans la façade pour placer <b>${esc(placement.id.toUpperCase())}</b> · y horizontal, z vertical. <button class="quiet" id="cancel-support-placement">Annuler</button></div>`:''}<div class="facade-drawing"><svg data-facade-drawing="" class="facade-svg ${placement?'placing-support':''}" viewBox="0 0 ${W+245} ${H+180}" role="img" aria-label="Élévation de façade cotée en millimètres, positions des montants et traverses"><rect width="100%" height="100%" fill="white"/>${svg}<text x="${ox+W/2}" y="${bottom+27}" text-anchor="middle" font-size="11" fill="#587a70">L = ${mm(f.width)} mm · H = ${mm(f.height)} mm</text></svg></div><p class="help" style="padding:0 20px">Cotes en mm. Repère : y horizontal vers la droite, z vertical vers le haut ; origine O au coin inférieur gauche. Profils intermédiaires repérés à leur axe ; profils de rive au bord extérieur. MG / MD : montants de rive ; TI / TS : traverses de rive. Attaches : ● porteur, ○ guide. Cliquez sur un remplissage pour l’ouvrir.</p>${(f.supports||[]).length?`<div class="support-coordinates"><b>Position des attaches depuis O · m</b><table><thead><tr><th>Attache</th><th>y →</th><th>z ↑</th></tr></thead><tbody>${f.supports.map(a=>`<tr><td>${esc(a.id.toUpperCase())}</td><td>${fmt(a.x,3)}</td><td>${fmt(a.y,3)}</td></tr>`).join('')}</tbody></table></div>`:''}<details class="facade-positions"><summary>Toutes les positions et portées</summary><table><thead><tr><th>Repère / élément</th><th>Position (mm)</th><th>Entre profils</th></tr></thead><tbody>${positions.map(p=>`<tr><td><b>${esc(p.tag)}</b> · ${esc(p.name)}</td><td>${p.position}</td><td>${esc(p.span)}</td></tr>`).join('')}</tbody></table></details>`;
+}
+function memberEditor(member,index,kind){
+ const f=state.facade,post=kind==='post',fixed=post?['left','right'].includes(member.id):['top','bottom'].includes(member.id),attribute=prop=>`data-member-kind="${kind}" data-member-id="${member.id}" data-member-prop="${prop}"`,model=facadeModel(f),comp=model.components.find(c=>c.id===member.id&&c.type===(post?'Montant':'Traverse')),material=PROFILE_MATERIALS[member.material||'aluminium'];
+ const select=(label,prop,value,items)=>`<label class="field">${label}<select ${attribute(prop)}>${items.map(([id,name])=>`<option value="${id}" ${id===value?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+ return `<details class="member-editor" data-member-editor="${kind}-${member.id}" ${(f.openMembers?.[kind+'-'+member.id]??index===0)?'open':''}><summary>${esc(facadeMemberTag(member))} · ${esc(member.name)} <span>${fmt(comp?.length||0,3)} m · ${fmt(comp?.kgM||0,3)} kg/m${member.massMode==='section'?' · '+fmt(member.section,0)+' mm²':''}</span></summary><div class="pad"><div class="fields three">${facadeField('Désignation',attribute('name'),member.name,'','text')}${facadeField(post?'Position y depuis la gauche':'Niveau z depuis le bas',attribute(post?'x':'y'),fixed?(post?(member.id==='left'?0:f.width):(member.id==='bottom'?0:f.height)):(post?member.x:member.y),'m','number',fixed)}${facadeField('Largeur vue du profil',attribute('face'),member.face===null?null:member.face*1000,'mm')}${select('Définition du poids','massMode',member.massMode||'project',[['project','Masse du profilé du projet'],['value','Poids unitaire fourni'],['section','Matériau + surface de coupe']])}${member.massMode==='section'?select('Matériau','material',member.material||'aluminium',Object.entries(PROFILE_MATERIALS).map(([id,m])=>[id,m.name]))+facadeField('Surface nette de matériau A',attribute('section'),member.section,'mm²')+facadeField('Masse volumique ρ',attribute('density'),profileDensity(member),'kg/m³'):!member.massMode||member.massMode==='project'?'':facadeField('Poids ou masse unitaire',attribute('value'),member.value)+facadeUnitSelect(attribute('unit'),member.unit)}</div>${member.massMode==='section'?`<div class="formula">m′ = A × 10⁻⁶ × ρ = <b>${fmt(profileKgM(member),3)} kg/m</b><br>M = m′ × ${fmt(comp?.length||0,3)} m = <b>${fmt(comp?.mass||0,2)} kg</b> · ${fmt((comp?.mass||0)*GRAVITY/1000,3)} kN</div><p class="help">A est la surface de matériau dans la coupe, hors vides. Pour un profil composite, saisir le poids fournisseur ou calculer séparément ses matériaux. ρ est modifiable selon la nuance, l’essence et l’humidité ; C24 : valeur moyenne initiale, pas une masse volumique garantie. <a href="${material.source}" target="_blank" rel="noopener">Source du matériau ↗</a></p>`:''}${post&&!fixed?`<div class="fields" style="margin-top:14px">${select('Étendue du montant','spanMode',member.spanMode||'full',[['full','Continu de bas en haut'],['between','Entre deux traverses']])}${member.spanMode==='between'?select('Traverse basse','startBeam',member.startBeam||'bottom',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name]))+select('Traverse haute','endBeam',member.endBeam||'top',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name])):''}</div><p class="help">Entre traverses : longueur nette entre faces des profils. Les remplissages sont recalculés dans chaque zone.</p>`:post?'':`<div class="fields" style="margin-top:14px">${select('Du montant','start',member.start,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}${select('Au montant','end',member.end,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}</div>`}${!fixed?`<button class="quiet" data-member-remove="${member.id}" data-member-kind="${kind}" style="margin-top:12px">Supprimer cet élément</button>`:''}</div></details>`;
+}
+function supportsEditor(){
+ const f=state.facade;
+ return `<div class="pad"><p class="help" style="margin-top:0">Positionnez les attaches A1, A2… dans le plan de la façade, en mètres : y depuis le bord gauche, z depuis le bas (origine O). Cochez les points qui reprennent le poids ; un guide sans portance verticale ne reçoit pas de réaction de poids propre.</p><div class="fields"><label class="field">Répartition des réactions<select id="reaction-method"><option value="two" ${f.reactionMethod!=='elastic'?'selected':''}>Deux points porteurs · équilibre statique</option><option value="elastic" ${f.reactionMethod==='elastic'?'selected':''}>Panneau rigide · ressorts verticaux</option></select></label><label class="field">Facteur du poids propre<select id="facade-gamma"><option value="1" ${f.gammaG!==1.35?'selected':''}>Caractéristique · γG = 1,00</option><option value="1.35" ${f.gammaG===1.35?'selected':''}>Majoré · γG = 1,35</option></select></label></div>${(f.supports||[]).map(a=>{const attr=p=>`data-support-id="${a.id}" data-support-prop="${p}"`;return `<details class="member-editor" data-support-editor="${esc(a.id)}" ${f.openSupports?.[a.id]?'open':''}><summary>${esc(a.id.toUpperCase())} · ${esc(a.name)} <span>y ${fmt(a.x,3)} / z ${fmt(a.y,3)} m · ${a.carries!==false?'porteur':'guide'}</span></summary><div class="pad"><div class="fields">${facadeField('Nom',attr('name'),a.name,'','text')}${facadeField('Position y → · depuis la gauche',attr('x'),a.x,'m')}${facadeField('Position z ↑ · depuis le bas',attr('y'),a.y,'m')}${f.reactionMethod==='elastic'?facadeField('Rigidité verticale relative k',attr('stiffness'),a.stiffness,'relative'):''}</div><label class="check"><input type="checkbox" ${attr('carries')} ${a.carries!==false?'checked':''}>Reprend le poids propre</label><button class="secondary" data-place-support="${a.id}">Placer sur le schéma</button><button class="quiet" data-support-remove="${a.id}">Supprimer cette attache</button></div></details>`}).join('')}<div class="actions"><button class="secondary" id="support-add">+ Attache</button>${!(f.supports||[]).length?'<button class="secondary" id="supports-two">Deux attaches en pied</button>':''}</div><div class="dimension-guide"><b>Modèle de réaction au poids propre</b><p>Équilibre global dans le plan : ΣRz = G et Σ(y Rz) = G yG. Deux points porteurs : solution statique. Au-delà : panneau indéformable sur ressorts verticaux bilatéraux, Rz,ᵢ = kᵢ (v + θ yᵢ). La position z sert au repérage ; elle ne change pas les réactions verticales dans ce modèle. Les guides stabilisent horizontalement sans reprendre G. Les rigidités des profils, les jeux, les moments locaux de console, le vent et la résistance des fixations ne sont pas calculés.</p></div></div>`;
+}
+function reactionResults(f,model){
+ const r=facadeReactions(f,model);
+ return `<div class="reaction-results"><h3>Réactions aux attaches · poids propre</h3>${r.issues.map(s=>`<p class="notice error">${esc(s)}</p>`).join('')}${!(f.supports||[]).length?'<p class="help">Ajoutez les points d’attache pour calculer leurs réactions.</p>':''}${r.rows.length?`<p class="help">${esc(r.method)} · Gₖ = ${fmt(r.weight)} kN · γG = ${fmt(r.gamma,2)} · G retenu = ${fmt(r.designWeight)} kN<br>Centre de gravité : yG = ${fmt(r.cg.x,3)} m, zG = ${fmt(r.cg.y,3)} m. Accessoires répartis au prorata des masses.</p><table><thead><tr><th>Attache</th><th>y / z (m)</th><th>k relatif</th><th>Rz,k (kN)</th><th>Rz retenu (kN)<br>γG = ${fmt(r.gamma,2)}</th></tr></thead><tbody>${r.rows.map(a=>`<tr><td>${esc(a.id.toUpperCase())} · ${esc(a.name)}</td><td>${fmt(a.x,3)} / ${fmt(a.y,3)}</td><td>${r.rows.length>2?fmt(a.stiffness,2):'—'}</td><td>${fmt(a.rk)}</td><td>${fmt(a.rd)}</td></tr>`).join('')}${(f.supports||[]).filter(a=>a.carries===false).map(a=>`<tr><td>${esc(a.id.toUpperCase())} · guide</td><td>${fmt(a.x,3)} / ${fmt(a.y,3)}</td><td>—</td><td>0,000</td><td>0,000</td></tr>`).join('')}<tr class="totalrow"><td colspan="3">ΣRz</td><td>${fmt(r.sum)}</td><td>${fmt(r.sum*r.gamma)}</td></tr></tbody></table><p class="help">Réaction positive vers le haut sur le panneau ; effort opposé sur le support. Équilibre global : ΣRz = G et Σ(y Rz) = G yG. Les coordonnées z sont des repères sans effet sur ce modèle vertical ; guides hors reprise du poids. Aucun calcul de résistance des attaches ou de rigidité de l’ossature.</p>`:''}${r.warnings.map(s=>`<p class="notice">${esc(s)}</p>`).join('')}</div>`;
+}
+function facadeComponentsTable(model){return `<table class="component-table"><thead><tr><th>Repère / élément</th><th>Quantité nette</th><th>Poids retenu</th><th>Masse<br>kg</th><th>Poids<br>kN</th></tr></thead><tbody>${model.components.map(c=>`<tr><td><b>${esc(c.tag)}</b> · ${esc(c.name)}<span class="case-label">${esc(c.type)}${c.material?' · '+esc(c.material)+' · A '+fmt(c.section,0)+' mm² · ρ '+fmt(c.density,0)+' kg/m³':c.template?' · '+esc(c.template):''}</span></td><td>${c.length!==undefined?fmt(c.length,3)+' m':c.area!==undefined?fmt(c.area,3)+' m²':c.percent!==undefined?fmt(c.percent,2)+' % de la masse hors accessoires':'Forfait'}</td><td>${c.value!==undefined?fmt(c.value,3)+' '+c.unit:c.rate!==undefined?fmt(c.rate,2)+' kg/m²':c.percent!==undefined?fmt(c.percent,2)+' %':'—'}</td><td>${fmt(c.mass,2)}</td><td>${fmt(c.mass*GRAVITY/1000,3)}</td></tr>`).join('')}<tr class="totalrow"><td colspan="3">Total · poids propre caractéristique</td><td>${fmt(model.mass,2)}</td><td>${fmt(model.weight,3)}</td></tr></tbody></table>`}
+function bindFacade(){
+ if(state.tab!=='dead'||state.deadMode!=='facade')return;
+ const f=state.facade,update=()=>{persist();render()},fillFor=el=>f.fills[el.dataset.fillCell];
+ document.querySelectorAll('[data-member-editor]').forEach(el=>el.ontoggle=()=>{f.openMembers=f.openMembers||{};f.openMembers[el.dataset.memberEditor]=el.open;persist()});
+ document.querySelectorAll('[data-fill-editor]').forEach(el=>el.ontoggle=()=>{f.openFills=f.openFills||{};f.openFills[el.dataset.fillEditor]=el.open;persist()});
+ document.querySelectorAll('[data-support-editor]').forEach(el=>el.ontoggle=()=>{f.openSupports=f.openSupports||{};f.openSupports[el.dataset.supportEditor]=el.open;persist()});
+ document.querySelectorAll('[data-facade-prop]').forEach(el=>el.onchange=()=>{f[el.dataset.facadeProp]=el.value===''?null:Number(el.value);update()});
+ document.querySelectorAll('[data-member-prop]').forEach(el=>el.onchange=()=>{const list=el.dataset.memberKind==='post'?f.posts:f.beams,item=list.find(m=>m.id===el.dataset.memberId),prop=el.dataset.memberProp;
+ if(prop==='material'){item.material=el.value;item.density=PROFILE_MATERIALS[el.value].rho}
+ else if(prop==='massMode'){const current=facadeModel(f).components.find(c=>c.id===item.id);if(el.value==='value'&&item.massMode==='section'){item.value=current?.kgM||0;item.unit='kg/m'}item.massMode=el.value;if(el.value==='section'){item.material=item.material||'aluminium';if(item.section===undefined)item.section=Math.max(0,current?.kgM||0)*1e6/profileDensity(item)}}
+ else item[prop]=['name','unit','start','end','spanMode','startBeam','endBeam'].includes(prop)?el.value:el.value===''?null:prop==='face'?Number(el.value)/1000:Number(el.value);
+ update()});
+ document.querySelectorAll('[data-member-remove]').forEach(b=>b.onclick=()=>{if(b.dataset.memberKind==='post'){f.posts=f.posts.filter(p=>p.id!==b.dataset.memberRemove);f.beams.forEach(t=>{if(t.start===b.dataset.memberRemove)t.start='left';if(t.end===b.dataset.memberRemove)t.end='right'})}else{f.beams=f.beams.filter(t=>t.id!==b.dataset.memberRemove);f.posts.forEach(p=>{if(p.startBeam===b.dataset.memberRemove)p.startBeam='bottom';if(p.endBeam===b.dataset.memberRemove)p.endBeam='top'})}update()});
+ if($('post-add'))$('post-add').onclick=()=>{const n=Math.max(0,...f.posts.map(p=>parseInt(p.id.slice(1))||0))+1,ordered=[0,...f.posts.filter(p=>!['left','right'].includes(p.id)).map(p=>p.x),f.width].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<ordered.length-1;i++)if(ordered[i+1]-ordered[i]>best[1]-best[0])best=[ordered[i],ordered[i+1]];f.posts.push({id:'m'+n,name:'Montant intermédiaire '+n,x:(best[0]+best[1])/2,face:.05,value:2,unit:'kg/m',spanMode:'full',startBeam:'bottom',endBeam:'top'});update()};
+ if($('beam-add'))$('beam-add').onclick=()=>{const n=Math.max(0,...f.beams.map(p=>parseInt(p.id.slice(1))||0))+1,levels=[...new Set([0,f.height,...f.beams.filter(b=>!['top','bottom'].includes(b.id)).map(b=>b.y)])].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<levels.length-1;i++)if(levels[i+1]-levels[i]>best[1]-best[0])best=[levels[i],levels[i+1]];f.beams.push({id:'t'+n,name:'Traverse intermédiaire '+n,y:(best[0]+best[1])/2,start:'left',end:'right',face:.05,value:2,unit:'kg/m'});update()};
+ document.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills=f.openFills||{};f.openFills[f.activeCell]=true;update()};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
+ document.querySelectorAll('[data-fill-prop]').forEach(el=>el.onchange=()=>{const fill=fillFor(el);if(!fill)return;const p=el.dataset.fillProp;fill[p]=el.value===''?null:Number(el.value);update()});
+ if($('reaction-method'))$('reaction-method').onchange=e=>{f.reactionMethod=e.target.value;update()};
+ if($('facade-gamma'))$('facade-gamma').onchange=e=>{f.gammaG=+e.target.value;update()};
+ if($('support-add'))$('support-add').onclick=()=>{f.supports=f.supports||[];const n=Math.max(0,...f.supports.map(a=>+a.id.slice(1)||0))+1;f.openSupports=f.openSupports||{};f.openSupports['a'+n]=true;f.supports.push({id:'a'+n,name:'Attache '+n,x:f.width/2,y:0,stiffness:1,carries:true});update()};
+ if($('supports-two'))$('supports-two').onclick=()=>{f.supports=[{id:'a1',name:'Attache gauche',x:0,y:0,stiffness:1,carries:true},{id:'a2',name:'Attache droite',x:f.width,y:0,stiffness:1,carries:true}];update()};
+ document.querySelectorAll('[data-place-support]').forEach(el=>el.onclick=()=>{facadePlacementId=el.dataset.placeSupport;update()});
+ if($('cancel-support-placement'))$('cancel-support-placement').onclick=()=>{facadePlacementId='';update()};
+ document.querySelectorAll('[data-facade-drawing]').forEach(svg=>svg.addEventListener('click',e=>{
+  const a=f.supports?.find(a=>a.id===facadePlacementId);if(!a)return;
+  e.preventDefault();e.stopImmediatePropagation();const matrix=svg.getScreenCTM();if(!matrix)return;
+  const cursor=svg.createSVGPoint();cursor.x=e.clientX;cursor.y=e.clientY;const p=facadePointFromSvg(cursor.matrixTransform(matrix.inverse()),f);
+  if(p.x<-.00001||p.x>f.width+.00001||p.y<-.00001||p.y>f.height+.00001){toast('Cliquez dans le cadre de la façade.');return;}
+  a.x=Math.round(Math.max(0,Math.min(f.width,p.x))*1000)/1000;a.y=Math.round(Math.max(0,Math.min(f.height,p.y))*1000)/1000;facadePlacementId='';update();
+ },true));
+ document.querySelectorAll('[data-support-prop]').forEach(el=>el.onchange=()=>{const a=f.supports.find(a=>a.id===el.dataset.supportId),p=el.dataset.supportProp;a[p]=p==='name'?el.value:p==='carries'?el.checked:el.value===''?null:Number(el.value);update()});
+ document.querySelectorAll('[data-support-remove]').forEach(el=>el.onclick=()=>{f.supports=f.supports.filter(a=>a.id!==el.dataset.supportRemove);update()});
 }
 
+
+ dimensions.forEach(el=>el.addEventListener('change',render));
+ render();
+ return ()=>{
+  const m=model();
+  const badAnchor=f.supports.some(a=>!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.x<0||a.x>f.width||a.y<0||a.y>f.height||(a.carries&&f.reactionMethod==='elastic'&&!(a.stiffness>0)));
+  if(badAnchor)throw Error('Vérifiez les coordonnées et la rigidité des attaches.');
+  if(m.issues.length)throw Error(m.issues[0]);
+  if(roof&&!(slope>=0&&slope<90))throw Error('Indiquez une inclinaison entre 0° et moins de 90°.');
+  if([...f.posts,...f.beams].some(m=>!project.profiles.some(p=>p.id===m.ref))||m.cells.some(c=>!project.fills.some(r=>r.id===f.fills[c.id]?.ref)))throw Error('Sélectionnez les profilés et remplissages du projet.');
+  const fills=Object.fromEntries(m.cells.map(c=>[c.id,f.fills[c.id].ref]));
+  return {facade:f,grid:{posts:f.posts,rails:f.beams,fills,...(roof?{slope}:{})},profile:'',secondary:'',fill:''};
+ };
+}
 export function roofProfile(length,angle){
  const theta=angle*Math.PI/180, run=length*Math.cos(theta), rise=length*Math.sin(theta), k=100/length;
  const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:1});
