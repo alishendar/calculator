@@ -160,3 +160,24 @@ body.measuring-summary #sia-workspace .summary-print-heading h1{color:white;font
 body.measuring-summary #sia-workspace #app .cardhead{background:#173942;color:white}
 body.measuring-summary #sia-workspace #app .cardhead :is(h2,.ref){color:white}
 body.measuring-summary #sia-workspace #app table th{background:#e5eee7;color:#173942}
+@media print{
+ #sia-workspace .action-report-header>div{padding:0}
+ body.printing-summary #app .summary-print-content{width:190mm}
+}
+body.measuring-summary #app .summary-column .help{font-size:8px;line-height:1.25}
+body.measuring-summary #app .summary-column .metric-case{font-size:7px;line-height:1.2}
+body.measuring-summary #app .summary-column .wind-primary-metrics>div,body.measuring-summary #app .summary-column .wind-zone-metrics>div{padding:1mm}
+body.measuring-summary #app .summary-column .cardhead{padding:1.5mm 2mm}
+body.measuring-summary #app .summary-column .pad{padding:1.5mm 2mm}
+body.measuring-summary #app .summary-wind-group svg,body.measuring-summary #app .summary-snow svg{max-height:35mm}
+
+@media print{
+body.printing-summary #app .summary-column .metric-case{font-size:7px;line-height:1.2}
+body.printing-summary #app .summary-column .wind-primary-metrics>div,body.printing-summary #app .summary-column .wind-zone-metrics>div{padding:1mm}
+body.printing-summary #app .summary-column .cardhead{padding:1.5mm 2mm}
+body.printing-summary #app .summary-column .pad{padding:1.5mm 2mm}
+body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .summary-snow svg{max-height:35mm}
+
+}
+
+@media print{body.printing-summary #app .summary-column .help{font-size:8px;line-height:1.25}}
