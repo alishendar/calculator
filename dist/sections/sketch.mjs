@@ -3,7 +3,7 @@ import {profiles} from './catalog.mjs';
 import {flatProfiles} from './flats.mjs';
 import {makeFold} from './folded.mjs';
 
-export function sectionSketch(record,section){
+export function sectionSketch(record,section,{compact=false}={}){
  let p;
  try {p=section??(record.fold?makeFold(record.fold,record.grade):profiles[record.catalogSection]??flatProfiles[record.catalogSection]);} catch {return ''}
  if(!p||!(p.b>0&&p.h>0))return '';
@@ -28,5 +28,5 @@ export function sectionSketch(record,section){
  line(x,y,right+2*u,y)+line(x,y+h,right+2*u,y+h)+line(right,y,right,y+h)+text(x+b/2,bottom+5*u,fmt(b))+text(right+7*u,y+h/2,fmt(h));
  const foldNotes=p.fold?['H '+fmt(p.fold.H)+' mm','B '+fmt(p.fold.B)+' mm',...(['L','U'].includes(p.fold.type)?[]:['Retour C '+fmt(p.fold.C)+' mm']),'Rayon intérieur '+fmt(p.ri)+' mm'].join(' · '):'';
  const notes=p.shape==='I'?'Âme '+fmt(tw)+' mm · Semelle '+fmt(tf)+' mm':p.shape==='CHS'?'Ø '+fmt(b)+' mm · Épaisseur '+fmt(t)+' mm':p.shape==='FOLD'||p.shape==='RHS'?'Épaisseur '+fmt(t)+' mm':'';
- return '<figure class="profile-sketch"><svg role="img" aria-label="Section cotée en millimètres" style="width:'+((b+28*u)/scale)+'mm" viewBox="'+[x-3*u,y-4*u,b+28*u,h+19*u].join(' ')+'"><g class="section-outline">'+shape+'</g><g class="section-dimensions">'+dimensions+'</g></svg><figcaption>'+[foldNotes,notes,'Cotes en mm · Échelle nominale 1:'+scale].filter(Boolean).join(' · ')+'</figcaption></figure>';
+ return '<figure class="profile-sketch"><svg role="img" aria-label="Section cotée en millimètres" style="width:'+((b+28*u)/scale)+'mm" viewBox="'+[x-3*u,y-4*u,b+28*u,h+19*u].join(' ')+'"><g class="section-outline">'+shape+'</g><g class="section-dimensions">'+dimensions+'</g></svg><figcaption>'+[foldNotes,notes,compact?'Cotes en mm':'Cotes en mm · Échelle nominale 1:'+scale].filter(Boolean).join(' · ')+'</figcaption></figure>';
 }
