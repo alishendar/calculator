@@ -2,13 +2,20 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Statique"><title>SOTTAS – Statique</title>
 <style>
 :root{--red:#bc1327;--dark:#1c1e21;--paper:#f3f3f2;--line:#dcdcdf;--muted:#555961}*{box-sizing:border-box}body{margin:0;background:var(--paper);font:15px/1.55 "Inter",Arial,sans-serif;color:var(--dark)}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button{cursor:pointer}a{color:inherit}header{background:var(--dark);color:white;border-bottom:4px solid var(--red)}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;align-items:center;gap:14px;text-decoration:none;font-weight:800;letter-spacing:.07em}.brand strong{font-size:24px;letter-spacing:-.035em}.brand strong span{color:#ff6a78;font-size:.54em}.brand small{border-left:1px solid #666;padding-left:14px}.top select{background:#2c2e33;color:white;border-color:#64666b;max-width:250px}.top label{display:flex;gap:12px;align-items:center}.nav{background:white;border-bottom:1px solid var(--line)}nav{display:flex;gap:24px;overflow-x:auto}nav a{text-decoration:none;white-space:nowrap;padding:14px 1px;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--red);font-weight:750;color:var(--red)}main{padding:35px 0 60px}.hero{position:relative;background:var(--dark);color:#fff;padding:42px 38px;overflow:hidden;border-left:6px solid var(--red)}.hero:after{content:"";position:absolute;inset:-80px -50px -80px auto;width:42%;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 29px),linear-gradient(90deg,transparent,#bd172c45);pointer-events:none}.hero>*{position:relative;z-index:1}.eyebrow{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:var(--red)}.hero .eyebrow{color:#ff7a86}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,49px);line-height:1.08;letter-spacing:-.035em;text-transform:uppercase;margin:.22em 0}h2{font-size:21px;line-height:1.2}h3{font-size:17px}.hero p:last-child{color:#e5e5e5}.section-title{margin:28px 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);padding:22px}.card{text-decoration:none;display:grid;gap:9px;border-top:3px solid var(--red)}.card:hover{border-color:var(--red)}.card .symbol{color:var(--red);font-size:27px;font-weight:700;line-height:1}.card p,.muted{color:var(--muted)}.panel{margin-top:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.button,button{border:1px solid #a9a9af;padding:8px 13px;border-radius:3px;background:white;color:var(--dark);font-weight:650;text-decoration:none}.primary{background:var(--red);color:white;border-color:var(--red)}.compact{font-size:13px;padding:5px 10px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}.field{display:grid;gap:5px;align-content:start;font-weight:650}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #a9a9af;border-radius:3px;background:white;color:inherit;padding:8px 10px;width:100%;min-width:0}textarea{min-height:72px;resize:vertical}.list{list-style:none;padding:0;margin:12px 0 0}.list li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.list strong{display:block}.note{padding:12px 14px;background:#f6f1f2;border-left:3px solid var(--red);margin:14px 0}.status{min-height:24px;margin-top:10px;color:var(--muted)}.foot{border-top:1px solid var(--line);color:var(--muted);padding:16px 0;font-size:13px}dialog{width:min(650px,calc(100% - 32px));max-height:90vh;padding:22px;border:1px solid var(--line)}dialog::backdrop{background:#17181b99}.factor{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin:8px 0}.error{color:#a50f20}.measure{max-width:720px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.wrap{width:calc(100% - 28px)}.grid,.form-grid{grid-template-columns:1fr}.hero{padding:24px 18px}.panel{padding:15px}.top label{width:100%}}
-.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}</style></head>
-<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><label>Projet actif <select id="project"></select></label></div></header><div class="nav"><nav class="wrap" id="nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="editor"><form id="edit-form"></form></dialog>
+.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}</style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"></head>
+<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><label>Projet actif <select id="project"></select></label></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
+<aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="dead">▤ <span>Charges permanentes</span><small>04</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
+<main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="project-settings-button" class="secondary">Réglages du projet</button><label class="language-picker">Langue<select id="language" aria-label="Langue"></select></label><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
+<section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><button id="print" class="secondary">↗ Imprimer la note</button></section>
+<div class="projectbar building-profile"><label>TYPE DE BÂTIMENT<select id="building"><option>Immeuble d’habitation</option><option>Bâtiment administratif</option><option>Halle industrielle</option><option>Commerce</option><option>École / bâtiment public</option><option>Autre bâtiment</option></select></label><label>UTILISATION<select id="usage"></select></label></div>
+<div id="print-context"></div><div id="app"></div><div id="action-print" class="print-only"></div><footer><span>Atelier charge selon SIA 261</span><p>Valeurs caractéristiques</p><span id="saved">Projet conservé sur cet appareil</span></footer></main>
+<dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="editor"><form id="edit-form"></form></dialog>
 <script>
+(() => {
 const tabs=[
  ['accueil','Accueil'],
  ['projet','Informations du projet','01','Identité de l’affaire, site et hypothèses.'],
- ['actions','Actions et combinaisons SIA','02','Actions par zone et combinaisons ELU / ELS.'],
+ ['actions','Actions SIA','02','Actions par zone et combinaisons ELU / ELS.'],
  ['profils','Profilés et remplissages','03','Sections standard ou sur mesure et compositions.'],
  ['geometrie','Géométrie des éléments','04','Dimensions, composants et zones de charge.']
 ];
@@ -26,9 +33,9 @@ const projectFields=[
 const schemas={
  actions:{title:'Actions',single:'Action',fields:[
  input('name','Nom du cas','text',req),input('family','Famille','select',{options:types,...req}),
- input('zone','Zone / situation','text',req),input('value','Valeur caractéristique','number',req),
+input('value','Valeur caractéristique','number',req),
  input('unit','Unité','select',{options:options('kN/m²','kN/m','kN','kN·m','m/s²','g'),...req}),
- input('direction','Direction et signe'),input('source','Provenance / référence','text',req),input('notes','Hypothèses','textarea')
+input('source','Provenance / référence','text',req),input('notes','Hypothèses','textarea')
  ]},
  combos:{title:'Combinaisons',single:'Combinaison',fields:[
  input('name','Nom de la combinaison','text',req),input('state','État limite','select',{options:options('ELU','ELS'),...req}),
@@ -85,7 +92,7 @@ function fields(list,data={}){
   let control;
   if(f.type==='select'){
    let choices=f.options??[];
-   if(f.lookup==='zones')choices=[...new Set(p.actions.map(a=>a.zone))].map(z=>[z,z]);
+   if(f.lookup==='zones')choices=[...new Set(p.actions.map(a=>a.zone).filter(Boolean))].map(z=>[z,z]);
    else if(f.lookup)choices=p[f.lookup].map(r=>[r.id,r.name]);
    control='<select'+attrs+'>'+opt('',f.required?'Sélectionner':'—',value)+choices.map(x=>opt(...x,value)).join('')+'</select>';
   }else if(f.type==='textarea'){
@@ -99,7 +106,7 @@ function fields(list,data={}){
 const info=(msg)=>'<p class="note">'+esc(msg)+'</p>';
 const status=(msg='')=>'<p class="status" role="status">'+esc(msg)+'</p>';
 function summary(group,r,p){
- if(group==='actions')return r.family+' · '+r.zone+' · '+r.value+' '+r.unit;
+ if(group==='actions')return r.family+' · '+r.value+' '+r.unit;
  if(group==='combos')return r.state+' · '+r.terms.length+' action(s)';
  if(group==='profiles')return [r.kind,r.material,r.revision&&'Rév. '+r.revision].filter(Boolean).join(' · ');
  if(group==='fills')return [r.kind,r.thickness&&r.thickness+' mm'].filter(Boolean).join(' · ');
@@ -112,47 +119,44 @@ function collection(group,p){
  (p[group].length?'<ul class="list">'+p[group].map(r=>'<li class="row between"><div><strong>'+esc(r.name)+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div><button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button></li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
 }
 
-const chargeTabs=[['atelier','Atelier charge'],['registre','Registre du projet']];
-const atelierUrl='atelier/index.html';
-const ofevUrl='https://www.bafu.admin.ch/dam/fr/sd-web/wbh8gcS9fARF/erdbebensicherheit_sekundaererbauteileundweitererinstallationenundeinrichtungen.pdf';
-const seismicFields=[
- input('name','Repère de l’élément','text',req),input('direction','Direction horizontale étudiée','text',req),
- input('mass','Masse de l’élément mₐ (kg)','number',{required:true,min:0}),
- input('height','Hauteur du bâtiment h (m)','number',{required:true,min:0}),
- input('level','Hauteur de l’élément au-dessus de la base zₐ (m)','number',{required:true,min:0}),
- input('acceleration','Accélération de référence a_gd (m/s²)','number',{required:true,min:0}),
- input('ground','Facteur de sol S','number',{required:true,min:0}),
- input('importance','Facteur d’importance γ_f','number',{required:true,min:0}),
- input('behavior','Coefficient de comportement qₐ','number',{required:true,min:0}),
- input('buildingPeriod','Période fondamentale du bâtiment T₁ (s)','number',{required:true,min:0}),
- input('elementPeriod','Période de l’élément Tₐ (s)','number',{required:true,min:0}),
- input('source','Provenance des paramètres et hypothèses','textarea',req)
-];
-function actionPage(p){
- const sub=location.hash.split('/')[1];
- const active=chargeTabs.some(([id])=>id===sub)?sub:'atelier';
- const nav='<nav class="charge-nav" aria-label="Outils de charges">'+chargeTabs.map(([id,label])=>'<a href="#actions/'+id+'"'+(active===id?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
- if(!p&&active!=='atelier')return nav+'<section class="panel"><p>Créez ou sélectionnez un projet pour enregistrer ces données.</p><button class="primary" data-new>Nouveau projet</button></section>';
- if(active==='registre')return nav+info('Enregistrez les actions et combinaisons utilisées par le projet.')+collection('actions',p)+collection('combos',p);
- if(active==='seisme')return nav+'<section class="panel"><h2>Action sismique sur un élément non structurel</h2><p class="muted">SIA 261:2020, chiffre 16.7.2 · Méthode basée sur les forces</p>'+info('Calcule la force d’inertie horizontale au centre de gravité. La dérive d’étage et la résistance de l’élément, des fixations et des ancrages nécessitent des vérifications distinctes.')+
-  '<form id="seismic-form"><div class="form-grid">'+fields(seismicFields,p.seismic?.data??{})+'</div><button class="primary">Calculer et enregistrer</button>'+status()+'</form><div id="seismic-result" aria-live="polite"></div><p class="muted"><a href="'+ofevUrl+'" target="_blank" rel="noopener">Guide OFEV, annexe A5-1</a></p></section>';
- return nav+'<section class="atelier-embed" aria-label="Atelier charge selon SIA 261"><iframe title="Atelier charge selon SIA 261" src="'+atelierUrl+'"></iframe><p><a href="'+atelierUrl+'" target="_blank" rel="noopener">Ouvrir Atelier charge en plein écran ↗</a></p></section>';
-}
-function seismicForce(data){
- const numeric=Object.fromEntries(seismicFields.filter(f=>f.type==='number').map(f=>[f.key,Number(data[f.key])]));
- const {mass,height,level,acceleration,ground,importance,behavior,buildingPeriod,elementPeriod}=numeric;
- if(!Object.values(numeric).every(Number.isFinite)||mass<=0||height<=0||level<0||level>height||acceleration<=0||ground<=0||importance<=0||behavior<=0||buildingPeriod<=0||elementPeriod<0)return null;
- const amplification=Math.max(1,3*(1+level/height)/(1+(1-elementPeriod/buildingPeriod)**2)-.5);
- const force=importance*acceleration*ground*mass/(1000*behavior)*amplification;
- return Number.isFinite(force)&&force>0?{force,amplification}:null;
-}
-function showSeismic(record){
- const output=$('seismic-result');
- if(!output||!record)return;
- const fr=new Intl.NumberFormat('fr-CH',{maximumSignificantDigits:6});
- output.innerHTML='<div class="note"><h3>Dernier calcul enregistré</h3><p>Force horizontale Fₐ · '+esc(record.data.direction)+' · '+esc(record.data.name)+'</p><p><strong>'+fr.format(record.force)+' kN</strong> · amplification '+fr.format(record.amplification)+'</p></div>';
-}
 
+let atelierLoading;
+window.sottasActions={
+ panel(){
+  const p=current();
+  return p?collection('actions',p):'<section class="panel"><p>Sélectionnez ou créez un projet pour enregistrer une action.</p><button class="primary" data-new>Nouveau projet</button></section>';
+ }
+};
+$('sia-workspace').addEventListener('click',e=>{
+ const button=e.target.closest('[data-group],[data-new]');
+ if(!button)return;
+ if(button.hasAttribute('data-new'))openEditor('new');
+ else openEditor(button.dataset.group,button.dataset.id);
+});
+function toggleAtelier(visible){
+ document.body.classList.toggle('sia-open',visible);
+ $('sia-workspace').hidden=!visible;
+ $('main').hidden=visible;
+ $('sia-style').disabled=!visible;
+ $('sia-extra-style').disabled=!visible;
+ if(!visible)return;
+ if(!atelierLoading){
+  atelierLoading=(async()=>{
+   for(const file of ["data.js","wind-extra.js","wind-model.js","wind-coefficients.js","wind-technical.js","wind-diagrams.js","wind-ui.js","snow-model.js","snow-chart.js","snow-ui.js","facade-model.js","facade-ui.js","project-validation.js","action-reports.js","locales.js","manuals.js","project-shell.js","seismic.js","load-references.js","wind-references.js","wind-special-calculation.js","app.js"]){
+    await new Promise((resolve,reject)=>{
+     const script=document.createElement('script');
+     script.src='atelier/'+file;
+     script.onload=resolve;
+     script.onerror=reject;
+     document.head.append(script);
+    });
+   }
+  })().catch(()=>{$('app').textContent='Impossible de charger les modules Actions SIA.';});
+ }
+ atelierLoading.then(()=>{
+  if(route()==='actions'&&typeof stateAtelierRefresh==='function')stateAtelierRefresh();
+ });
+}
 const homeTools=[
  ['Atelier poutres',2,'https://atelier-poutres-acier-prive.icyfir.chatgpt.site'],
  ['Façade ventilée',4,'https://facade-profils-plies-elastique.icyfir.chatgpt.site'],
@@ -168,7 +172,7 @@ function homeCard(name,i,url){
 function render(){
  const p=current(), page=route();
  $('project').innerHTML=opt('','Sélectionner un projet',state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
- $('nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1])+'</a>').join('');
+ $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1])+'</a>').join('');
  let body='';
  if(page==='accueil'){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
@@ -179,12 +183,12 @@ function render(){
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
   if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
   else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
-  else if(page==='actions')body+=actionPage(p);
+  else if(page==='actions')body='';
   else if(page==='profils')body+=info('Enregistrez les propriétés de section issues de votre catalogue, d’un calcul ou d’une fiche fournisseur.')+collection('profiles',p)+collection('fills',p);
   else body+=collection('elements',p);
  }
  $('main').innerHTML=body+(storageError?info(storageError):'');
- showSeismic(p?.seismic);
+ toggleAtelier(page==='actions');
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 function openEditor(group,id){
@@ -216,14 +220,12 @@ function openEditor(group,id){
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
   const record={id:id??uid()};
   for(const f of list)record[f.key]=data[f.key];
+  if(group==='actions'&&old?.zone)record.zone=old.zone;
   if(group==='combos'){
    record.terms=p.actions.filter(a=>data['factor-'+a.id]!=='').map(a=>({action:a.id,factor:Number(data['factor-'+a.id])}));
    if(!record.terms.length){message('Saisissez au moins un coefficient.');return}
   }
   if(group==='elements'&&p.elements.some(r=>r.id!==id&&r.name.toLowerCase()===record.name.toLowerCase())){message('Ce repère existe déjà dans le projet.');return}
-  if(group==='actions'&&old&&record.zone!==old.zone&&!p.actions.some(a=>a.id!==id&&a.zone===old.zone)&&p.elements.some(e=>e.zone===old.zone)){
-   message('Cette zone est affectée à un élément. Modifiez d’abord son affectation.');return;
-  }
   let saved;
   if(group==='new')saved=persist({active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
   else saved=changeProject(x=>{if(id)x[group][x[group].findIndex(r=>r.id===id)]=record;else x[group].push(record)});
@@ -244,20 +246,6 @@ $('main').addEventListener('click',e=>{
  else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id);
 });
 $('main').addEventListener('submit',e=>{
- if(e.target.id==='seismic-form'){
-  e.preventDefault();
-  const data=values(e.target), output=e.target.querySelector('[role=status]');
-  const result=seismicForce(data);
-  if(seismicFields.some(f=>f.required&&!data[f.key])||!result){
-   output.textContent='Renseignez des valeurs positives, avec 0 ≤ zₐ ≤ h et Tₐ ≥ 0.';
-   return;
-  }
-  const record={data,...result};
-  if(!changeProject(p=>{p.seismic=record})){output.textContent=storageError;return}
-  showSeismic(record);
-  output.textContent='Calcul enregistré dans le projet.';
-  return;
- }
  if(e.target.id!=='project-form')return;
  e.preventDefault();
  const data=values(e.target);
@@ -268,4 +256,5 @@ $('main').addEventListener('submit',e=>{
 });
 addEventListener('hashchange',render);
 render();
+})();
 </script></body></html>
