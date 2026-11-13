@@ -5,7 +5,7 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 #sia-workspace[hidden],#sia-workspace [hidden],body.sia-open>#main{display:none!important}
 #sia-workspace{display:grid;grid-template-columns:238px minmax(0,1fr);align-items:start}
 #sia-workspace>aside{position:sticky;top:0;width:auto;inset:auto;top:0;padding:24px 16px;max-height:100vh;overflow:auto}
-#sia-workspace>main{margin:0;width:100%;min-width:0;padding:0 clamp(16px,3vw,38px)}
+#sia-workspace>main{margin:0;width:100%;min-width:0;max-width:none;padding:0 clamp(16px,3vw,38px)}
 #sia-workspace nav button{color:#e4e4e5}#sia-workspace nav button.active{background:#3c262a;color:#fff}
 #sia-workspace .sidebar-label,#sia-workspace .sidefoot p,#sia-workspace nav small{color:#c2c2c5}
 #sia-workspace .sidefoot{border-color:#55555a}#sia-workspace .primary{color:#fff;background:#bc1327}
