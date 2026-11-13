@@ -71,7 +71,6 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
  body.printing-summary #sia-workspace #app .card{break-inside:auto;margin:0 0 3mm}
  body.printing-summary #sia-workspace #app .cardhead h2{font-size:10px}
  body.printing-summary #sia-workspace .load-summary-values>div{gap:2mm;padding:.7mm 0}
- body.printing-all-loads #all-load-reports{break-before:page}
  body.printing-all-loads #all-load-reports header.action-report-header{display:flex!important;height:auto;align-items:start;justify-content:space-between;gap:5mm;font-size:9px;padding:0 0 3mm;margin:0 0 4mm;letter-spacing:0;border-bottom:1px solid #c7d5cc}
 }
 
@@ -97,4 +96,19 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
  body.printing-summary #app .summary-snow :is(.results-top,.snow-secondary,.formula){padding:1mm 2mm}
  body.printing-summary #app .summary-snow .big{font-size:12px}
  body.printing-summary #app .summary-snow .case-label{font-size:6px}
+}
+@media print{
+ body.printing-summary #print-context{display:none!important}
+ body.printing-summary #sia-workspace,
+ body.printing-summary #sia-workspace>main,
+ body.printing-summary #sia-workspace #app{display:block;margin:0;padding:0;max-width:none}
+ body.printing-all-loads #all-load-reports{break-before:auto;margin:0;padding:0}
+ body.printing-all-loads #sia-workspace #app .summary-print-sheet{break-after:page}
+ body.printing-summary #sia-workspace #app .summary-print-sheet{height:265mm}
+ body.printing-summary #sia-workspace #app .summary-print-content{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body.printing-summary #sia-workspace .summary-print-heading{background:#1c1e21;color:white;border-left:3mm solid #bc1327;padding:3mm 4mm;margin-bottom:4mm}
+ body.printing-summary #sia-workspace .summary-print-heading h1{color:white;font-size:19px}
+ body.printing-summary #sia-workspace #app .cardhead{background:#173942;color:white}
+ body.printing-summary #sia-workspace #app .cardhead :is(h2,.ref){color:white}
+ body.printing-summary #sia-workspace #app table th{background:#e5eee7;color:#173942}
 }
