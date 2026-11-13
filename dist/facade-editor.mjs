@@ -88,7 +88,7 @@ export function mountFacade(form,project,old){
   return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
  }
  function linkedFills(m){
-  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.width*1000,1)+' × '+fmt(c.height*1000,1)+' mm</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label></div></details>').join('');
+  return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*1000,1)+' × '+fmt(c.fabricationHeight*1000,1)+' mm</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+facadeField('Prise en feuillure par bord','data-fill-rebate="'+esc(c.id)+'"',c.fill.rebateMm??0,'mm')+'<p class="help">Ajoutée sur chacun des quatre côtés pour calculer les cotes et le poids.</p></div></details>').join('');
  }
  function render(){
   f.width=dimensions[0].valueAsNumber/1000;f.height=dimensions[1].valueAsNumber/1000;
@@ -108,6 +108,13 @@ export function mountFacade(form,project,old){
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   host.querySelectorAll('button').forEach(b=>b.type='button');
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';sectionMemberId=item.id;render()});
+  host.querySelectorAll('[data-fill-rebate]').forEach(el=>el.onchange=()=>{
+   if(!el.checkValidity()){el.reportValidity();return;}
+   const id=el.dataset.fillRebate;
+   f.fills[id].rebateMm=el.value===''?0:el.valueAsNumber;
+   f.openFills={...f.openFills,[id]:true};
+   render();
+  });
   host.querySelectorAll('[data-fill-ref]').forEach(el=>el.onchange=()=>{f.fills[el.dataset.fillRef].ref=el.value;render()});
   if($('section-member'))$('section-member').onchange=e=>{sectionMemberId=e.target.value;render();$('section-member')?.focus()};
   if(roof)$('geometry-slope').onchange=e=>{slope=e.target.valueAsNumber;render()};
