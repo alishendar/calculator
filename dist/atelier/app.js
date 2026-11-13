@@ -43,11 +43,14 @@ function stateAtelierRefresh(){if(['projectValues','summary'].includes(state.tab
 
 function loadSummary(){
  const pending=seisText('Résultats en attente','Ergebnisse ausstehend','Resultados pendientes','Results pending');
- const row=(label,value,unit)=>Number.isFinite(value)?[label,value,unit]:null;
- const section=(title,rows)=>card('',title,'', '<div class="pad">'+(rows.filter(Boolean).length?
-  '<dl class="load-summary-values">'+rows.filter(Boolean).map(([label,value,unit])=>'<div><dt>'+esc(label)+'</dt><dd>'+fmt(value)+' '+esc(unit)+'</dd></div>').join('')+'</dl>':
+ const row=(label,value,unit,signed=false)=>Number.isFinite(value)?[label,value,unit,signed]:null;
+ const section=(title,rows,context='')=>card('',title,'', '<div class="pad">'+(context?'<p class="help">'+esc(context)+'</p>':'')+(rows.filter(Boolean).length?
+  '<dl class="load-summary-values">'+rows.filter(Boolean).map(([label,value,unit,signed])=>'<div><dt>'+esc(label)+'</dt><dd>'+(signed&&value>0?'+':'')+fmt(value)+' '+esc(unit)+'</dd></div>').join('')+'</dl>':
   '<p>'+pending+'</p>')+'</div>');
  let windRows=[];
+ const windContext=specialWindTable(state.table)?'':state.directionMode==='all'
+  ?seisText('Toutes les incidences du tableau','Alle tabellierten Anströmrichtungen','Todas las incidencias de la tabla','All tabulated wind directions')
+  :seisText('Incidence sélectionnée','Gewählte Anströmrichtung','Incidencia seleccionada','Selected wind direction')+' · '+state.angle+'°';
  if(specialWindTable(state.table)){
   const r=specialWindResult(state.table);
   if(r)windRows=[row('qₚ · '+state.table,r.q,'kN/m²'),row('Action caractéristique · '+state.table,r.value,r.unit)];
@@ -67,9 +70,11 @@ function loadSummary(){
    for(const [label,group] of byZone){
     if(!group.length)continue;
     group.sort((a,b)=>a.value-b.value);
-    const lo=group[0],hi=group.at(-1);
-    windRows.push(row(label+(lo===hi?'':' min.')+' · '+lo.angle+'°',lo.value,'kN/m²'));
-    if(hi.value!==lo.value)windRows.push(row(label+' max. · '+hi.angle+'°',hi.value,'kN/m²'));
+    const suction=group.find(item=>item.value<0);
+    const pressure=group.at(-1);
+    if(pressure.value>0)windRows.push(row(label+' · + · '+pressure.angle+'°',pressure.value,'kN/m²',true));
+    if(suction)windRows.push(row(label+' · − · '+suction.angle+'°',suction.value,'kN/m²',true));
+    if(!suction&&pressure.value===0)windRows.push(row(label+' · '+pressure.angle+'°',0,'kN/m²'));
    }
   }
  }
@@ -89,7 +94,7 @@ function loadSummary(){
  const rail=state.railing??{}, railValue=railingValue(rail.kind,rail);
  const manual=(window.sottasActions?.list?.()??[]).map(a=>row(a.name,Number(a.value),a.unit));
  return '<div class="grid">'+[
-  section('Vent',windRows),section('Neige',snowRows),section('Exploitation',useRows),section('Charges permanentes',deadRows),
+  section('Vent',windRows,windContext),section('Neige',snowRows),section('Exploitation',useRows),section('Charges permanentes',deadRows),
   section('Séisme',seismicRows),section('Garde-corps',[row('qₖ',railValue.value,'kN/m')]),section('Valeurs du projet',manual)
  ].join('')+'</div>';
 }
