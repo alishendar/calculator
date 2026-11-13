@@ -262,24 +262,71 @@ function render(){
  toggleAtelier(page==='actions');
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
+
+const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div data-layers></div><button type="button" data-add-layer>Ajouter une couche</button></div><p><strong>Masse surfacique totale</strong> · <output aria-live="polite"></output></p></fieldset>';
+const sheetMaterials=[['Acier',7850],['Aluminium',2700],['Panneau OSB',650],['Panneau bois 3 plis',500],['Lame d’air',1.2],...[5,10,15,20,30,40,50,60,70,80].map(rho=>['Isolation · '+rho+' kg/m³',rho])];
+function sheetEditor(form,old){
+ const box=form.querySelector('#sheet-fill'), el=s=>box.querySelector(s);
+ const mode=el('[data-mode]'), direct=el('[data-direct]'), composition=el('[data-composition]'), list=el('[data-layers]'), mass=el('[data-mass]'),unit=el('[data-unit]');
+ mode.value=old.fillMode??'direct';mass.value=old.fillValue??old.mass??'';unit.value=old.fillUnit??'kg/m²';
+ function add(layer={}){
+  const row=document.createElement('div');row.className='form-grid';
+  row.innerHTML='<label class="field">Matériau<select data-layer-material></select></label><label class="field">Nom de la couche<input data-layer-name></label><label class="field">Épaisseur (mm)<input data-mm type="number" min="0" step="any"></label><label class="field">Masse volumique (kg/m³)<input data-rho type="number" min="0" step="any"></label><button type="button" data-remove-layer>Supprimer cette couche</button>';
+  row.querySelector('[data-layer-name]').value=layer.name??'';row.querySelector('[data-mm]').value=layer.mm??'';row.querySelector('[data-rho]').value=layer.rho??'';list.append(row);
+  const preset=row.querySelector('[data-layer-material]'), name=row.querySelector('[data-layer-name]'), rho=row.querySelector('[data-rho]');
+  const index=sheetMaterials.findIndex(([label,density])=>label===layer.name&&density===layer.rho);
+  preset.innerHTML=opt('','Matériau personnalisé',index<0?'':'x')+sheetMaterials.map(([label],i)=>opt(String(i),label,String(index))).join('');
+  preset.addEventListener('change',()=>{if(preset.value===''){name.focus();return}const [label,density]=sheetMaterials[Number(preset.value)];name.value=label;rho.value=density;update()});
+  for(const input of [name,rho])input.addEventListener('input',()=>{preset.value=''});
+ }
+ for(const layer of old.layers?.length?old.layers:[{}])add(layer);
+ function read(){
+  if(mode.value==='direct'){
+   const v=mass.valueAsNumber,kg=unit.value==='kN/m²'?v*1000/9.81:v;
+   if(!Number.isFinite(kg)||kg<0)throw Error('Renseignez une valeur surfacique positive ou nulle.');
+   return {fillMode:'direct',fillUnit:unit.value,fillValue:v,mass:kg,layers:[],thickness:old.fillMode==='layers'?null:old.thickness};
+  }
+  const layers=[...list.children].map(r=>({name:r.querySelector('[data-layer-name]').value.trim(),mm:r.querySelector('[data-mm]').valueAsNumber,rho:r.querySelector('[data-rho]').valueAsNumber}));
+  if(!layers.length||layers.some(l=>!l.name||!(l.mm>0)||!Number.isFinite(l.rho)||l.rho<0))throw Error('Renseignez le nom, l’épaisseur et la masse volumique de chaque couche.');
+  const mass=layers.reduce((sum,l)=>sum+l.mm*l.rho/1000,0),thickness=layers.reduce((sum,l)=>sum+l.mm,0);
+  if(!Number.isFinite(mass)||!Number.isFinite(thickness))throw Error('Vérifiez les valeurs saisies.');
+  return {fillMode:'layers',fillUnit:null,fillValue:null,layers,mass,thickness};
+ }
+ function update(){
+  direct.hidden=mode.value!=='direct';direct.style.display=direct.hidden?'none':'';
+  composition.hidden=!direct.hidden;
+  try{el('output').textContent=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:3}).format(read().mass)+' kg/m²';}catch{el('output').textContent='— kg/m²';}
+ }
+ box.addEventListener('input',update);box.addEventListener('change',update);
+ box.addEventListener('click',event=>{
+  if(event.target.closest('[data-add-layer]'))add();
+  else if(event.target.closest('[data-remove-layer]'))event.target.closest('.form-grid').remove();
+  else return;
+  update();
+ });
+ update();return read;
+}
+
 async function openEditor(group,id,category){
  const p=current();
  const old=id?p[group].find(x=>x.id===id):null;
  const s=schemas[group],form=$('edit-form');
  const defaultKind=libraryTabs.find(t=>t[0]===category)?.[3];
  const profileCategory=category??(old&&libraryCategory(group,old));
+ const sheet=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='tole';
  const specific=group==='profiles'&&profileCategory==='isolants-specifiques';
  const designed=group==='profiles'&&['marchands','tole-pliee'].includes(profileCategory)&&(!old||old.grade);
  let designer, readProfile;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
- const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):s.fields;
+ const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):s.fields;
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<label class="field">Dessin DXF de la section<input type="file" accept=".dxf" id="profile-dxf"></label><p id="dxf-status" role="status"></p>':'')+(designed?'<div id="profile-designer"></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(old?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<label class="field">Dessin DXF de la section<input type="file" accept=".dxf" id="profile-dxf"></label><p id="dxf-status" role="status"></p>':'')+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(old?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old);
+ const readSheet=sheet?sheetEditor(form,old??{}):null;
  let dxfPreview=old?.dxfPreview;
  const dxf=specific?$('profile-dxf'):null;
  let reading=false, dxfError=false;
@@ -312,6 +359,7 @@ async function openEditor(group,id,category){
   if(dxfPreview)record.dxfPreview=dxfPreview;
   if(category)record.category=category;
   for(const f of list)record[f.key]=data[f.key];
+  if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}
   if(readProfile){try{Object.assign(record,readProfile())}catch(error){message(error.message);return}}
   if(group==='actions'&&old?.zone)record.zone=old.zone;
   if(group==='combos'){
