@@ -13,3 +13,5 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 #sia-workspace .panel{background:white;color:#1c1e21}
 @media(max-width:760px){#sia-workspace{grid-template-columns:1fr}#sia-workspace>aside{position:static;max-height:none}#sia-workspace>aside nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#sia-workspace .sidebar-label{margin:12px 0}#sia-workspace .sidefoot{display:none}}
 @media print{body.sia-open>header,body.sia-open>.nav{display:none!important}#sia-workspace{display:block}}
+
+#sia-workspace>aside>nav#nav{display:flex;flex-direction:column;align-items:stretch;gap:0;overflow:visible}#sia-workspace>aside>nav#nav button{width:100%;white-space:normal}.top-controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.top-controls select,.top-controls label{width:auto}
