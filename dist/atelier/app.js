@@ -62,7 +62,7 @@ function loadSummary(){
   }
  }
  const snowResult=snowModel(state);
- const snowRows=snowResult.issues.length?[]:[row('sₖ',snowResult.sk,'kN/m²'),...snowResult.cases.map(c=>row(c.name+' · qₖ,max',c.max,'kN/m²'))];
+ const snowSummary=snowResult.issues.length?section('Neige',[]):'<div class="summary-snow">'+card('','Repérage de la toiture','COUPE',snowDiagram())+snowResultsMarkup(snowResult,true)+'</div>';
  const usage=USES[state.usage];
  const useRows=usage?[row(state.usage+' · qₖ',usage[1]??state.customQ,'kN/m²'),row(state.usage+' · Qₖ',usage[2]??state.customP,'kN')]:[];
  const s=seismicResult(state.seismic), element=nonStructuralResult(state.seismic);
@@ -70,7 +70,7 @@ function loadSummary(){
  const rail=state.railing??{}, railValue=railingValue(rail.kind,rail);
  const manual=(window.sottasActions?.list?.()??[]).map(a=>row(a.name,a.value==null||String(a.value).trim()===''?NaN:Number(a.value),a.unit));
  return '<div class="summary-print-sheet"><div class="summary-print-content"><div class="summary-print-heading"><strong>SOTTAS SA · STATIQUE</strong><h1>'+esc(seisText('Résumé des charges','Lastübersicht','Resumen de cargas','Load summary'))+'</h1><p>'+esc(window.sottasActions?.identity?.()??'')+'</p><p>SIA 261:2020 · '+esc(new Date().toLocaleDateString(typeof currentLocale==='function'?currentLocale():'fr-CH'))+'</p></div><div class="grid">'+[
-  windTable||section('Vent',windRows,windContext),section('Neige',snowRows),section('Exploitation',useRows),
+  windTable||section('Vent',windRows,windContext),snowSummary,section('Exploitation',useRows),
   section('Séisme',seismicRows),section('Garde-corps',[row('qₖ',railValue.value,'kN/m')]),section('Valeurs du projet',manual)
  ] .join('')+'</div></div></div>';
 }

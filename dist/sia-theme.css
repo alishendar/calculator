@@ -88,3 +88,13 @@ body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 }
 
 @media print{.summary-empty,#all-load-reports:empty{display:none!important}}
+
+.summary-snow{min-width:0}
+.summary-snow svg{max-width:100%;height:auto}
+@media print{
+ body.printing-summary #app .summary-snow :is(td,th){padding:.65mm;font-size:7px;white-space:normal;overflow-wrap:anywhere}
+ body.printing-summary #app .summary-snow .tablewrap{overflow:visible}
+ body.printing-summary #app .summary-snow :is(.results-top,.snow-secondary,.formula){padding:1mm 2mm}
+ body.printing-summary #app .summary-snow .big{font-size:12px}
+ body.printing-summary #app .summary-snow .case-label{font-size:6px}
+}
