@@ -296,7 +296,7 @@ function facadeCalculationMarkup(project){
   try{
    const [{mountCalculation}]=await Promise.all([import('./facade-workspace.mjs'),loadAtelier()]);
    if(!host.isConnected)return;
-   const actions=[...project.actions,...(window.facadeSiaPressures?.()??[])];
+   const actions=[...project.actions.map(a=>({...a,group:'Valeurs du projet'})),...(window.facadeSiaActions?.()??[])];
    mountCalculation(host,project,actions,(studies,id)=>current()?.id===project.id&&changeProject(p=>{
     p.facadeStudies=structuredClone(studies);
     p.lastFacadeStudy=id;

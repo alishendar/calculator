@@ -81,8 +81,10 @@ export function mountCalculation(host,project,availableActions,save){
  let id=facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
  let selectedMember="";
  let step=0,selectedCase='',angle=35,effort='4',message='';
- const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN'},
-  ...availableActions.filter(a=>a.id!=='G'&&!/neige|exploitation|permanent/i.test(a.family??'')&&a.unit==='kN/m²'&&Number.isFinite(Number(a.value))&&String(a.value).trim()!=='')];
+ const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
+ const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
+ const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
+ const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
  const study=()=>data[id]??={actions:['G'],cases:[],properties:{}};
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
@@ -95,22 +97,27 @@ export function mountCalculation(host,project,availableActions,save){
   const f=geometry.read().facade;
   const included=actionRows();
   if(study().actions.some(id=>!included.some(a=>a.id===id)))throw Error('Une action sélectionnée a disparu des Actions SIA. Vérifier la sélection et les coefficients.');
-  const basis=facadeLoads(f,included);
+  const basis=facadeLoads(f,included.filter(supported));
   return {f,basis};
  }
  function run(c,prepared){
   try{
    if(!Object.entries(c.terms).some(([id,v])=>v&&actionRows().some(a=>a.id===id)))throw Error('Renseigner au moins un coefficient non nul.');
+   const unassigned=actionRows().filter(a=>c.terms[a.id]&&!supported(a));
+   if(unassigned.length)throw Error('Application sur la façade à définir pour : '+unassigned.map(a=>a.name).join(', ')+'.');
    const {f,basis}=prepared??results();
    return {value:analyseFacade(f,basis,project.profiles,c.terms,study().properties)};
   }catch(error){return {error:error.message}}
  }
  function actions(){
   const missing=study().actions.filter(id=>!candidates.some(a=>a.id===id));
-  return '<p>Une pression sélectionnée s’applique uniformément à toutes les baies. X est normal à la façade, Y horizontal et Z vertical. Le signe de la pression définit son sens suivant X.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
-   candidates.map(a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':fmt(Number(a.value))+' '+a.unit+' · '+a.source)+'</small></span></label>').join('')+
-   missing.map(id=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(id)+'" checked>Action devenue indisponible · décocher pour la retirer</label>').join('')+
-   '<p class="muted">Les pressions du registre sont appliquées suivant X. Sélectionner uniquement les actions normales à la façade.</p>';
+  const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':(hasValue(a)?fmt(Number(a.value))+' '+a.unit:'Valeur à renseigner')+' · '+a.source)+
+   '</small>'+(supported(a)?'':'<small>Application sur la façade à définir</small>')+'</span></label>';
+  return '<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS. Les pressions de façade sont appliquées suivant X.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
+   groups.map(group=>{
+    const rows=candidates.filter(a=>(a.group??a.family)===group);
+    return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+(rows.length?rows.map(row).join(''):'<p class="muted">Aucune valeur disponible dans Actions SIA.</p>')+'</section>';
+   }).join('')+missing.map(id=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(id)+'" checked>Action devenue indisponible · décocher pour la retirer</label>').join('');
  }
  function cases(){
   const rows=actionRows();
@@ -126,7 +133,7 @@ export function mountCalculation(host,project,availableActions,save){
  }
  function distribution(basis){
   if(!basis.lines.length)return '<p>Sélectionner des actions pour obtenir leur répartition.</p>';
-  const wind=actionRows().find(a=>a.id!=='G'&&Number(a.value)!==0);
+  const wind=actionRows().find(a=>a.id!=='G'&&supported(a)&&Number(a.value)!==0);
   const totals=basis.members.map(m=>{
    const lines=basis.lines.filter(l=>l.member===m.id),sum=id=>lines.filter(l=>l.id===id).reduce((v,l)=>v+l.value*(l.end-l.start),0);
    return [m.name,wind?fmt(wind.value?sum(wind.id)/wind.value:0):'—',wind?fmt(sum(wind.id)):'—',fmt(sum('G'))];

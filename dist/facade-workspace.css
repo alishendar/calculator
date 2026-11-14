@@ -29,3 +29,5 @@
 .facade-content .facade-editor .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;align-items:center}
 .facade-content .facade-editor svg{max-height:530px}
 @media(max-width:760px){.facade-workspace{grid-template-columns:minmax(0,1fr)}.facade-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.facade-content .facade-editor .fields{grid-template-columns:minmax(0,1fr)}}
+
+.facade-action-group{margin-top:20px}.facade-action-group h2{font-size:1.1rem;margin:0}.facade-action input[type=checkbox]{width:1rem;height:1rem;min-width:1rem;flex:0 0 1rem;margin:4px 0 0;padding:0;accent-color:var(--red)}

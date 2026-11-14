@@ -114,3 +114,38 @@ window.facadeSiaPressures=()=>{
   return {id:['sia-wind',state.table,r.zone,direction,r.local?'local':'global',r.interiorKey,r.ce,r.ci].join(':'),name,unit:'kN/m²',value:windPressure(q,r.ce,r.ci),source:'Actions SIA · vent · tableau '+state.table};
  }).filter((row,index,rows)=>rows.findIndex(other=>other.id===row.id)===index);
 };
+
+window.facadeSiaActions=()=>{
+ const rows=[];
+ const add=(family,key,name,value,unit,normal=false)=>{
+  if(Number.isFinite(value))rows.push({id:'sia-'+key,family,name,value,unit,normal,source:'Actions SIA · '+family});
+ };
+ const wind=window.facadeSiaPressures();
+ rows.push(...wind.map(a=>({...a,family:'Vent',normal:true})));
+ if(specialWindTable(state.table)){
+  const r=specialWindResult(state.table);
+  if(r)add('Vent','wind-special:'+state.table,'Action caractéristique · tableau '+state.table,r.value,r.unit);
+ }
+ const snow=snowModel(state);
+ if(!snow.issues.length){
+  add('Neige','snow-ground','Neige au sol · sₖ',snow.sk,'kN/m²');
+  for(const c of snow.cases)add('Neige','snow:'+state.roof+':'+c.id,c.name+' · maximum',c.max,'kN/m²');
+ }
+ const usage=window.sottasActions.usage();
+ for(const k of selectedUses()){
+  const [name,q,Q]=USES[k];
+  const number=v=>v==null||String(v).trim()===''?NaN:Number(v);
+  add('Exploitation','use:'+k+':q',k+' · '+name+' · qₖ',q??number(usage.q),'kN/m²');
+  add('Exploitation','use:'+k+':Q',k+' · '+name+' · Qₖ',Q??number(usage.p),'kN');
+ }
+ const seismic=seismicResult(state.seismic);
+ if(!seismic.error){
+  add('Séisme','seismic:building:X','Bâtiment · Fₓ',seismic.fx,'kN');
+  add('Séisme','seismic:building:Y','Bâtiment · Fᵧ',seismic.fy,'kN');
+ }
+ const element=nonStructuralResult(state.seismic);
+ for(const [i,d] of (element?.dirs??[]).entries())add('Séisme','seismic:element:'+i,'Élément non structural · '+(i===0?'X':'Y'),d.force,'kN');
+ const rail=state.railing??{};
+ add('Garde-corps','railing:'+rail.kind,'Garde-corps · qₖ',railingValue(rail.kind,rail).value,'kN/m');
+ return rows;
+};
