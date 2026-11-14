@@ -107,7 +107,7 @@ export function mountCalculation(host,project,availableActions,save){
    const unassigned=actionRows().filter(a=>c.terms[a.id]&&!supported(a));
    if(unassigned.length)throw Error('Application sur la façade à définir pour : '+unassigned.map(a=>a.name).join(', ')+'.');
    const {f,basis}=prepared??results();
-   return {value:analyseFacade(f,basis,project.profiles,c.terms,study().properties)};
+   return {value:analyseFacade(f,basis,project.profiles,c.terms)};
   }catch(error){return {error:error.message}}
  }
  function actions(){
@@ -150,15 +150,6 @@ export function mountCalculation(host,project,availableActions,save){
    tributaryDiagram(basis.model)+(wind?'<p>Vent de référence du tableau · '+esc(wind.name)+'</p>':'')+
    table(['Profilé porteur','Aire tributaire (m²)','Fx,k (kN)','Fz,k (kN)'],totals)+'<details><summary>Détail des charges linéiques par action</summary>'+
    table(['Action','Origine','Profilé','Début / fin ('+unit(project)+')','Direction','Charge (kN/m)','Résultante (kN)'],basis.lines.map(l=>[actionRows().find(a=>a.id===l.id)?.name,l.source,basis.members.find(m=>m.id===l.member)?.name,length(project,l.start)+' / '+length(project,l.end),l.axis===0?'X':'Z',fmt(l.value),fmt(l.value*(l.end-l.start))]))+'</details>';
- }
- function properties(){
-  const ids=[...new Set([...geometry.read.snapshot().facade.posts,...geometry.read.snapshot().facade.beams].map(m=>m.ref))];
-  return '<p>Modèle de poutres élastiques 3D, nœuds rigides, sans excentricités ni glissement entre demi-profilés. Pour une section à rupture thermique, saisir uniquement des propriétés effectives justifiées et compatibles avec ce modèle.</p>'+
-   ids.map(id=>{
-    const p=project.profiles.find(p=>p.id===id),o=study().properties[id]??{};
-    return '<div class="facade-case" data-property-profile="'+esc(id)+'"><strong>'+esc(p?.name??'Profilé à définir')+'</strong><div class="form-grid">'+
-    '<label class="field">E (MPa)'+num(o.E,'data-property="E" placeholder="'+esc(p?.E??'')+'" min="0"')+'</label><label class="field">J ('+unit(project)+'⁴)'+num(o.J?Number(o.J)/({mm:1,cm:10,m:1000}[unit(project)])**4:'','data-property="J" min="0" placeholder="'+esc(torsionConstant(p)?torsionConstant(p)/({mm:1,cm:10,m:1000}[unit(project)])**4:'')+'"')+'</label></div></div>';
-   }).join('');
  }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
@@ -214,7 +205,7 @@ export function mountCalculation(host,project,availableActions,save){
   try{current=results()}catch(error){return '<p>'+esc(error.message)+'</p>';}
   const c=activeCase(kind);
   displayedResult=c?run(c,current):null;
-  return properties()+(c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
+  return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
  }
  function report(){
   let out=geometryReport(project,element(),geometry);
@@ -225,8 +216,8 @@ export function mountCalculation(host,project,availableActions,save){
    out+=section(tabs[3],distribution(current.basis));
    out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, nœuds rigides, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
     table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)'],current.basis.members.map(m=>{
-     const p=project.profiles.find(p=>p.id===m.ref),o=study().properties[m.ref]??{};
-     return [m.name,o.E||p?.E,p?.area,[p?.iy,p?.iz].join(' / '),o.J||torsionConstant(p)];
+     const p=project.profiles.find(p=>p.id===m.ref);
+     return [m.name,p?.E,p?.area,[p?.iy,p?.iz].join(' / '),torsionConstant(p)];
     })));
    const resultReport=kind=>resultCases(kind).map(c=>'<h3>'+esc(c.name)+'</h3>'+resultView(c,run(c,current),current.basis,true)).join('')||'<p>Aucune combinaison '+kind+' définie.</p>';
    out+=section(tabs[4],resultReport('ELU'));
@@ -302,12 +293,6 @@ export function mountCalculation(host,project,availableActions,save){
    if(t.hasAttribute('data-resistance-source'))props.source=t.value;
    else if(t.valueAsNumber>0)props[t.dataset.resistance]=t.valueAsNumber;
    else delete props[t.dataset.resistance];
-   persist();render();return;
-  }else if(t.dataset.property){
-   const id=t.closest('[data-property-profile]').dataset.propertyProfile;
-   const props=s.properties[id]??={};
-   if(t.valueAsNumber>0)props[t.dataset.property]=t.valueAsNumber*(t.dataset.property==='J'?({mm:1,cm:10,m:1000}[unit(project)])**4:1);
-   else delete props[t.dataset.property];
    persist();render();return;
   }else return;
   persist();

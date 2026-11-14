@@ -47,6 +47,7 @@ input('source','Provenance / référence','text',req),input('notes','Hypothèses
  profiles:{title:'Profilés',single:'Profilé',fields:[
  input('name','Référence du profilé','text',req),input('kind','Type','select',{options:options('Standard','Sur mesure','À rupture thermique','Tôle pliée'),...req}),
  input('material','Matériau / nuance'),input('revision','Révision'),input('area','Aire (mm²)','number',{min:0}),
+ input('E','Module d’élasticité E (MPa)','number',positive),input('j','Constante de torsion J (mm⁴)','number',positive),
  input('iy','Inertie Iy (mm⁴)','number',{min:0}),input('iz','Inertie Iz (mm⁴)','number',{min:0}),
  input('wy','Module Wy (mm³)','number',{min:0}),input('wz','Module Wz (mm³)','number',{min:0}),
  input('mass','Masse linéique (kg/m)','number',{min:0}),input('source','Source des propriétés','text',req),

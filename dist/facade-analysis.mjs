@@ -22,9 +22,9 @@ const matrix=n=>Array.from({length:n},()=>Array(n).fill(0));
 const locks=['ux','uy','uz','rx','ry','rz'];
 const positive=n=>Number.isFinite(n)&&n>0;
 
-function section(profile,override={}){
+function section(profile){
  const {area,iy,iz,iyz=0,nu}=profile??{};
- const E=Number(override.E||profile?.E), J=Number(override.J||torsionConstant(profile));
+ const E=Number(profile?.E), J=Number(torsionConstant(profile));
  const v=Number(nu??.3);
  if(![area,iy,iz].every(x=>positive(Number(x)))||![E,J].every(positive)||Math.abs(iyz)>1e-8*Math.sqrt(iy*iz)||!(v>=0&&v<.5))
   throw Error('Renseigner A, Iy, Iz, E et J pour chaque profilé. Le modèle exige des inerties exprimées dans les axes principaux.');
@@ -155,7 +155,7 @@ export function facadeLoads(f, actions){
  return {model,members,lines};
 }
 
-export function analyseFacade(f,basis,profiles,terms,properties={}){
+export function analyseFacade(f,basis,profiles,terms){
  const {members,lines}=basis;
  const nodes=[],pieces=[],supports=[];
  const node=(y,z)=>{
@@ -180,7 +180,7 @@ export function analyseFacade(f,basis,profiles,terms,properties={}){
  for(const m of members){
   const profile=profiles.find(p=>p.id===m.ref);
   let props;
-  try{props=section(profile,properties[m.ref])}catch(error){throw Error(m.name+' · '+error.message)}
+  try{props=section(profile)}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
   for(const a of anchors){
