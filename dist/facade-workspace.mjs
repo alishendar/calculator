@@ -226,7 +226,9 @@ export function mountCalculation(host,project,availableActions,save){
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
    }
   };
-  host.innerHTML='<div class="facade-workspace"><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav><section class="panel"><div class="row between"><h2>'+tabs[step]+'</h2>'+button('Imprimer le rapport de calcul','data-print-calculation')+'</div><p role="status">'+esc(message)+'</p>'+content()+'</section></div>';
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
+   '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span>'+button('Imprimer le rapport de calcul','data-print-calculation')+'</div>'+
+   '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
   if(step===0)host.querySelector('.panel').append(geometry.form);
   const tabsNav=host.querySelector('nav');
   tabsNav.onclick=e=>{const t=e.target.closest('[data-step]');if(t){step=Number(t.dataset.step);render();host.querySelector('[data-step="'+step+'"]').focus();}};

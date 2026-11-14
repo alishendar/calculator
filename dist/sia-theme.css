@@ -1,12 +1,13 @@
+:root{--atelier-sidebar-width:238px;--atelier-sidebar-bg:#1c1e21;--atelier-sidebar-current:#3c262a;--atelier-content-gutter:clamp(16px,3vw,38px)}
 
 body.sia-open{--ink:#24262a;--muted:#53575e;--paper:#f3f3f2;--line:#dcdcdf;--accent:#bc1327;--nav:#1c1e21;--project-accent:#bc1327}
 body.sia-open>header{height:auto;display:block;letter-spacing:normal;border-bottom:4px solid #bc1327;font-size:15px}
 body.sia-open>.nav nav{display:flex}body.sia-open>footer{display:none}
 #sia-workspace[hidden],#sia-workspace [hidden],body.sia-open>#main{display:none!important}
-#sia-workspace{display:grid;grid-template-columns:238px minmax(0,1fr);align-items:start}
+#sia-workspace{display:grid;grid-template-columns:var(--atelier-sidebar-width) minmax(0,1fr);align-items:start}
 #sia-workspace>aside{position:sticky;top:0;width:auto;inset:auto;top:0;padding:24px 16px;max-height:100vh;overflow:auto}
-#sia-workspace>main{margin:0;width:100%;min-width:0;max-width:none;padding:0 clamp(16px,3vw,38px)}
-#sia-workspace nav button{color:#e4e4e5}#sia-workspace nav button.active{background:#3c262a;color:#fff}
+#sia-workspace>main{margin:0;width:100%;min-width:0;max-width:none;padding:0 var(--atelier-content-gutter)}
+#sia-workspace nav button{color:#e4e4e5}#sia-workspace nav button.active{background:var(--atelier-sidebar-current);color:#fff}
 #sia-workspace .sidebar-label,#sia-workspace .sidefoot p,#sia-workspace nav small{color:#c2c2c5}
 #sia-workspace .sidefoot{border-color:#55555a}#sia-workspace .primary{color:#fff;background:#bc1327}
 #sia-workspace .workspace-actions .quiet{background:#f7eeee;color:#9f1223}

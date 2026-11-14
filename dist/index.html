@@ -305,6 +305,7 @@ function facadeCalculationMarkup(project){
  }
  function render(){
  const p=current(), page=route();
+ $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
  $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(siteText(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1]))+'</a>').join('');
  let body='';
@@ -313,7 +314,7 @@ function facadeCalculationMarkup(project){
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
    '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div>';
  }else if(page==='calcul-facade'){
-  body='<p class="eyebrow">Outils de calcul</p><h1>Calcul statique des éléments de façade</h1>'+
+  body=(p?.elements.some(e=>e.kind==='Panneau de façade')?'':'<h1>Calcul statique des éléments de façade</h1>')+
    (p?facadeCalculationMarkup(p):'<p>Sélectionne un projet actif pour accéder à ses façades.</p><button class="primary" data-new>Nouveau projet</button>');
  }else{
   const t=tabs.find(x=>x[0]===page);
