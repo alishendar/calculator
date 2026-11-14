@@ -234,7 +234,7 @@ export function mountCalculation(host,project,availableActions,save){
     const p=seismicPlacement(a),pos=key=>num(p[key]==null?'':p[key]*scale(),'data-placement="'+key+'" min="0"');
     return '<div class="facade-case facade-placement" data-placement-action="'+esc(a.id)+'"><div class="facade-placement-fields"><div class="form-grid"><label class="field">Y depuis la gauche ('+unit(project)+')'+pos('y')+'</label><label class="field">Z depuis le bas ('+unit(project)+')'+pos('z')+'</label>'+
      '<label class="field">Sens global<select data-placement="direction">'+option('','Choisir',p.axis==null?'':p.axis+','+p.sign)+
-     ['X','Y','Z'].flatMap((axis,i)=>[1,-1].map(sign=>option(i+','+sign,(sign>0?'+':'−')+axis,p.axis+','+p.sign))).join('')+'</select></label></div>'+
+     ['X','Y','Z'].flatMap((axis,i)=>[1,-1].map(sign=>option(i+','+sign,(sign>0?'+':'−')+axis,p.axis+','+p.sign))).join('')+'</select></label>'+
      '<label class="field">Transfert hors ossature<select data-placement="transfer">'+option('','Application directe sur l’ossature',p.transfer??'')+option('posts','Transfert aux deux montants voisins',p.transfer)+'</select></label></div>'+
      '<p>X = 0 au point d’application, dans le plan de l’élément. Pour un point dans une baie, le transfert aux deux montants suppose une liaison capable de transmettre l’effort.</p>'+
      '</div><div data-action-preview>'+actionPreview(members,p,Number(a.value))+'</div></div>';
@@ -243,7 +243,7 @@ export function mountCalculation(host,project,availableActions,save){
     const p=railingPlacement(a);
     return '<div class="facade-case facade-placement" data-placement-action="'+esc(a.id)+'"><div class="facade-placement-fields"><div class="form-grid"><label class="field">Hauteur depuis le bas ('+unit(project)+')'+
      num(p.height==null?'':p.height*scale(),'data-placement="height" min="0"')+'</label><label class="field">Sens perpendiculaire à la façade<select data-placement="direction">'+
-     option('0,1','+X','0,'+p.sign)+option('0,-1','−X','0,'+p.sign)+'</select></label>'+
+     option('0,1','+X','0,'+p.sign)+option('0,-1','−X','0,'+p.sign)+'</select></label></div>'+
      '<p>Charge horizontale sur toute la largeur. Le modèle répartit la résultante sur les montants présents à cette hauteur, selon leurs largeurs tributaires. Le transfert réel doit correspondre au détail constructif.</p></div><div data-action-preview>'+actionPreview(members,p,Number(a.value))+'</div></div>';
    }
    const p=placements()[a.id]??{};
