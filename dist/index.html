@@ -273,13 +273,13 @@ function loadAtelier(){
  return atelierLoading;
 }
 const homeTools=[
- ['Calcul statique des éléments de façade',4,'#calcul-facade'],
+ ['Calcul statique des éléments de façade',10,'#calcul-facade'],
  ['Atelier poutres',2,'https://atelier-poutres-acier-prive.icyfir.chatgpt.site'],
  ['Façade ventilée',4,'https://facade-profils-plies-elastique.icyfir.chatgpt.site'],
  ['Contrôle des vitrages',5,'https://atelier-verre-sia-2057.bsp94.chatgpt.site'],
  ['Garde-corps',6],['Sous-constructions',7],['Tolérances et mouvements',8],['Physique du bâtiment',9]
 ];
-const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8'];
+const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
 function homeCard(name,i,url){
  const svg='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[i]+'"/></svg>';
  const body=svg+'<div><h3>'+esc(name)+'</h3>'+(url?'':'<span class="muted">À venir</span>')+'</div>'+(url?'<span class="card-arrow" aria-hidden="true">›</span>':'');
