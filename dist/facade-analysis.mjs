@@ -1,0 +1,241 @@
+import {facadeModel, GRAVITY} from './facade-model.mjs';
+import {supportLocks} from './facade-editor.mjs';
+
+import {profiles as catalogue} from './sections/catalog.mjs';
+import {flatProfiles} from './sections/flats.mjs';
+import {makeFold} from './sections/folded.mjs';
+
+export function torsionConstant(profile){
+ if(!profile)return null;
+ if(positive(Number(profile.j??profile.torsion)))return Number(profile.j??profile.torsion);
+ try{
+  const shape=profile.fold?makeFold(profile.fold,profile.grade):catalogue[profile.catalogSection]??flatProfiles[profile.catalogSection];
+  return positive(shape?.K)?shape.K*10000:null;
+ }catch{return null}
+}
+
+const tolerance=1e-7;
+const weight=GRAVITY/1000;
+const close=(a,b)=>Math.abs(a-b)<tolerance;
+const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+const matrix=n=>Array.from({length:n},()=>Array(n).fill(0));
+const locks=['ux','uy','uz','rx','ry','rz'];
+const positive=n=>Number.isFinite(n)&&n>0;
+
+function section(profile,override={}){
+ const {area,iy,iz,iyz=0,nu}=profile??{};
+ const E=Number(override.E||profile?.E), J=Number(override.J||torsionConstant(profile));
+ const v=Number(nu??.3);
+ if(![area,iy,iz].every(x=>positive(Number(x)))||![E,J].every(positive)||Math.abs(iyz)>1e-8*Math.sqrt(iy*iz)||!(v>=0&&v<.5))
+  throw Error('Renseigner A, Iy, Iz, E et J pour chaque profilé. Le modèle exige des inerties exprimées dans les axes principaux.');
+ return {EA:E*area/1000, EIy:E*iy*1e-9, EIz:E*iz*1e-9, GJ:E*J*1e-9/(2*(1+v))};
+}
+
+function stiffness(L,{EA,EIy,EIz,GJ}){
+ const k=matrix(12);
+ for(const [i,v] of [[0,EA/L],[3,GJ/L]]){
+  k[i][i]=k[i+6][i+6]=v;
+  k[i][i+6]=k[i+6][i]=-v;
+ }
+ for(const [a,b,EI,s] of [[1,5,EIz,1],[2,4,EIy,-1]]){
+  const indices=[a,b,a+6,b+6];
+  const q=12/L**3,r=s*6/L**2,t=4/L,u=2/L;
+  const values=[[q,r,-q,r],[r,t,-r,u],[-q,-r,q,-r],[r,u,-r,t]];
+  indices.forEach((i,m)=>indices.forEach((j,n)=>{k[i][j]=EI*values[m][n]}));
+ }
+ return k;
+}
+
+function localAxes(post,angle){
+ const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ const x=post?[0,0,1]:[0,1,0],y=post?[0,1,0]:[0,0,1],z=post?[-1,0,0]:[1,0,0];
+ return [x,y.map((v,i)=>c*v+s*z[i]),z.map((v,i)=>c*v-s*y[i])];
+}
+
+function solve(K,F,free){
+ const n=free.length;
+ const scale=free.map(i=>Math.sqrt(K[i][i]));
+ if(scale.some(v=>!positive(v)))throw Error('Ossature instable ou degré de liberté non lié.');
+ const A=free.map((i,r)=>[...free.map((j,c)=>K[i][j]/scale[r]/scale[c]),F[i]/scale[r]]);
+ for(let i=0;i<n;i++){
+  let pivot=i;
+  for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[pivot][i]))pivot=j;
+  if(Math.abs(A[pivot][i])<1e-10)throw Error('Ossature instable. Vérifier les attaches et les degrés de liberté bloqués.');
+  [A[i],A[pivot]]=[A[pivot],A[i]];
+  for(let j=i+1;j<n;j++){
+   const ratio=A[j][i]/A[i][i];
+   for(let k=i+1;k<=n;k++)A[j][k]-=ratio*A[i][k];
+  }
+ }
+ const u=Array(K.length).fill(0), q=Array(n).fill(0);
+ for(let i=n-1;i>=0;i--){
+  q[i]=(A[i][n]-q.slice(i+1).reduce((sum,v,j)=>sum+v*A[i][i+j+1],0))/A[i][i];
+  u[free[i]]=q[i]/scale[i];
+ }
+ return u;
+}
+
+function loadVector(axes,L,loads){
+ const result=Array(12).fill(0);
+ for(const {start,end,vector} of loads){
+  const [x,y,z]=axes.map(axis=>dot(axis,vector));
+  // Three-point Gauss quadrature exactly integrates cubic shape functions times linear loads.
+  for(const [root,w] of [[-Math.sqrt(.6),5/9],[0,8/9],[Math.sqrt(.6),5/9]]){
+   const p=(start+end+root*(end-start))/2;
+   const t=p/L, t2=t*t, t3=t2*t;
+   const h=[1-3*t2+2*t3,L*(t-2*t2+t3),3*t2-2*t3,L*(-t2+t3)];
+   const f=[(1-t)*x,h[0]*y,h[0]*z,0,-h[1]*z,h[1]*y,t*x,h[2]*y,h[2]*z,0,-h[3]*z,h[3]*y];
+   f.forEach((v,i)=>{result[i]+=v*w*(end-start)/2});
+  }
+ }
+ return result;
+}
+
+export function facadeLoads(f, actions){
+ const model=facadeModel(f);
+ if(model.issues.length)throw Error(model.issues.join(' '));
+ const members=[
+  ...model.posts.map(p=>({...p,post:true,at:(model.leftEdge(p)+model.rightEdge(p))/2,
+   start:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.startBeam||'bottom'])):center(model.beamRange(model.beamMap.bottom)),
+   end:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.endBeam||'top'])):center(model.beamRange(model.beamMap.top))})),
+  ...model.beams.map(b=>({...b,post:false,at:center(model.beamRange(b)),start:postAxis(b.start),end:postAxis(b.end)}))
+ ];
+ function center([a,b]){return (a+b)/2}
+ function postAxis(id){const p=model.postMap[id];return (model.leftEdge(p)+model.rightEdge(p))/2}
+ const lines=[];
+ function add(id,member,start,end,axis,value,source){
+  const m=members.find(m=>m.id===member);
+  if(!m||!Number.isFinite(value)||start<m.start-tolerance||end>m.end+tolerance||end<=start)
+   throw Error('Charge sans parcours valide · '+source);
+  lines.push({id,member,start,end,axis,value,source});
+ }
+ const extra=1+(f.extraPercent??0)/100;
+ if(actions.some(a=>a.id==='G')){
+  for(const m of members){
+   const component=model.components.find(c=>c.id===m.id);
+   const intervals=model.solids.filter(s=>s.owner===m.id);
+   for(const s of intervals){
+    const a=m.post?s.y:s.x,b=a+(m.post?s.height:s.width);
+    const start=Math.max(a,m.start),end=Math.min(b,m.end);
+    if(end>start)add('G',m.id,start,end,2,-weight*extra*component.kgM*(b-a)/(end-start),component.tag);
+   }
+  }
+  for(const c of model.cells){
+   if(c.bearingIssue||!c.bearingSegment)throw Error('R'+c.index+' · '+(c.bearingIssue??'Traverse porteuse manquante.'));
+   const {owner}=c.bearingSegment;
+   const force=c.mass*weight*extra;
+   if(c.bearingBlocks){
+    const [a,b]=c.bearingBlocks;
+    const cg=model.components.find(x=>x.id===c.id).x;
+    const ratio=(cg-a.x)/(b.x-a.x);
+    if(ratio<0||ratio>1)throw Error('R'+c.index+' · centre de gravité hors des axes des cales.');
+    [a,b].forEach((s,i)=>add('G',owner,s.x-s.length/2,s.x+s.length/2,2,-force*(i?ratio:1-ratio)/s.length,'R'+c.index+' · cale '+(i+1)));
+   }else{
+    const cg=model.components.find(x=>x.id===c.id).x;
+    const {x,width}=c.bearingSegment;
+    const half=Math.min(cg-x,x+width-cg);
+    add('G',owner,cg-half,cg+half,2,-force/(2*half),'R'+c.index+' · appui linéaire');
+   }
+  }
+ }
+ for(const a of actions.filter(a=>a.id!=='G')){
+  if(a.unit!=='kN/m²'||!Number.isFinite(Number(a.value))||String(a.value).trim()==='')
+   throw Error('Action sans pression surfacique valide · '+a.name);
+  for(const c of model.cells){
+   const [left,right,bottom,top]=c.id.split('|');
+   if(!model.postMap[left]||!model.postMap[right]||!model.beamMap[bottom]||!model.beamMap[top])
+    throw Error('R'+c.index+' · les quatre côtés doivent être reliés à l’ossature.');
+   const h=c.height,w=c.width;
+   // Uniform equivalents preserve the resultant of the 45° tributary areas on each edge.
+   const narrow=Math.min(h,w), side=h*narrow/2-narrow**2/4, rail=w*narrow/2-narrow**2/4;
+   for(const id of [left,right])add(a.id,id,c.y,c.y+h,0,Number(a.value)*side/h,'R'+c.index);
+   for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,0,Number(a.value)*rail/w,'R'+c.index);
+  }
+ }
+ return {model,members,lines};
+}
+
+export function analyseFacade(f,basis,profiles,terms,properties={}){
+ const {members,lines}=basis;
+ const nodes=[],pieces=[],supports=[];
+ const node=(y,z)=>{
+  const old=nodes.findIndex(v=>close(v[1],y)&&close(v[2],z));
+  if(old>=0)return old;
+  nodes.push([0,y,z]);
+  return nodes.length-1;
+ };
+ const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
+ const supportOn=(m,a)=>close(m.at,m.post?a.x:a.y)||(m.post&&(m.id==='left'&&close(a.x,0)||m.id==='right'&&close(a.x,f.width)))||(!m.post&&(m.id==='bottom'&&close(a.y,0)||m.id==='top'&&close(a.y,f.height)));
+ const position=(m,a)=>m.post?a.y:a.x;
+ const endpoints=(m,a)=>Math.abs(position(m,a))<tolerance?m.start:close(position(m,a),m.post?f.height:f.width)?m.end:position(m,a);
+ const anchors=(f.supports??[]).map(a=>{
+  const candidates=members.filter(m=>supportOn(m,a)&&endpoints(m,a)>=m.start-tolerance&&endpoints(m,a)<=m.end+tolerance);
+  if(!candidates.length)throw Error('Attache hors axe de profilé · '+a.name);
+  const post=candidates.find(m=>m.post),rail=candidates.find(m=>!m.post);
+  if(post&&rail&&intersects(post,rail))return {...a,yModel:post.at,zModel:rail.at};
+  if(candidates.length!==1)throw Error('Position d’attache ambiguë · '+a.name);
+  const [m]=candidates;
+  return {...a,yModel:m.post?m.at:endpoints(m,a),zModel:m.post?endpoints(m,a):m.at};
+ });
+ for(const m of members){
+  const profile=profiles.find(p=>p.id===m.ref);
+  let props;
+  try{props=section(profile,properties[m.ref])}catch(error){throw Error(m.name+' · '+error.message)}
+  const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
+  const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
+  for(const a of anchors){
+   const at=m.post?a.yModel:a.zModel,p=m.post?a.zModel:a.yModel;
+   if(close(m.at,at)&&p>=m.start-tolerance&&p<=m.end+tolerance)points.push(p);
+  }
+  const sorted=points.sort((a,b)=>a-b).filter((p,i,all)=>!i||!close(p,all[i-1]));
+  for(let i=1;i<sorted.length;i++){
+   const start=sorted[i-1],end=sorted[i],L=end-start;
+   const ends=[start,end].map(p=>m.post?node(m.at,p):node(p,m.at));
+   const axes=localAxes(m.post,Number(m.rotation)||0);
+   const T=Array.from({length:12},(_,r)=>Array.from({length:12},(_,c)=>Math.floor(r/3)===Math.floor(c/3)?axes[r%3][c%3]:0));
+   const k=stiffness(L,props);
+   const applied=loads.filter(l=>l.start<end-tolerance&&l.end>start+tolerance).map(l=>({start:Math.max(start,l.start)-start,end:Math.min(end,l.end)-start,vector:[0,1,2].map(axis=>axis===l.axis?l.value*terms[l.id]:0)}));
+   pieces.push({member:m.id,ends,L,T,k,load:loadVector(axes,L,applied),applied,props,start,end});
+  }
+ }
+ if(nodes.length>180)throw Error('Le modèle dépasse la capacité de calcul de cette version (180 nœuds).');
+ const K=matrix(nodes.length*6),F=Array(K.length).fill(0);
+ for(const p of pieces){
+  p.dofs=p.ends.flatMap(n=>locks.map((_,i)=>n*6+i));
+  const kT=p.k.map(row=>row.map((_,i)=>dot(row,p.T.map(t=>t[i]))));
+  p.dofs.forEach((r,i)=>{
+   const column=p.T.map(t=>t[i]);
+   F[r]+=dot(column,p.load);
+   p.dofs.forEach((c,j)=>{K[r][c]+=dot(column,kT.map(row=>row[j]))});
+  });
+ }
+ const restrained=new Set();
+ for(const a of anchors){
+  const n=node(a.yModel,a.zModel);
+  if(n*6>=K.length)throw Error('Attache non raccordée · '+a.name);
+  const blocked=supportLocks(a).map(d=>locks.indexOf(d)).filter(i=>i>=0);
+  if(blocked.some(i=>restrained.has(n*6+i)))throw Error('Attaches superposées avec un même blocage · '+a.name);
+  blocked.forEach(i=>restrained.add(n*6+i));
+  supports.push({name:a.name,n,blocked});
+ }
+ const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)));
+ const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.n*6+i],u)-F[a.n*6+i]:0)}));
+ for(const p of pieces){
+  const d=p.T.map(row=>dot(row,p.dofs.map(i=>u[i])));
+  const force=p.k.map((row,i)=>dot(row,d)-p.load[i]);
+  const q=[0,1,2].map(i=>p.applied.reduce((s,l)=>s+p.T[i][0]*l.vector[0]+p.T[i][1]*l.vector[1]+p.T[i][2]*l.vector[2],0));
+  const extrema=[0,p.L,q[1]?-force[1]/q[1]:0,q[2]?-force[2]/q[2]:0].filter(x=>x>=0&&x<=p.L);
+  const effortAt=x=>[-force[0]-q[0]*x,-force[1]-q[1]*x,-force[2]-q[2]*x,-force[3],-force[4]-force[2]*x-q[2]*x*x/2,-force[5]+force[1]*x+q[1]*x*x/2];
+  p.efforts=extrema.map(effortAt);
+  p.effortCurve=Array.from({length:17},(_,i)=>effortAt(p.L*i/16));
+  p.displacements=Array.from({length:17},(_,i)=>{
+   const t=i/16,h=[1-3*t*t+2*t**3,p.L*t*(1-t)**2,3*t*t-2*t**3,p.L*t*t*(t-1)];
+   const correction=t*t*(1-t)**2*p.L**4/24;
+   const local=[d[0]*(1-t)+d[6]*t+q[0]*p.L**2*t*(1-t)/(2*p.props.EA),
+    dot(h,[d[1],d[5],d[7],d[11]])+q[1]*correction/p.props.EIz,
+    dot(h,[d[2],-d[4],d[8],-d[10]])+q[2]*correction/p.props.EIy];
+   return [0,1,2].map(j=>dot(local,[p.T[0][j],p.T[1][j],p.T[2][j]]));
+  });
+ }
+ return {nodes,pieces,reactions};
+}

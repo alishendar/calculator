@@ -103,3 +103,14 @@ function allLoadReports(){
   ].filter(([,available])=>available).map(([title,,html])=>['Vent','Neige'].includes(title)?html:'<section class="load-print-module"><h2>'+esc(loadChapter(title))+'</h2>'+html+'</section>').join('');
  }finally{exportedRows=previousRows}
 }
+
+window.facadeSiaPressures=()=>{
+ if(specialWindTable(state.table))return [];
+ const {q,issues,items}=standardWindCalculation();
+ if(issues.length)return [];
+ return items.filter(r=>windSurfaceGroup(r)==='facade'&&Number.isFinite(r.ci)&&Number.isFinite(r.ce)).map(r=>{
+  const direction=r.angle??state.angle;
+  const name='Vent · '+r.zone+' · '+direction+'°'+(r.local?' · local':'')+' · '+r.case;
+  return {id:['sia-wind',state.table,r.zone,direction,r.local?'local':'global',r.interiorKey,r.ce,r.ci].join(':'),name,unit:'kN/m²',value:windPressure(q,r.ce,r.ci),source:'Actions SIA · vent · tableau '+state.table};
+ }).filter((row,index,rows)=>rows.findIndex(other=>other.id===row.id)===index);
+};

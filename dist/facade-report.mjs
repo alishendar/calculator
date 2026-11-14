@@ -1,0 +1,64 @@
+import {mountFacade,supportLocks} from './facade-editor.mjs';
+import {facadeModel} from './facade-model.mjs';
+
+export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+export const fmt=(n,digits=4)=>Number.isFinite(n)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:digits}).format(n):'—';
+export const table=(headers,rows)=>'<div class="report-table"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const units={mm:1000,cm:100,m:1};
+export const unit=p=>Object.hasOwn(units,p.preferences?.lengthUnit)?p.preferences.lengthUnit:'mm';
+export const length=(p,m)=>fmt(m*units[unit(p)],6);
+export const label=e=>[e.name,e.elementName].filter(Boolean).join(' · ');
+
+export function geometryView(project,element){
+ const form=document.createElement('form');
+ form.innerHTML='<input name="kind" type="hidden"><div><label>Largeur<input type="number" name="width"></label><label>Hauteur<input type="number" name="height"></label></div><div data-facade-grid></div>';
+ for(const key of ['width','height'])form.elements[key].value=element[key]/1000*units[unit(project)];
+ form.elements.kind.value=element.kind;
+ form.onsubmit=e=>e.preventDefault();
+ return {form,read:mountFacade(form,project,element,{readOnly:true})};
+}
+
+export function geometryReport(project,element,view){
+ const drawing=view?.form.querySelector('.facade-editor > div:nth-child(2)')?.cloneNode(true);
+ drawing?.querySelector('[data-cut]')?.closest('.pad')?.remove();
+ drawing?.querySelectorAll('input,select,button,[role="status"]').forEach(c=>c.remove());
+ const u=unit(project),f=view?.read.snapshot().facade;
+ let details='';
+ if(f){
+  const m=facadeModel(f);
+  const ref=(rows,id)=>rows.find(r=>r.id===id)?.name??'—';
+  details='<h3>Profilés</h3>'+table(['Membre','Référence','Rotation','Largeur vue ('+u+')'],[...m.posts,...m.beams].map(r=>[r.name,ref(project.profiles,r.ref),fmt(Number(r.rotation??0))+'°',length(project,r.face)]))+
+  '<h3>Remplissages</h3>'+table(['Baie','Référence','Fabrication ('+u+')','Feuillure G / D / B / H ('+u+')','Appui','Cales G / D / longueur ('+u+')','Masse (kg)'],m.cells.map(c=>{
+   const r=c.fill;
+   return ['R'+c.index,r.name,length(project,c.fabricationWidth)+' × '+length(project,c.fabricationHeight),['left','right','bottom','top'].map(s=>length(project,(r.customRebate?r.rebateSides?.[s]??r.rebateMm??0:r.rebateMm??0)/1000)).join(' / '),r.bearingMode==='blocks'?'Deux cales':'Linéaire',
+   c.bearingBlocks?[c.bearingOffsetsMm.leftFillBlockMm,c.bearingOffsetsMm.rightFillBlockMm,c.bearingBlocks[0].length*1000].map(v=>length(project,v/1000)).join(' / '):'—',fmt(c.mass)];
+  }))+'<h3>Attaches</h3>'+table(['Attache','Y / Z ('+u+')','Blocages','Rigidité relative'],f.supports.map(a=>[a.name,length(project,a.x)+' / '+length(project,a.y),supportLocks(a).join(', '),fmt(a.stiffness)]));
+ }else{
+  details=table(['Affectation','Référence'],[['Profilé principal',project.profiles.find(p=>p.id===element.profile)?.name],['Profilé secondaire',project.profiles.find(p=>p.id===element.secondary)?.name],['Remplissage',project.fills.find(p=>p.id===element.fill)?.name]]);
+ }
+ return '<h2>Géométrie de l’élément</h2>'+table(['Champ','Valeur'],[
+  ['Numéro et nom',label(element)],['Type',element.kind],['Date de définition',element.definedAt],['Version géométrique','V'+((element.history?.length??0)+1)],
+  ['Façade / niveau',element.facade],['Orientations',element.orientation],['Dimensions ('+u+')',length(project,Number(element.width)/1000)+' × '+length(project,Number(element.height)/1000)],
+  ...(element.kind==='Verrière'?[['Inclinaison',fmt(element.grid?.slope??0)+'°']]:[]),['Commentaires',element.notes]])+(drawing?.innerHTML??'')+details;
+}
+
+export function printReport(project,title,markup){
+ const frame=document.createElement('iframe');
+ frame.setAttribute('title',title);
+ Object.assign(frame.style,{position:'fixed',width:'0',height:'0',border:'0'});
+ frame.onload=()=>{
+  const target=frame.contentWindow;
+  target.addEventListener('afterprint',()=>frame.remove(),{once:true});
+  target.focus();
+  target.print();
+ };
+ frame.srcdoc='<!doctype html><html lang="fr"><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+
+ '@page{size:A4;margin:13mm}body{font:10pt Arial,sans-serif;color:#172d35}h1{font-size:21pt;border-bottom:3px solid #bc1327;padding-bottom:9px}h2{font-size:15pt;margin-top:22px}h3{font-size:11pt}h2,h3{break-after:avoid}table{width:100%;border-collapse:collapse;font-size:8.5pt;margin:8px 0 14px}th,td{text-align:left;border-bottom:1px solid #cbd2d5;padding:5px;overflow-wrap:anywhere}th{background:#edf2f4}tr,svg{break-inside:avoid}thead{display:table-header-group}svg{width:100%;height:auto;max-height:155mm}label{font-size:9pt}p,td{white-space:pre-line}*{print-color-adjust:exact}</style><body><b>SOTTAS SA · STATIQUE</b><h1>'+esc(title)+'</h1><p>'+
+ esc([project.number,project.name,project.revision,project.author].filter(Boolean).join(' · '))+'<br>'+esc(new Date().toLocaleDateString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>'+markup+'</body></html>';
+ document.body.append(frame);
+}
+
+export function printGeometry(project,element){
+ const view=['Panneau de façade','Verrière'].includes(element.kind)?geometryView(project,element):null;
+ printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view));
+}

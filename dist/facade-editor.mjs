@@ -13,7 +13,7 @@ const supportTypes={
  custom:['Personnalisé',[]]
 };
 const supportType=a=>a.type??(a.carries===false?'guide':'fixed');
-const supportLocks=a=>a.locks??supportTypes[supportType(a)][1];
+export const supportLocks=a=>a.locks??supportTypes[supportType(a)]?.[1]??[];
 
 export function supportSymbol(type,x,y,locks=supportTypes[type]?.[1]??[]){
  const preset=Object.keys(supportTypes).find(key=>key!=='custom'&&locks.length===supportTypes[key][1].length&&locks.every(d=>supportTypes[key][1].includes(d)));
@@ -342,8 +342,9 @@ function bindFacade(){
 
  dimensions.forEach(el=>el.addEventListener('change',render));
  render();
- return ()=>{
+ const read=()=>{
   const m=model();
+  if(readOnly&&missing.length)throw Error('Masse à renseigner pour '+missing.join(', ')+'.');
   const badAnchor=f.supports.some(a=>!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.x<0||a.x>f.width||a.y<0||a.y>f.height||(a.carries&&f.reactionMethod==='elastic'&&!(a.stiffness>0)));
   if(badAnchor)throw Error('Vérifiez les coordonnées et la rigidité des attaches.');
   if(m.issues.length)throw Error(m.issues[0]);
@@ -354,6 +355,8 @@ function bindFacade(){
   const fills=Object.fromEntries(m.cells.map(c=>[c.id,f.fills[c.id].ref]));
   return {facade:f,grid:{posts:f.posts,rails:f.beams,fills,...(roof?{slope}:{})},profile:'',secondary:'',fill:''};
  };
+ read.snapshot=()=>({facade:f});
+ return read;
 }
 export function roofProfile(length,angle,unit='mm'){
  const factor=({m:1000,cm:10,mm:1})[unit]??1;
