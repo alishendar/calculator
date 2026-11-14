@@ -108,10 +108,10 @@ window.facadeSiaPressures=()=>{
  if(specialWindTable(state.table))return [];
  const {q,issues,items}=standardWindCalculation();
  if(issues.length)return [];
- return items.filter(r=>windSurfaceGroup(r)==='facade'&&Number.isFinite(r.ci)&&Number.isFinite(r.ce)).map(r=>{
+ return items.filter(r=>Number.isFinite(r.ce)&&(r.exteriorOnly||Number.isFinite(r.ci))).map(r=>{
   const direction=r.angle??state.angle;
   const name='Vent · '+r.zone+' · '+direction+'°'+(r.local?' · local':'')+' · '+r.case;
-  return {id:['sia-wind',state.table,r.zone,direction,r.local?'local':'global',r.interiorKey,r.ce,r.ci].join(':'),name,unit:'kN/m²',value:windPressure(q,r.ce,r.ci),source:'Actions SIA · vent · tableau '+state.table};
+  return {id:['sia-wind',state.table,r.zone,direction,r.local?'local':'global',r.interiorKey,r.ce,r.ci].join(':'),name,unit:'kN/m²',zone:r.zone,angle:direction,context:r.case,local:r.local,exteriorOnly:r.exteriorOnly,normal:!r.exteriorOnly&&['facade','o'].includes(windSurfaceGroup(r)),value:r.exteriorOnly?q*r.ce:windPressure(q,r.ce,r.ci),source:'Actions SIA · vent · tableau '+state.table};
  }).filter((row,index,rows)=>rows.findIndex(other=>other.id===row.id)===index);
 };
 
@@ -121,7 +121,7 @@ window.facadeSiaActions=()=>{
   if(Number.isFinite(value))rows.push({id:'sia-'+key,family,name,value,unit,normal,source:'Actions SIA · '+family});
  };
  const wind=window.facadeSiaPressures();
- rows.push(...wind.map(a=>({...a,family:'Vent',normal:true})));
+ rows.push(...wind.map(a=>({...a,family:'Vent'})));
  if(specialWindTable(state.table)){
   const r=specialWindResult(state.table);
   if(r)add('Vent','wind-special:'+state.table,'Action caractéristique · tableau '+state.table,r.value,r.unit);

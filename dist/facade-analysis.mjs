@@ -139,6 +139,16 @@ export function facadeLoads(f, actions){
   }
  }
  for(const a of actions.filter(a=>a.id!=='G')){
+  if(a.placement){
+   const {member,axis,sign,start,end}=a.placement;
+   const m=members.find(m=>m.id===member),point=a.unit==='kN';
+   const from=m?.start+start,to=point?from:m?.start+end;
+   if(!m||![0,1,2].includes(axis)||![-1,1].includes(sign)||!Number.isFinite(start)||(!point&&!Number.isFinite(end))||!Number.isFinite(from)||!Number.isFinite(to)||start<0||to>m.end+tolerance||(!point&&to<=from))
+    throw Error('Position de charge à vérifier · '+a.name);
+   if(point)lines.push({id:a.id,member,start:from,end:from,axis,value:Number(a.value)*sign,source:a.name,point:true});
+   else add(a.id,member,from,to,axis,Number(a.value)*sign,a.name);
+   continue;
+  }
   if(a.unit!=='kN/m²'||!Number.isFinite(Number(a.value))||String(a.value).trim()==='')
    throw Error('Action sans pression surfacique valide · '+a.name);
   for(const c of model.cells){
@@ -157,7 +167,7 @@ export function facadeLoads(f, actions){
 
 export function analyseFacade(f,basis,profiles,terms){
  const {members,lines}=basis;
- const nodes=[],pieces=[],supports=[];
+ const nodes=[],pieces=[],supports=[],pointLoads=[];
  const node=(y,z)=>{
   const old=nodes.findIndex(v=>close(v[1],y)&&close(v[2],z));
   if(old>=0)return old;
@@ -182,6 +192,7 @@ export function analyseFacade(f,basis,profiles,terms){
   let props;
   try{props=section(profile)}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
+  for(const l of loads.filter(l=>l.point))pointLoads.push({...l,node:m.post?node(m.at,l.start):node(l.start,m.at)});
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
   for(const a of anchors){
    const at=m.post?a.yModel:a.zModel,p=m.post?a.zModel:a.yModel;
@@ -194,7 +205,7 @@ export function analyseFacade(f,basis,profiles,terms){
    const axes=localAxes(m.post,Number(m.rotation)||0);
    const T=Array.from({length:12},(_,r)=>Array.from({length:12},(_,c)=>Math.floor(r/3)===Math.floor(c/3)?axes[r%3][c%3]:0));
    const k=stiffness(L,props);
-   const applied=loads.filter(l=>l.start<end-tolerance&&l.end>start+tolerance).map(l=>({start:Math.max(start,l.start)-start,end:Math.min(end,l.end)-start,vector:[0,1,2].map(axis=>axis===l.axis?l.value*terms[l.id]:0)}));
+   const applied=loads.filter(l=>!l.point&&l.start<end-tolerance&&l.end>start+tolerance).map(l=>({start:Math.max(start,l.start)-start,end:Math.min(end,l.end)-start,vector:[0,1,2].map(axis=>axis===l.axis?l.value*terms[l.id]:0)}));
    pieces.push({member:m.id,ends,L,T,k,load:loadVector(axes,L,applied),applied,props,start,end});
   }
  }
@@ -209,6 +220,7 @@ export function analyseFacade(f,basis,profiles,terms){
    p.dofs.forEach((c,j)=>{K[r][c]+=dot(column,kT.map(row=>row[j]))});
   });
  }
+ for(const l of pointLoads)F[l.node*6+l.axis]+=l.value*terms[l.id];
  const restrained=new Set();
  for(const a of anchors){
   const n=node(a.yModel,a.zModel);

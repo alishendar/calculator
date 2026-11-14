@@ -60,6 +60,30 @@ function tributaryDiagram(model){
  return '<svg class="facade-tributary" viewBox="0 '+(-height)+' '+width+' '+height+'" role="img" aria-label="Surfaces tributaires à 45 degrés par baie">'+bays+'</svg>';
 }
 
+function loadDiagram(basis,lines){
+ const {members,model}=basis,width=model.posts.at(-1).x,height=model.area/width;
+ const scale=330/Math.max(width,height);
+ const at=(m,p)=>m.post?[100+m.at*scale,405-p*scale]:[100+p*scale,405-m.at*scale];
+ const palette=['#006c83','#945118','#a21936'];
+ const vector=[[.66,-.75],[1,0],[0,-1]];
+ const segment=(a,b,color,weight)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+weight+'"/>';
+ const frame=members.map(m=>segment(at(m,m.start),at(m,m.end),'#809398',2)).join('');
+ const arrows=lines.map(l=>{
+  const m=members.find(m=>m.id===l.member);
+  const d=vector[l.axis].map(v=>v*Math.sign(l.value));
+  const count=l.point?1:Math.min(9,Math.max(2,Math.ceil((l.end-l.start)*scale/35)));
+  return '<g><title>'+esc(m.name+' · '+(l.value>0?'+':'−')+['X','Y','Z'][l.axis]+' · '+fmt(Math.abs(l.value))+(l.point?' kN':' kN/m'))+'</title>'+
+   Array.from({length:count},(_,i)=>{
+    const p=at(m,l.start+(l.end-l.start)*(i+.5)/count);
+    const a=p.map((v,i)=>v-d[i]*27),b=p;
+    const head=[-1,1].map(sign=>[b[0]-7*d[0]+sign*3*d[1],b[1]-7*d[1]-sign*3*d[0]]);
+    return segment(a,b,palette[l.axis],1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+palette[l.axis]+'"/>';
+   }).join('')+'</g>';
+ }).join('');
+ return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+arrows+'</svg>'+
+  '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens. Les intensités figurent dans le tableau.</p>';
+}
+
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id);
  const L=member.end-member.start;
@@ -82,16 +106,24 @@ export function mountCalculation(host,project,availableActions,save){
  let id=facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
  let selectedMember="";
  const selectedCases={ELU:'',ELS:''};
+ let distributionCase='';
  let step=0,angle=35,effort='4',message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
+ const placeable=a=>a.id!=='G'&&hasValue(a)&&['kN','kN/m'].includes(a.unit);
+ const placements=()=>study().placements??={};
+ const assigned=a=>{
+  const p=placements()[a.id];
+  return placeable(a)&&p?.member&&[0,1,2].includes(p.axis)&&[-1,1].includes(p.sign)&&Number.isFinite(p.start)&&(a.unit==='kN'||Number.isFinite(p.end));
+ };
+ const scale=()=>({mm:1000,cm:100,m:1})[unit(project)];
  const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
  const study=()=>data[id]??={actions:['G'],cases:[]};
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null};
- const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';selectedMember='';};
+ const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';selectedMember='';distributionCase='';};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
  const count=(key)=>study().cases.filter(c=>c.state===key).length;
@@ -99,26 +131,60 @@ export function mountCalculation(host,project,availableActions,save){
   const f=geometry.read().facade;
   const included=actionRows();
   if(study().actions.some(id=>!included.some(a=>a.id===id)))throw Error('Une action sélectionnée a disparu des Actions SIA. Vérifier la sélection et les coefficients.');
-  const basis=facadeLoads(f,included.filter(supported));
+  const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:placements()[a.id]}:a));
   return {f,basis};
  }
  function run(c,prepared){
   try{
    if(!Object.entries(c.terms).some(([id,v])=>v&&actionRows().some(a=>a.id===id)))throw Error('Renseigner au moins un coefficient non nul.');
-   const unassigned=actionRows().filter(a=>c.terms[a.id]&&!supported(a));
+   if(actionRows().filter(a=>a.zone&&c.terms[a.id]).length>1)throw Error('Choisir un seul cas de vent par combinaison.');
+   const unassigned=actionRows().filter(a=>c.terms[a.id]&&!supported(a)&&!assigned(a));
    if(unassigned.length)throw Error('Application sur la façade à définir pour : '+unassigned.map(a=>a.name).join(', ')+'.');
    const {f,basis}=prepared??results();
    return {value:analyseFacade(f,basis,project.profiles,c.terms)};
   }catch(error){return {error:error.message}}
  }
+ function windTable(rows){
+  const net=rows.filter(a=>a.zone);
+  const selected=study().actions;
+  const cell=a=>a?'<button type="button" class="facade-wind-value" data-wind="'+esc(a.id)+'" aria-pressed="'+selected.includes(a.id)+'"><strong>'+fmt(a.value,3)+'</strong><small>φ = '+fmt(a.angle)+'° · '+esc(a.context)+'</small>'+(!supported(a)?'<small>Application à définir</small>':'')+'</button>':'—';
+  const groups=new Map();
+  for(const a of net){
+   const key=[a.zone,Boolean(a.exteriorOnly)].join(':');
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(a);
+  }
+  const displayed=new Set();
+  return (net.length?'<div class="report-table facade-wind-table"><table><thead><tr><th>Surface</th><th>Pression max. (kN/m²)</th><th>Succion min. (kN/m²)</th><th>Cas le plus fort en valeur absolue</th></tr></thead><tbody>'+
+   [...groups.values()].map(list=>{
+    const sorted=list.slice().sort((a,b)=>b.value-a.value);
+    const first=list[0],high=sorted[0],low=sorted.at(-1),worst=Math.abs(high.value)>=Math.abs(low.value)?high:low;
+    for(const a of [high.value>0?high:null,low.value<0?low:null,worst])if(a)displayed.add(a.id);
+    return '<tr><th scope="row">'+esc(first.zone)+'<small>'+(first.exteriorOnly?'Extérieur seul':'Pression nette')+(first.local?' · local':'')+'</small></th><td>'+cell(high.value>0?high:null)+'</td><td>'+cell(low.value<0?low:null)+'</td><td>'+cell(worst)+'</td></tr>';
+   }).join('')+'</tbody></table></div><p>Les valeurs sélectionnées sont des cas de vent alternatifs. Utilise un seul cas de vent calculé par combinaison.</p>':'')+
+   rows.filter(a=>!a.zone).map(a=>'<p><button type="button" class="facade-wind-value" data-wind="'+esc(a.id)+'" aria-pressed="'+selected.includes(a.id)+'">'+esc(a.name)+' · '+fmt(Number(a.value))+' '+esc(a.unit)+'</button></p>').join('')+
+   net.filter(a=>selected.includes(a.id)&&!displayed.has(a.id)).map(a=>'<span class="facade-wind-selection">'+cell(a)+'</span>').join('');
+ }
  function actions(){
   const missing=study().actions.filter(id=>!candidates.some(a=>a.id===id));
+  const members=geometry.read.snapshot().facade;
+  const memberOptions=[...members.posts,...members.beams];
+  const placement=a=>{
+   if(!placeable(a)||!study().actions.includes(a.id))return '';
+   const p=placements()[a.id]??{};
+   const field=(key,name)=>'<label class="field">'+name+' ('+unit(project)+')'+num(p[key]==null?'':p[key]*scale(),'data-placement="'+key+'" min="0"')+'</label>';
+   return '<div class="facade-case form-grid" data-placement-action="'+esc(a.id)+'"><label class="field">Profilé chargé<select data-placement="member">'+option('','Choisir',p.member??'')+
+    memberOptions.map(m=>option(m.id,m.name,p.member)).join('')+'</select></label><label class="field">Sens global<select data-placement="direction">'+option('','Choisir',p.axis==null?'':String(p.axis)+','+p.sign)+
+    ['X','Y','Z'].flatMap((axis,i)=>[1,-1].map(sign=>option(i+','+sign,(sign>0?'+':'−')+axis,String(p.axis)+','+p.sign))).join('')+'</select></label>'+
+    field('start',a.unit==='kN'?'Position depuis le début du profilé':'Début de charge depuis le début du profilé')+
+    (a.unit==='kN/m'?field('end','Fin depuis le début du profilé'):'')+'<small>Origine au bas du montant ou à gauche de la traverse.</small></div>';
+  };
   const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':(hasValue(a)?fmt(Number(a.value))+' '+a.unit:'Valeur à renseigner')+' · '+a.source)+
-   '</small>'+(supported(a)?'':'<small>Application sur la façade à définir</small>')+'</span></label>';
+   '</small>'+(supported(a)||assigned(a)?'':'<small>Application sur la façade à définir</small>')+'</span></label>'+placement(a);
   return '<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS. Les pressions de façade sont appliquées suivant X.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
    groups.map(group=>{
     const rows=candidates.filter(a=>(a.group??a.family)===group);
-    return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+(rows.length?rows.map(row).join(''):'<p class="muted">Aucune valeur disponible dans Actions SIA.</p>')+'</section>';
+    return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+(rows.length?(group==='Vent'?windTable(rows):rows.map(row).join('')):'<p class="muted">Aucune valeur disponible dans Actions SIA.</p>')+'</section>';
    }).join('')+missing.map(id=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(id)+'" checked>Action devenue indisponible · décocher pour la retirer</label>').join('');
  }
  function cases(){
@@ -140,17 +206,24 @@ export function mountCalculation(host,project,availableActions,save){
    columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"'):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
    '<td>'+button('Supprimer','data-delete-case="'+esc(c.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>';
  }
- function distribution(basis){
-  if(!basis.lines.length)return '<p>Sélectionner des actions pour obtenir leur répartition.</p>';
-  const wind=actionRows().find(a=>a.id!=='G'&&supported(a)&&Number(a.value)!==0);
-  const totals=basis.members.map(m=>{
-   const lines=basis.lines.filter(l=>l.member===m.id),sum=id=>lines.filter(l=>l.id===id).reduce((v,l)=>v+l.value*(l.end-l.start),0);
-   return [m.name,wind?fmt(wind.value?sum(wind.id)/wind.value:0):'—',wind?fmt(sum(wind.id)):'—',fmt(sum('G'))];
-  });
-  return '<p>Le poids propre des remplissages passe par la traverse porteuse ou les deux cales. Le vent est réparti sur les quatre côtés par surfaces tributaires à 45°, avec une charge linéique uniforme équivalente par côté. Les accessoires sont répartis au prorata des masses.</p>'+
-   tributaryDiagram(basis.model)+(wind?'<p>Vent de référence du tableau · '+esc(wind.name)+'</p>':'')+
-   table(['Profilé porteur','Aire tributaire (m²)','Fx,k (kN)','Fz,k (kN)'],totals)+'<details><summary>Détail des charges linéiques par action</summary>'+
-   table(['Action','Origine','Profilé','Début / fin ('+unit(project)+')','Direction','Charge (kN/m)','Résultante (kN)'],basis.lines.map(l=>[actionRows().find(a=>a.id===l.id)?.name,l.source,basis.members.find(m=>m.id===l.member)?.name,length(project,l.start)+' / '+length(project,l.end),l.axis===0?'X':'Z',fmt(l.value),fmt(l.value*(l.end-l.start))]))+'</details>';
+ function distribution(basis,printing=false){
+  const cases=study().cases;
+  const picker=printing?'':'<label class="field">Cas de charge<select data-distribution-case>'+option('','Actions caractéristiques',distributionCase)+cases.map(c=>option(c.id,c.state+' · '+c.name,distributionCase)).join('')+'</select></label>';
+  function view(c){
+   const omitted=c?actionRows().filter(a=>c.terms[a.id]&&!supported(a)&&!assigned(a)):[];
+   const lines=basis.lines.map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const resultant=l=>l.point?l.value:l.value*(l.end-l.start);
+   const totals=basis.members.map(m=>[m.name,...[0,1,2].map(axis=>fmt(lines.filter(l=>l.member===m.id&&l.axis===axis).reduce((v,l)=>v+resultant(l),0)))]);
+   return (omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
+    (lines.length?loadDiagram(basis,lines):'<p>Aucune charge appliquée pour cette sélection.</p>')+
+    table(['Profilé','Fx (kN)','Fy (kN)','Fz (kN)'],totals)+
+    table(['Action','Profilé','Position ou intervalle ('+unit(project)+')','Sens global','Intensité','Résultante (kN)'],lines.map(l=>{
+     const m=basis.members.find(m=>m.id===l.member);
+     return [actionRows().find(a=>a.id===l.id)?.name,m?.name,length(project,l.start-m.start)+(l.point?'':' / '+length(project,l.end-m.start)),(l.value<0?'−':'+')+['X','Y','Z'][l.axis],fmt(Math.abs(l.value))+(l.point?' kN':' kN/m'),fmt(resultant(l))];
+    }));
+  }
+  return picker+'<details><summary>Surfaces tributaires à 45°</summary>'+tributaryDiagram(basis.model)+'</details>'+
+   (printing&&cases.length?cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+view(c)).join(''):view(cases.find(c=>c.id===distributionCase)));
  }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
@@ -211,7 +284,7 @@ export function mountCalculation(host,project,availableActions,save){
   out+=section(tabs[2],table(['Cas','État limite','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{
    const current=results();
-   out+=section(tabs[3],distribution(current.basis));
+   out+=section(tabs[3],distribution(current.basis,true));
    out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, nœuds rigides, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
     table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)'],current.basis.members.map(m=>{
      const p=project.profiles.find(p=>p.id===m.ref);
@@ -249,6 +322,13 @@ export function mountCalculation(host,project,availableActions,save){
   const b=e.target.closest('button');
   if(!b)return;
   if(b.hasAttribute('data-print-calculation'))report();
+  if(b.dataset.wind){
+   const id=b.dataset.wind,s=study();
+   if(s.actions.includes(id)){s.actions=s.actions.filter(a=>a!==id);for(const c of s.cases){delete c.terms[id];if(c.leading===id)c.leading='';}}
+   else s.actions.push(id);
+   persist();render();
+   [...host.querySelectorAll('[data-wind]')].find(el=>el.dataset.wind===id)?.focus();
+  }
   if(b.dataset.addCase){
    const kind=b.dataset.addCase;
    study().cases.push({id:crypto.randomUUID(),name:kind+' '+(count(kind)+1),state:kind,terms:{}});
@@ -275,9 +355,19 @@ export function mountCalculation(host,project,availableActions,save){
    else effort=t.value;
    render();return;
   }
+  if(t.dataset.placement){
+   const p=placements()[t.closest('[data-placement-action]').dataset.placementAction]??={};
+   if(t.dataset.placement==='member')p.member=t.value;
+   else if(t.dataset.placement==='direction'){
+    const [axis,sign]=t.value.split(',').map(Number);p.axis=t.value?axis:null;p.sign=sign??null;
+   }else p[t.dataset.placement]=Number.isFinite(t.valueAsNumber)?t.valueAsNumber/scale():null;
+   persist();return;
+  }
+  if(t.hasAttribute('data-distribution-case')){distributionCase=t.value;render();return;}
   if(t.dataset.action){
    s.actions=t.checked?[...new Set([...s.actions,t.dataset.action])]:s.actions.filter(id=>id!==t.dataset.action);
    if(!t.checked)for(const c of s.cases)delete c.terms[t.dataset.action];
+   persist();render();return;
   }else if(t.closest('[data-case]')){
    const c=s.cases.find(c=>c.id===t.closest('[data-case]').dataset.case);
    if(t.hasAttribute('data-case-name'))c.name=t.value;
