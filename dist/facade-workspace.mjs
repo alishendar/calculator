@@ -5,6 +5,7 @@ import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit}
 
 const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
+const globalEffortNames=['FX','FY','FZ','MX','MY','MZ'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
 const maxAbs=values=>Math.max(0,...values.map(Math.abs));
 const num=(value,attr)=>'<input type="number" step="any" '+attr+' value="'+esc(value??'')+'">';
@@ -12,7 +13,7 @@ const option=(value,text,selected)=>'<option value="'+esc(value)+'" '+(value===s
 const button=(text,attr)=>'<button type="button" '+attr+'>'+text+'</button>';
 const section=(title,html)=>'<h2>'+title+'</h2>'+html;
 
-function diagram(result,kind,view,project,{global=true,local=true,amplification=null}={}){
+function diagram(result,kind,view,project,{global=true,local=true,amplification=null,effortFrame='local'}={}){
  const {nodes,pieces,reactions}=result;
  const size=Math.max(...nodes.map(p=>p[1]),...nodes.map(p=>p[2]),.01);
  const peak=maxAbs(pieces.flatMap(p=>p.displacements.flat()));
@@ -25,10 +26,12 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=p.ends.map(i=>nodes[i]);
   return path(p.displacements.map((d,i)=>a.map((v,j)=>v+(b[j]-v)*i/(p.displacements.length-1)+d[j]*scale)),'#bc1327',2.7);
  }).join(''):'';
- const largest=maxAbs(pieces.flatMap(p=>p.efforts.map(e=>e[Number(kind)])));
+ const globalEfforts=effortFrame==='global';
+ const names=globalEfforts?globalEffortNames:effortNames;
+ const largest=maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[Number(kind)])));
  const efforts=kind!=='ELS'?pieces.map(p=>{
   const [a,b]=p.ends.map(i=>nodes[i]);
-  const curve=p.effortCurve.map((e,i)=>[largest?e[Number(kind)]/largest*size*.24:0,a[1]+(b[1]-a[1])*i/16,a[2]+(b[2]-a[2])*i/16]);
+  const curve=(globalEfforts?p.globalEffortCurve:p.effortCurve).map((e,i)=>[largest?e[Number(kind)]/largest*size*.24:0,a[1]+(b[1]-a[1])*i/16,a[2]+(b[2]-a[2])*i/16]);
   return path([a,...curve,b],'#007f84',2)+curve.filter((_,i)=>i%2===0).map(v=>path([[0,v[1],v[2]],v],'#53919a',.65)).join('');
  }).join(''):'';
  const anchors=reactions.map(a=>{
@@ -45,7 +48,7 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=p.ends.map(i=>nodes[i]);
   return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327');
  }).join(''):'';
- return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+axes+localAxes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+effortNames[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+(Number(kind)<3?' kN':' kN·m')+' · composante locale des barres')+'</p><p class="muted">X, Y, Z en noir · repère global. x, y, z en rouge · repères locaux. x suit la barre, y et z tournent avec le profilé.</p>';
+ return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+axes+localAxes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+(Number(kind)<3?' kN':' kN·m')+(globalEfforts?' · repère global':' · repère local des barres'))+'</p><p class="muted">X, Y, Z en noir · repère global. x, y, z en rouge · repères locaux. x suit la barre, y et z tournent avec le profilé.</p>';
 }
 
 function tributaryDiagram(model){
@@ -171,7 +174,7 @@ export function mountCalculation(host,project,availableActions,save){
  const study=()=>data[id]??={actions:['G'],cases:[]};
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
- const viewOptions={global:true,local:true,amplification:null};
+ const viewOptions={global:true,local:true,amplification:null,effortFrame:'local'};
  const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';selectedMember='';distributionCase='';};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
@@ -308,16 +311,18 @@ export function mountCalculation(host,project,availableActions,save){
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
   const {value}=r,els=c.state==='ELS',u=unit(project);
+  const globalEfforts=viewOptions.effortFrame==='global';
+  const names=globalEfforts?globalEffortNames:effortNames;
   const rows=basis.members.map(m=>{
    const pieces=value.pieces.filter(p=>p.member===m.id);
-   return [m.name,...(els?[0,1,2].map(i=>length(project,maxAbs(pieces.flatMap(p=>p.displacements.map(d=>d[i]))))):effortNames.map((_,i)=>fmt(maxAbs(pieces.flatMap(p=>p.efforts.map(e=>e[i]))))))];
+   return [m.name,...(els?[0,1,2].map(i=>length(project,maxAbs(pieces.flatMap(p=>p.displacements.map(d=>d[i]))))):names.map((_,i)=>fmt(maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[i]))))))];
   });
   const mode=els?'ELS':effort;
   const view=angle;
   return (printing?'':'<div class="row"><label class="field">Angle de vue<input type="range" min="-180" max="180" value="'+angle+'" data-angle></label><label><input type="checkbox" data-axis="global" '+(viewOptions.global?'checked':'')+'> Repère global</label><label><input type="checkbox" data-axis="local" '+(viewOptions.local?'checked':'')+'> Repères locaux</label>'+(els?'<label class="field">Amplification ELS'+num(viewOptions.amplification,'data-amplification min="0" placeholder="Auto"')+'</label>':'')+
-   (els?'':'<label class="field">Diagramme<select data-effort>'+effortNames.map((e,i)=>option(String(i),e,effort)).join('')+'</select></label>')+'</div>')+
+   (els?'':'<label class="field">Repère des efforts<select data-effort-frame>'+option('local','Local des barres',viewOptions.effortFrame)+option('global','Global X, Y, Z',viewOptions.effortFrame)+'</select></label><label class="field">Diagramme<select data-effort>'+names.map((e,i)=>option(String(i),e,effort)).join('')+'</select></label>')+'</div>')+
    '<div data-facade-3d>'+diagram(value,mode,view,project,viewOptions)+'</div>'+
-   '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['uX ('+u+')','uY ('+u+')','uZ ('+u+')']:effortNames.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
+   '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['uX ('+u+')','uY ('+u+')','uZ ('+u+')']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
    '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+(els?',ser':',d')+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))]));
  }
  function checks(basis,printing=false){
@@ -431,6 +436,7 @@ export function mountCalculation(host,project,availableActions,save){
    id=t.value;changeElement();persist();render();return;
   }
   if(t.hasAttribute('data-check-member')){selectedMember=t.value;render();return;}
+  if(t.hasAttribute('data-effort-frame')){viewOptions.effortFrame=t.value;render();return;}
   if(t.dataset.axis||t.hasAttribute('data-amplification')){
    if(t.dataset.axis)viewOptions[t.dataset.axis]=t.checked;
    else viewOptions.amplification=t.valueAsNumber>=0?t.valueAsNumber:null;

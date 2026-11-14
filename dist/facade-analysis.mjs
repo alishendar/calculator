@@ -279,6 +279,18 @@ export function analyseFacade(f,basis,profiles,terms){
   const effortAt=x=>[-force[0]-q[0]*x,-force[1]-q[1]*x,-force[2]-q[2]*x,-force[3],-force[4]-force[2]*x-q[2]*x*x/2,-force[5]+force[1]*x+q[1]*x*x/2];
   p.efforts=extrema.map(effortAt);
   p.effortCurve=Array.from({length:17},(_,i)=>effortAt(p.L*i/16));
+  const axes=p.T.slice(0,3).map(row=>row.slice(0,3));
+  const globalAt=x=>{
+   const e=effortAt(x);
+   return [0,3].flatMap(offset=>[0,1,2].map(i=>axes.reduce((sum,axis,j)=>sum+axis[i]*e[offset+j],0)));
+  };
+  const a=globalAt(0),mid=globalAt(p.L/2),b=globalAt(p.L);
+  const roots=a.map((v,i)=>{
+   const quadratic=2*(v+b[i]-2*mid[i]);
+   return quadratic===0?NaN:-(b[i]-v-quadratic)/(2*quadratic);
+  }).filter(t=>t>0&&t<1);
+  p.globalEfforts=[a,b,...roots.map(t=>globalAt(t*p.L))];
+  p.globalEffortCurve=Array.from({length:17},(_,i)=>globalAt(p.L*i/16));
   p.displacements=Array.from({length:17},(_,i)=>{
    const t=i/16,h=[1-3*t*t+2*t**3,p.L*t*(1-t)**2,3*t*t-2*t**3,p.L*t*t*(t-1)];
    const correction=t*t*(1-t)**2*p.L**4/24;
