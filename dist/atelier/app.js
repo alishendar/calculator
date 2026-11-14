@@ -39,8 +39,6 @@ function exportCSV(){if(!exportedRows.length)return;let lines=[['Atelier charge 
 $('save').onclick=()=>download('atelier-charge-sia-261-projet.json',JSON.stringify({version:5,data:state},null,2),'application/json');$('print').onclick=()=>{preparePrint();window.print()};const allLoadsButton=$('print-all-loads');if(allLoadsButton)allLoadsButton.onclick=()=>{printAllLoads=true;try{preparePrint();window.print()}finally{printAllLoads=false;}};$('close').onclick=()=>$('viewer').close();$('building').onchange=e=>{state.building=e.target.value;persist()};$('usage').onchange=e=>{state.usage=e.target.value;render()};document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();window.scrollTo({top:0,behavior:'smooth'})});
 $('load').onchange=async e=>{try{const obj=JSON.parse(await e.target.files[0].text());let s=obj.data;if(s){for(const k of ['b','d','h','qcustom','altitude','pitch','pitch2','mu','customQ','customP'])if(s[k]!==null&&typeof s[k]!=='number')throw Error();if(!Array.isArray(s.manualCp)||!s.manualCp.every(v=>v===null||typeof v==='number'))throw Error();if(s.manualCi!==null&&typeof s.manualCi!=='number')throw Error();if(!Array.isArray(s.layers)||!s.layers.every(l=>typeof l.name==='string'&&typeof l.thickness==='number'&&typeof l.density==='number'))throw Error();if(!['1','.8','1.2'].includes(s.exposure)||!['-200','0','200','400','500'].includes(String(s.correction)))throw Error();}if(![1,2,3,4,5,6].includes(obj.version)||!s||!['wind','snow','use','dead','seismic','railing','refs'].includes(s.tab)||!USES[s.usage]||(!TABLES[s.table]&&!specialWindTable(s.table))||!['II','IIa','III','IV'].includes(s.terrain)||!tableAngles(s.table).includes(+s.angle)||!Array.isArray(s.layers)||!Array.isArray(s.manualCp)||s.manualCp.length!==11||!Array.isArray(s.faces)||!s.faces.every(f=>'ABCD'.includes(f))||!['distributed','dominant','cases'].includes(s.opening)||!['two','single','flat','multi','stepped','custom'].includes(s.roof)||!['.9','0.9','1.1','1.3','2.4','alps1','alps2','3.3','custom'].includes(String(s.qzone)))throw Error();if(s.snowInput&&!['zone','reference'].includes(s.snowInput))throw Error();if(s.doorState&&!['closed','open','accidental'].includes(s.doorState))throw Error();if(s.manualCpMap&&!Object.values(s.manualCpMap).every(v=>v===null||typeof v==='number'))throw Error();for(const k of ['h1','d1','windPitch','snowH0'])if(s[k]!==undefined&&s[k]!==null&&typeof s[k]!=='number')throw Error();validateNewProject(s);state={...structuredClone(initial),...migrateState(s)};render();toast('Projet chargé');e.target.value='';return true}catch{toast('Fichier de projet invalide ou incompatible.');e.target.value='';return false}};
 if(window.addEventListener)window.addEventListener('beforeprint',preparePrint);
-render();
-if(typeof initializeProjectShell==='function')initializeProjectShell();
 
 function stateAtelierRefresh(){render()}
 
@@ -151,3 +149,6 @@ window.facadeSiaActions=()=>{
  add('Garde-corps','railing:'+rail.kind,'Garde-corps · qₖ',railingValue(rail.kind,rail).value,'kN/m');
  return rows;
 };
+
+render();
+if(typeof initializeProjectShell==='function')initializeProjectShell();
