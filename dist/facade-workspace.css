@@ -36,3 +36,5 @@
 .facade-load-diagram{display:block;width:min(100%,680px);max-height:590px;margin:16px auto;background:#f6f9fa;border:1px solid var(--line)}
 
 .facade-wind-table th small,.facade-wind-value small{display:block;font-size:.8em;font-weight:400;color:var(--muted)}.facade-wind-table thead{background:#f3f6f7}.facade-wind-table td{width:27%}.facade-wind-value{width:100%;background:transparent;border:1px solid transparent;text-align:start;padding:8px}.facade-wind-value:hover{background:#f3f6f7}.facade-wind-value[aria-pressed=true]{background:#e3f2f1;border-color:#007f84;color:#005b60}.facade-wind-selection{display:inline-block;margin:6px}
+
+.facade-sia-reference{margin-top:18px}.facade-sia-reference summary{cursor:pointer;font-weight:600}.facade-sia-reference h3{margin-top:16px}.facade-case-grid select[data-sia-mode]{display:block;margin-top:6px;min-width:140px}.facade-factor-preset{display:block;margin-top:5px}.facade-favourable{display:flex;align-items:center;gap:5px;margin-top:6px;white-space:nowrap}.facade-favourable input{width:auto;min-width:0}

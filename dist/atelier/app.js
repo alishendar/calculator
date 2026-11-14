@@ -128,8 +128,10 @@ window.facadeSiaActions=()=>{
  }
  const snow=snowModel(state);
  if(!snow.issues.length){
+  const firstSnow=rows.length;
   add('Neige','snow-ground','Neige au sol · sₖ',snow.sk,'kN/m²');
   for(const c of snow.cases)add('Neige','snow:'+state.roof+':'+c.id,c.name+' · maximum',c.max,'kN/m²');
+  for(const row of rows.slice(firstSnow))row.h0=snow.h0;
  }
  const usage=window.sottasActions.usage();
  for(const k of selectedUses()){

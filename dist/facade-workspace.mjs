@@ -1,3 +1,4 @@
+import {categories,partialFactors,modes,validModes,factorFor} from './sia260-factors.mjs';
 import {elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
@@ -187,6 +188,19 @@ export function mountCalculation(host,project,availableActions,save){
     return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+(rows.length?(group==='Vent'?windTable(rows):rows.map(row).join('')):'<p class="muted">Aucune valeur disponible dans Actions SIA.</p>')+'</section>';
    }).join('')+missing.map(id=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(id)+'" checked>Action devenue indisponible · décocher pour la retirer</label>').join('');
  }
+ function factorReference(){
+  const number=v=>fmt(v,4);
+  return '<details class="facade-sia-reference"><summary>Tableaux de référence · SIA 260:2013</summary>'+
+   '<h3>Tableau 1 · Facteurs partiels pour les actions courantes</h3>'+
+   table(['Effet ou action','Type 1','Type 2','Type 3'],['G défavorable','G favorable','Q variable dominante'].map((n,i)=>[n,...Object.values(partialFactors).map(v=>number(v[i]))]))+
+   '<p>Types 1 à 3 · équilibre, résistance de la structure, résistance du terrain. Pour l’ELU durable ou transitoire, les actions variables concomitantes utilisent ψ₀ selon la relation (16).</p>'+
+   '<h3>Tableau 2 · Bâtiments · coefficients de réduction</h3>'+
+   table(['Action ou catégorie','ψ₀','ψ₁','ψ₂'],[...Object.entries(categories).map(([n,v])=>[n,...v.map(number)]),['Neige · h₀ en m','1 − 60/h₀','1 − 250/h₀','1 − 1000/h₀']])+
+   '<h3>Combinaisons ELS · § 4.4.4.4</h3>'+table(['Cas','G','Variable dominante','Variables concomitantes'],[['Rare','1','1','ψ₀'],['Fréquent','1','ψ₁','ψ₂'],['Quasi permanent','1','ψ₂','ψ₂']])+
+   '<h3>Autres tableaux de l’annexe A</h3><p>Le tableau 3 concerne les flèches, le tableau 4 les déplacements horizontaux et le tableau 5 les fréquences propres. Ces critères ELS ne sont pas des coefficients de combinaison.</p>'+
+   '<p>Les situations accidentelles, sismiques et de fatigue nécessitent des coefficients définis pour l’étude.</p>'+
+   '<p><a href="https://shop.sia.ch/collection%20des%20normes/architecte/260_2013_f/F/Product" target="_blank" rel="noopener">Consulter la référence SIA 260:2013</a></p></details>';
+ }
  function cases(){
   const rows=actionRows();
   const families=['Poids propre','Vent','Garde-corps','Ponctuelles','Température','Séisme','Neige','Exploitation','Autres'];
@@ -201,10 +215,10 @@ export function mountCalculation(host,project,availableActions,save){
    '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
    columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    study().cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
-   '<td><select aria-label="État limite" data-case-state>'+['ELU','ELS'].map(k=>option(k,k,c.state)).join('')+'</select></td>'+
+   '<td><select aria-label="État limite" data-case-state>'+['ELU','ELS'].map(k=>option(k,k,c.state)).join('')+'</select><select aria-label="Situation SIA 260" data-sia-mode>'+validModes(c.state).map(k=>option(k,modes[k],c.siaMode??'manual')).join('')+'</select>'+(c.siaMode?.startsWith('elu')?'<label class="facade-favourable"><input type="checkbox" data-sia-favourable '+(c.favourable?'checked':'')+'> G favorable</label>':'')+'</td>'+
    '<td><select aria-label="Action dominante" data-case-leading>'+option('','Non renseignée',c.leading??'')+rows.filter(a=>a.id!=='G').map(a=>option(a.id,a.name,c.leading)).join('')+'</select></td>'+
-   columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"'):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
-   '<td>'+button('Supprimer','data-delete-case="'+esc(c.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>';
+   columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+(factorFor(action,c)==null?'':button('Utiliser '+fmt(factorFor(action,c),4),'class="facade-factor-preset" data-factor-preset="'+esc(action.id)+'"')):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
+   '<td>'+button('Supprimer','data-delete-case="'+esc(c.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();
  }
  function distribution(basis,printing=false){
   const cases=study().cases;
@@ -281,7 +295,7 @@ export function mountCalculation(host,project,availableActions,save){
  function report(){
   let out=geometryReport(project,element(),geometry);
   out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
-  out+=section(tabs[2],table(['Cas','État limite','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
+  out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{
    const current=results();
    out+=section(tabs[3],distribution(current.basis,true));
@@ -322,6 +336,12 @@ export function mountCalculation(host,project,availableActions,save){
   const b=e.target.closest('button');
   if(!b)return;
   if(b.hasAttribute('data-print-calculation'))report();
+  if(b.dataset.factorPreset){
+   const c=study().cases.find(c=>c.id===b.closest('[data-case]').dataset.case);
+   const a=actionRows().find(a=>a.id===b.dataset.factorPreset);
+   const value=factorFor(a,c);
+   if(value!=null){c.terms[a.id]=value;persist();render();}
+  }
   if(b.dataset.wind){
    const id=b.dataset.wind,s=study();
    if(s.actions.includes(id)){s.actions=s.actions.filter(a=>a!==id);for(const c of s.cases){delete c.terms[id];if(c.leading===id)c.leading='';}}
@@ -371,8 +391,13 @@ export function mountCalculation(host,project,availableActions,save){
   }else if(t.closest('[data-case]')){
    const c=s.cases.find(c=>c.id===t.closest('[data-case]').dataset.case);
    if(t.hasAttribute('data-case-name'))c.name=t.value;
-   else if(t.hasAttribute('data-case-state'))c.state=t.value;
-   else if(t.hasAttribute('data-case-leading'))c.leading=t.value;
+   else if(t.hasAttribute('data-case-state')||t.hasAttribute('data-case-leading')||t.hasAttribute('data-sia-mode')||t.hasAttribute('data-sia-favourable')){
+    if(t.hasAttribute('data-case-state')){c.state=t.value;c.siaMode='manual';}
+    else if(t.hasAttribute('data-case-leading'))c.leading=t.value;
+    else if(t.hasAttribute('data-sia-mode'))c.siaMode=t.value;
+    else c.favourable=t.checked;
+    persist();render();return;
+   }
    else if(t.value!==''&&Number.isFinite(t.valueAsNumber))c.terms[t.dataset.factor]=t.valueAsNumber;
    else delete c.terms[t.dataset.factor];
   }else return;

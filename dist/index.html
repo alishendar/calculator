@@ -38,7 +38,9 @@ const schemas={
  input('name','Nom du cas','text',req),input('family','Famille','select',{options:types,...req}),
 input('value','Valeur caractéristique','number',req),
  input('unit','Unité','select',{options:options('kN/m²','kN/m','kN','kN·m','m/s²','g'),...req}),
-input('source','Provenance / référence','text',req),input('notes','Hypothèses','textarea')
+input('siaCategory','Catégorie SIA 260 · tableau 2','select',{options:options('Vent','Neige','Température','A','B','C','D','E','F','G','H')}),
+ input('h0','Altitude de référence neige h₀ (m)','number',{min:0}),
+ input('source','Provenance / référence','text',req),input('notes','Hypothèses','textarea')
  ]},
  combos:{title:'Combinaisons',single:'Combinaison',fields:[
  input('name','Nom de la combinaison','text',req),input('state','État limite','select',{options:options('ELU','ELS'),...req}),
