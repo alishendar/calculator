@@ -196,7 +196,7 @@ function cutPosition(value,extent){
 function updateCut(key,value,model){
  const position=cutPosition(value,key==='verticalCut'?f.width:f.height);
  f[key]=position;
- host.querySelector('[data-cut="'+key+'"]').value=position/factor;
+ host.querySelector('[data-cut="'+key+'"]').value=Number((position/factor).toFixed(6));
  host.querySelector('[data-cut-slider="'+key+'"]').value=position/factor;
  const {scale,ox,oy,W,base}=facadeDrawingMetrics(f);
  host.querySelector('[data-facade-cuts]').outerHTML=cutOverlay(model,x=>ox+x*scale,y=>base-y*scale,ox,oy,W,base);
@@ -205,10 +205,10 @@ function cutSlider(key,extent,label,vertical=false){
  return '<input type="range" data-cut-slider="'+key+'" min="0" max="'+extent*perMetre+'" step="any" value="'+cutPosition(f[key],extent)/factor+'" aria-label="'+label+'" style="accent-color:#007f84;'+(vertical?'writing-mode:vertical-lr;direction:rtl;height:7rem':'width:100%')+'">';
 }
 function cutControls(){
- return '<div class="pad"><div class="fields">'+
- facadeField('Coupe verticale B–B · depuis la gauche','data-cut="verticalCut" max="'+f.width*perMetre+'"',cutPosition(f.verticalCut,f.width),'mm')+cutSlider('verticalCut',f.width,'Déplacer la coupe verticale B–B de gauche à droite')+
- facadeField('Coupe horizontale A–A · depuis le bas','data-cut="horizontalCut" max="'+f.height*perMetre+'"',cutPosition(f.horizontalCut,f.height),'mm')+cutSlider('horizontalCut',f.height,'Déplacer la coupe horizontale A–A de bas en haut',true)+
- '</div></div>';
+ return '<div class="pad facade-cut-controls">'+
+ '<div class="facade-cut-field">'+facadeField('Coupe verticale B–B · depuis la gauche','data-cut="verticalCut" max="'+f.width*perMetre+'"',cutPosition(f.verticalCut,f.width),'mm')+cutSlider('verticalCut',f.width,'Déplacer la coupe verticale B–B de gauche à droite')+'</div>'+
+ '<div class="facade-cut-field">'+facadeField('Coupe horizontale A–A · depuis le bas','data-cut="horizontalCut" max="'+f.height*perMetre+'"',cutPosition(f.horizontalCut,f.height),'mm')+cutSlider('horizontalCut',f.height,'Déplacer la coupe horizontale A–A de bas en haut',true)+'</div>'+
+ '</div>';
 }
 function facadeDrawingMetrics(f){
  const scale=Math.min(420/f.width,310/f.height),ox=140,oy=145;

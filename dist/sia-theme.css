@@ -186,3 +186,12 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 .profile-designer .section-preview .profile-sketch{background:#f5f6f3;border:1px solid var(--line);border-radius:4px;padding:10px;margin:0 0 8px}.profile-designer .profile-sketch svg{margin-inline:auto}
 
 .geometry-member{margin:8px 0;border:1px solid var(--line);border-radius:4px}.geometry-member summary{padding:9px;background:#eef2ed;cursor:pointer;font-weight:650}.geometry-member>.form-grid,.geometry-member>.field{padding:8px 10px}.facade-editor>div:nth-child(2){position:sticky;top:0;align-self:start}
+
+/* Use the same drawing and cut controls in the editor and in the calculation. */
+.facade-editor .facade-drawing svg.facade-svg{max-height:540px;margin-inline:auto}
+.facade-cut-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin-bottom:12px}
+.facade-cut-field{display:flex;align-items:end;gap:12px;min-width:0}
+.facade-cut-field .field{flex:0 1 16rem;min-width:0}
+.facade-cut-field input[type=range]{flex:0 1 9rem;min-width:0;padding:0}
+.facade-cut-field input[data-cut-slider=horizontalCut]{flex:0 0 1.2rem;height:3.75rem!important}
+@media(max-width:900px){.facade-cut-controls{grid-template-columns:minmax(0,1fr)}}

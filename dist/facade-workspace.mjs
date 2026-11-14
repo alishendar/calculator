@@ -121,14 +121,21 @@ export function mountCalculation(host,project,availableActions,save){
  }
  function cases(){
   const rows=actionRows();
-  return '<p>Coefficients signés appliqués aux actions caractéristiques. Le choix de l’action dominante documente la combinaison. Les coefficients sont saisis selon l’étude.</p>'+
+  const families=['Poids propre','Vent','Garde-corps','Ponctuelles','Température','Séisme','Neige','Exploitation','Autres'];
+  const family=a=>a.id==='G'?'Poids propre':families.includes(a.family)?a.family:
+   /température/i.test(a.name)?'Température':a.unit==='kN'?'Ponctuelles':'Autres';
+  const columns=families.flatMap(name=>{
+   const actions=rows.filter(a=>family(a)===name);
+   return actions.length?actions.map(action=>({name,action})):[{name}];
+  });
+  return '<p>Coefficients signés appliqués aux actions caractéristiques. Sélectionne les actions dans Actions SIA pour activer leurs coefficients.</p>'+
    button('+ Cas de charge','data-add-case="ELU"')+
-   '<div class="report-table facade-case-grid"><table><thead><tr><th>Nom</th><th>État</th><th>Action dominante</th>'+
-   rows.map(a=>'<th>'+esc(a.name)+'</th>').join('')+'<th></th></tr></thead><tbody>'+
+   '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
+   columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    study().cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
    '<td><select aria-label="État limite" data-case-state>'+['ELU','ELS'].map(k=>option(k,k,c.state)).join('')+'</select></td>'+
    '<td><select aria-label="Action dominante" data-case-leading>'+option('','Non renseignée',c.leading??'')+rows.filter(a=>a.id!=='G').map(a=>option(a.id,a.name,c.leading)).join('')+'</select></td>'+
-   rows.map(a=>'<td>'+num(c.terms[a.id],'data-factor="'+esc(a.id)+'" aria-label="Coefficient '+esc(a.name)+'"')+'</td>').join('')+
+   columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"'):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
    '<td>'+button('Supprimer','data-delete-case="'+esc(c.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>';
  }
  function distribution(basis){
