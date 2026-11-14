@@ -95,7 +95,15 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
    if(mass==null||!Number.isFinite(Number(mass)))missing.push('R'+cell.index);
    Object.assign(fill,{name:ref?.name??'',mode:'manual',unit:'kg/m²',value:Number(mass)||0});
   }
-  return facadeModel(f);
+  const calculated=facadeModel(f);
+  for(const cell of calculated.cells){
+   if(cell.bearingSegment&&(cell.fill.bearingMode==='blocks'||cell.fill.leftBlockMm!=null||cell.fill.rightBlockMm!=null)){
+    Object.assign(cell.fill,cell.bearingOffsetsMm);
+    delete cell.fill.leftBlockMm;
+    delete cell.fill.rightBlockMm;
+   }
+  }
+  return calculated;
  }
  function linkedMember(m,i,kind){
   return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
@@ -107,8 +115,8 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   if(!blocks)return selector;
   const segment=cell.bearingSegment;
   const beam=segment?'<p>Traverse porteuse '+esc(facadeMemberTag(f.beams.find(b=>b.id===segment.owner)))+' · longueur nette '+fmt(segment.width*perMetre,6)+' '+(unit??'mm')+'</p>':'';
-  return selector+beam+'<div class="fields three">'+field('Bord gauche de la traverse → axe de la cale','leftBlockMm',200)+
-   field('Bord droit de la traverse → axe de la cale','rightBlockMm',200)+field('Longueur de chaque cale','blockLengthMm',120)+
+  return selector+beam+'<div class="fields three">'+field('Bord gauche du remplissage → axe de la cale','leftFillBlockMm',200)+
+   field('Bord droit du remplissage → axe de la cale','rightFillBlockMm',200)+field('Longueur de chaque cale','blockLengthMm',120)+
    '</div><p class="help">Les cales reprennent le poids propre du remplissage.</p>'+
    (cell.bearingIssue?'<p class="notice error" role="status">'+esc(cell.bearingIssue)+'</p>':'');
  }
@@ -158,7 +166,12 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   host.querySelectorAll('[data-bearing-key]').forEach(el=>el.onchange=()=>{
    if(!el.checkValidity()){el.reportValidity();return;}
    const id=el.dataset.bearingId,key=el.dataset.bearingKey;
-   f.fills[id][key]=key==='bearingMode'?el.value:el.valueAsNumber*factor;
+   const fill=f.fills[id];
+   if(key==='bearingMode'&&el.value==='blocks'){
+    fill.leftFillBlockMm??=200;
+    fill.rightFillBlockMm??=200;
+   }
+   fill[key]=key==='bearingMode'?el.value:el.valueAsNumber*factor;
    f.openFills={...f.openFills,[id]:true};
    render();
   });

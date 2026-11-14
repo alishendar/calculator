@@ -93,14 +93,19 @@ function facadeModel(f){
   cell.fabricationWidth=cell.width+leftOverlap+rightOverlap;
   cell.fabricationHeight=cell.height+bottomOverlap+topOverlap;
   cell.area=cell.fabricationWidth*cell.fabricationHeight;
+  const segment=cell.bearingSegment;
+  const fillLeft=cell.x-leftOverlap,fillRight=cell.x+cell.width+rightOverlap;
+  const legacy=cell.fill.bearingMode==='blocks'||cell.fill.leftBlockMm!=null||cell.fill.rightBlockMm!=null;
+  const leftMm=cell.fill.leftFillBlockMm??(legacy&&segment?(cell.fill.leftBlockMm??200)+(segment.x-fillLeft)*1000:200);
+  const rightMm=cell.fill.rightFillBlockMm??(legacy&&segment?(cell.fill.rightBlockMm??200)+(fillRight-segment.x-segment.width)*1000:200);
+  cell.bearingOffsetsMm={leftFillBlockMm:leftMm,rightFillBlockMm:rightMm};
   if(cell.fill.bearingMode==='blocks'){
-   const segment=cell.bearingSegment;
-   const left=(cell.fill.leftBlockMm??200)/1000,right=(cell.fill.rightBlockMm??200)/1000;
+   const left=leftMm/1000,right=rightMm/1000;
    const length=(cell.fill.blockLengthMm??120)/1000;
    if(!segment)cell.bearingIssue='Aucune traverse sous ce remplissage.';
    else{
-    const centers=[segment.x+left,segment.x+segment.width-right];
-    const start=Math.max(segment.x,cell.x-leftOverlap),end=Math.min(segment.x+segment.width,cell.x+cell.width+rightOverlap);
+    const centers=[fillLeft+left,fillRight-right];
+    const start=Math.max(segment.x,fillLeft),end=Math.min(segment.x+segment.width,fillRight);
     if(![left,right,length].every(Number.isFinite)||length<=0||centers[0]-length/2<start-eps||
        centers[1]+length/2>end+eps||centers[1]-centers[0]<length-eps){
      cell.bearingIssue='Les deux cales doivent tenir sous le remplissage, sur la traverse, sans se chevaucher.';
