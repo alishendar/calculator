@@ -1,3 +1,4 @@
+import {elasticSteelResistance} from './resistance.mjs';
 import {sectionSketch} from './sketch.mjs';
 
 import {profiles as catalog} from './catalog.mjs';
@@ -63,6 +64,8 @@ export function mountProfileDesigner(host,folded,previous,unit='mm'){
    if(folded)preview.innerHTML=sectionSketch(r,selected,{unit});
    entries(preview,[['A',selected.A,'cm²'],['Iy',selected.Iy,'cm⁴'],['Iz',selected.Iz,'cm⁴'],['Wy',selected.Wy,'cm³'],['Wz',selected.Wz,'cm³'],['Masse linéique',r.mass,'kg/m'],...(folded?[['Épaisseur',selected.t,'mm'],['Rayon intérieur',selected.ri,'mm'],['Développé de la section',selected.fabrication.developed,'mm']]:[])]);
    entries(properties,[['E',r.E,'MPa'],['fᵧ / Rₚ₀,₂',r.fy,'MPa'],['ρ',r.rho,'kg/m³'],['ν',r.nu,'']]);
+   const rd=elasticSteelResistance(r,folded?null:selected);
+   if(rd)entries(properties,[['N brut,Rd',rd.Nt,'kN'],['Vy,Rd',rd.Vy,'kN'],['Vz,Rd',rd.Vz,'kN'],['Mel,y,Rd',rd.My,'kN·m'],['Mel,z,Rd',rd.Mz,'kN·m']].filter(([,v])=>v!=null));
    if(reference&&!reference.valid)warning.textContent=reference.note;
   }catch(error){warning.textContent=error.message}
  }

@@ -1,3 +1,4 @@
+import {elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
@@ -86,7 +87,7 @@ export function mountCalculation(host,project,availableActions,save){
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
  const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
- const study=()=>data[id]??={actions:['G'],cases:[],properties:{}};
+ const study=()=>data[id]??={actions:['G'],cases:[]};
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null};
@@ -172,29 +173,26 @@ export function mountCalculation(host,project,availableActions,save){
   const broken=cases.filter(([,r])=>r.error);
   const resistanceNames=['Nt','Nc','Vy','Vz','Mt','My','Mz'];
   const units=['kN','kN','kN','kN','kN·m','kN·m','kN·m'];
-  const reference=p=>/^(?:acier(?: |$)|S[234]\d{2}(?:[^0-9]|$))/i.test(p?.material?.trim()??'');
   const members=basis.basis.members;
   const shown=printing?members:[members.find(m=>m.id===selectedMember)??members[0]].filter(Boolean);
   const picker=printing?'':'<label class="field">Montant ou traverse<select data-check-member>'+members.map(m=>option(m.id,m.name,shown[0]?.id)).join('')+'</select></label>';
-  return picker+'<p><strong>SIA 263 · construction en acier.</strong> Comparaison aux résistances de calcul Rd justifiées dans l’étude. Le contrôle porte sur les sollicitations prises séparément. Les interactions, la stabilité et les assemblages demandent une vérification distincte.</p>'+
+  return picker+'<p><strong>SIA 263 · construction en acier.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
    broken.map(([c,r])=>'<p>'+esc(c.name+' · '+r.error)+'</p>').join('')+
    shown.map(m=>{
-    const p=project.profiles.find(p=>p.id===m.ref),o=study().properties[m.ref]??{};
+    const p=project.profiles.find(p=>p.id===m.ref);
     const title='<h3>'+esc(m.name+' · '+(p?.name??'Profilé à définir'))+'</h3>';
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+memberPlots(m,r.value,project)).join('');
-    if(!reference(p))return title+profilePlots+'<p>Hors du contrôle acier SIA 263. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p>';
+    const capacity=elasticSteelResistance(p);
+    if(!capacity)return title+profilePlots+'<p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
      const critical=demands.reduce((a,v)=>!a||v.d>a.d?v:a,null);
-     const rd=Number(o[n]);
-     const ratio=critical&&rd>0&&o.source?.trim()?critical.d/rd:null;
-     return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?'À renseigner':ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
+     const rd=capacity[n];
+     const ratio=critical&&rd>0?critical.d/rd:null;
+     return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
     });
-    const editor=printing?'':'<div class="facade-case" data-property-profile="'+esc(m.ref)+'"><div class="form-grid">'+
-     resistanceNames.map((n,i)=>'<label class="field">'+n+',Rd ('+units[i]+')'+num(o[n],'data-resistance="'+n+'" min="0"')+'</label>').join('')+
-     '<label class="field">Justification des Rd<input data-resistance-source value="'+esc(o.source??'')+'"></label></div></div>';
-    return title+profilePlots+editor+(o.source?'<p>Justification des Rd · '+esc(o.source)+'</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
+    return title+profilePlots+'<p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
    }).join('');
  }
  const resultState=()=>step===6?'ELS':'ELU';
@@ -287,13 +285,6 @@ export function mountCalculation(host,project,availableActions,save){
    else if(t.hasAttribute('data-case-leading'))c.leading=t.value;
    else if(t.value!==''&&Number.isFinite(t.valueAsNumber))c.terms[t.dataset.factor]=t.valueAsNumber;
    else delete c.terms[t.dataset.factor];
-  }else if(t.dataset.resistance||t.hasAttribute('data-resistance-source')){
-   const profile=t.closest('[data-property-profile]').dataset.propertyProfile;
-   const props=s.properties[profile]??={};
-   if(t.hasAttribute('data-resistance-source'))props.source=t.value;
-   else if(t.valueAsNumber>0)props[t.dataset.resistance]=t.valueAsNumber;
-   else delete props[t.dataset.resistance];
-   persist();render();return;
   }else return;
   persist();
   host.querySelector('[role=status]').textContent=message;
