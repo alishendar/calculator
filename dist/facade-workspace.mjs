@@ -61,7 +61,38 @@ function tributaryDiagram(model){
  return '<svg class="facade-tributary" viewBox="0 '+(-height)+' '+width+' '+height+'" role="img" aria-label="Surfaces tributaires à 45 degrés par baie">'+bays+'</svg>';
 }
 
-function loadDiagram(basis,lines){
+function seismicPreview(f,p,value){
+ const size=Math.max(f.width,f.height);
+ if(!(size>0))return '';
+ const at=([x,y,z])=>[100+(y*.8+x*.6)*245/size,310+(-z+(y*.28-x*.38))*245/size];
+ const segment=(a,b,color,weight=1.5)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+weight+'"/>';
+ const point=(y,z)=>at([0,y,z]);
+ const posts=new Map(f.posts.map(m=>[m.id,m.id==='left'?0:m.id==='right'?f.width:m.x]));
+ const beams=new Map(f.beams.map(m=>[m.id,m.id==='bottom'?0:m.id==='top'?f.height:m.y]));
+ const frame=f.posts.map(m=>segment(point(posts.get(m.id),m.spanMode==='between'?beams.get(m.startBeam??'bottom'):0),point(posts.get(m.id),m.spanMode==='between'?beams.get(m.endBeam??'top'):f.height),'#53656c',2)).join('')+
+  f.beams.map(m=>segment(point(posts.get(m.start),beams.get(m.id)),point(posts.get(m.end),beams.get(m.id)),'#53656c',2)).join('');
+ const arrow=(a,b,color)=>{
+  const dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
+  const corners=[-1,1].map(k=>[b[0]-(8*dx+k*4*dy)/n,b[1]-(8*dy-k*4*dx)/n]);
+  return segment(a,b,color,2)+'<polygon points="'+[b,...corners].map(point=>point.join(',')).join(' ')+'" fill="'+color+'"/>';
+ };
+ const triad=['X','Y','Z'].map((label,i)=>{
+  const end=at([0,1,2].map(j=>i===j?size*.2:0));
+  return arrow(at([0,0,0]),end,'#18272c')+'<text x="'+(end[0]+5)+'" y="'+(end[1]+4)+'">'+label+'</text>';
+ }).join('');
+ let force='';
+ if([p.y,p.z].every(Number.isFinite)&&p.y>=0&&p.y<=f.width&&p.z>=0&&p.z<=f.height){
+  const start=[0,p.y,p.z],a=at(start);
+  force='<circle cx="'+a[0]+'" cy="'+a[1]+'" r="5" fill="#bc1327"/>';
+  if([0,1,2].includes(p.axis)&&p.sign){
+   const b=at(start.map((v,i)=>i===p.axis?v+size*.22*p.sign*Math.sign(value||1):v));
+   force+=arrow(a,b,'#bc1327')+'<text x="'+(b[0]+6)+'" y="'+(b[1]-6)+'" fill="#bc1327">'+fmt(Math.abs(value))+' kN</text>';
+  }
+ }
+ return '<svg class="facade-load-diagram" viewBox="35 0 355 410" role="img" aria-label="Vue 3D du point sismique et du repère global">'+frame+triad+force+'</svg>';
+}
+
+function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
  const {members,model}=basis,width=model.posts.at(-1).x,height=model.area/width;
  const scale=330/Math.max(width,height);
  const at=(m,p)=>m.post?[100+m.at*scale,405-p*scale]:[100+p*scale,405-m.at*scale];
@@ -69,6 +100,11 @@ function loadDiagram(basis,lines){
  const vector=[[.66,-.75],[1,0],[0,-1]];
  const segment=(a,b,color,weight)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+weight+'"/>';
  const frame=members.map(m=>segment(at(m,m.start),at(m,m.end),'#809398',2)).join('');
+ const railingLines=fullWidthLoads.map(l=>{
+  const y=405-l.height*scale;
+  return segment([100,y],[100+l.width*scale,y],palette[0],3);
+ }).join('');
+ const markers=seismicPoints.map(p=>'<circle cx="'+(100+p.y*scale)+'" cy="'+(405-p.z*scale)+'" r="5" fill="#bc1327"><title>Point sismique</title></circle>').join('');
  const arrows=lines.map(l=>{
   const m=members.find(m=>m.id===l.member);
   const d=vector[l.axis].map(v=>v*Math.sign(l.value));
@@ -81,7 +117,7 @@ function loadDiagram(basis,lines){
     return segment(a,b,palette[l.axis],1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+palette[l.axis]+'"/>';
    }).join('')+'</g>';
  }).join('');
- return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+arrows+'</svg>'+
+ return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+railingLines+arrows+markers+'</svg>'+
   '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens. Les intensités figurent dans le tableau.</p>';
 }
 
@@ -114,7 +150,19 @@ export function mountCalculation(host,project,availableActions,save){
  const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
  const placeable=a=>a.id!=='G'&&hasValue(a)&&['kN','kN/m'].includes(a.unit);
  const placements=()=>study().placements??={};
+ const railing=a=>a.family==='Garde-corps'&&a.unit==='kN/m';
+ const railingPlacement=a=>{
+  const p=placements()[a.id];
+  return {fullWidth:true,height:p?.fullWidth?p.height:1,sign:p?.sign===-1?-1:1};
+ };
+ const seismic=a=>a.family==='Séisme'&&a.unit==='kN';
+ const seismicPlacement=a=>{
+  const p=placements()[a.id];
+  return p?.seismic?p:{seismic:true};
+ };
  const assigned=a=>{
+  if(railing(a))return hasValue(a);
+  if(seismic(a)){const p=seismicPlacement(a);return hasValue(a)&&[p.y,p.z].every(Number.isFinite)&&[0,1,2].includes(p.axis)&&[-1,1].includes(p.sign);}
   const p=placements()[a.id];
   return placeable(a)&&p?.member&&[0,1,2].includes(p.axis)&&[-1,1].includes(p.sign)&&Number.isFinite(p.start)&&(a.unit==='kN'||Number.isFinite(p.end));
  };
@@ -132,7 +180,7 @@ export function mountCalculation(host,project,availableActions,save){
   const f=geometry.read().facade;
   const included=actionRows();
   if(study().actions.some(id=>!included.some(a=>a.id===id)))throw Error('Une action sélectionnée a disparu des Actions SIA. Vérifier la sélection et les coefficients.');
-  const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:placements()[a.id]}:a));
+  const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:railing(a)?railingPlacement(a):seismic(a)?seismicPlacement(a):placements()[a.id]}:a));
   return {f,basis};
  }
  function run(c,prepared){
@@ -172,6 +220,22 @@ export function mountCalculation(host,project,availableActions,save){
   const memberOptions=[...members.posts,...members.beams];
   const placement=a=>{
    if(!placeable(a)||!study().actions.includes(a.id))return '';
+   if(seismic(a)){
+    const p=seismicPlacement(a),pos=key=>num(p[key]==null?'':p[key]*scale(),'data-placement="'+key+'" min="0"');
+    return '<div class="facade-case" data-placement-action="'+esc(a.id)+'"><div class="form-grid"><label class="field">Y depuis la gauche ('+unit(project)+')'+pos('y')+'</label><label class="field">Z depuis le bas ('+unit(project)+')'+pos('z')+'</label>'+
+     '<label class="field">Sens global<select data-placement="direction">'+option('','Choisir',p.axis==null?'':p.axis+','+p.sign)+
+     ['X','Y','Z'].flatMap((axis,i)=>[1,-1].map(sign=>option(i+','+sign,(sign>0?'+':'−')+axis,p.axis+','+p.sign))).join('')+'</select></label>'+
+     '<label class="field">Transfert hors ossature<select data-placement="transfer">'+option('','Application directe sur l’ossature',p.transfer??'')+option('posts','Transfert aux deux montants voisins',p.transfer)+'</select></label></div>'+
+     '<p>X = 0 au point d’application, dans le plan de l’élément. Pour un point dans une baie, le transfert aux deux montants suppose une liaison capable de transmettre l’effort.</p>'+
+     '<div data-seismic-preview>'+seismicPreview(members,p,Number(a.value))+'</div></div>';
+   }
+   if(railing(a)){
+    const p=railingPlacement(a);
+    return '<div class="facade-case form-grid" data-placement-action="'+esc(a.id)+'"><label class="field">Hauteur depuis le bas ('+unit(project)+')'+
+     num(p.height==null?'':p.height*scale(),'data-placement="height" min="0"')+'</label><label class="field">Sens perpendiculaire à la façade<select data-placement="direction">'+
+     option('0,1','+X','0,'+p.sign)+option('0,-1','−X','0,'+p.sign)+'</select></label>'+
+     '<p>Charge horizontale sur toute la largeur. Le modèle répartit la résultante sur les montants présents à cette hauteur, selon leurs largeurs tributaires. Le transfert réel doit correspondre au détail constructif.</p></div>';
+   }
    const p=placements()[a.id]??{};
    const field=(key,name)=>'<label class="field">'+name+' ('+unit(project)+')'+num(p[key]==null?'':p[key]*scale(),'data-placement="'+key+'" min="0"')+'</label>';
    return '<div class="facade-case form-grid" data-placement-action="'+esc(a.id)+'"><label class="field">Profilé chargé<select data-placement="member">'+option('','Choisir',p.member??'')+
@@ -226,10 +290,12 @@ export function mountCalculation(host,project,availableActions,save){
   function view(c){
    const omitted=c?actionRows().filter(a=>c.terms[a.id]&&!supported(a)&&!assigned(a)):[];
    const lines=basis.lines.map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const fullWidth=(basis.fullWidthLoads??[]).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const resultant=l=>l.point?l.value:l.value*(l.end-l.start);
    const totals=basis.members.map(m=>[m.name,...[0,1,2].map(axis=>fmt(lines.filter(l=>l.member===m.id&&l.axis===axis).reduce((v,l)=>v+resultant(l),0)))]);
    return (omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
-    (lines.length?loadDiagram(basis,lines):'<p>Aucune charge appliquée pour cette sélection.</p>')+
+    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>!c||c.terms[p.id])):'<p>Aucune charge appliquée pour cette sélection.</p>')+
+    fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('')+
     table(['Profilé','Fx (kN)','Fy (kN)','Fz (kN)'],totals)+
     table(['Action','Profilé','Position ou intervalle ('+unit(project)+')','Sens global','Intensité','Résultante (kN)'],lines.map(l=>{
      const m=basis.members.find(m=>m.id===l.member);
@@ -376,12 +442,16 @@ export function mountCalculation(host,project,availableActions,save){
    render();return;
   }
   if(t.dataset.placement){
-   const p=placements()[t.closest('[data-placement-action]').dataset.placementAction]??={};
-   if(t.dataset.placement==='member')p.member=t.value;
+   const id=t.closest('[data-placement-action]').dataset.placementAction;
+   const a=candidates.find(a=>a.id===id);
+   const p=railing(a)?(placements()[id]=railingPlacement(a)):seismic(a)?(placements()[id]=seismicPlacement(a)):(placements()[id]??={});
+   if(['member','transfer'].includes(t.dataset.placement))p[t.dataset.placement]=t.value;
    else if(t.dataset.placement==='direction'){
     const [axis,sign]=t.value.split(',').map(Number);p.axis=t.value?axis:null;p.sign=sign??null;
    }else p[t.dataset.placement]=Number.isFinite(t.valueAsNumber)?t.valueAsNumber/scale():null;
-   persist();return;
+   persist();
+   if(seismic(a))t.closest('[data-placement-action]').querySelector('[data-seismic-preview]').innerHTML=seismicPreview(geometry.read.snapshot().facade,p,Number(a.value));
+   return;
   }
   if(t.hasAttribute('data-distribution-case')){distributionCase=t.value;render();return;}
   if(t.dataset.action){

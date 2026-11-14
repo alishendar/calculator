@@ -102,7 +102,7 @@ export function facadeLoads(f, actions){
  ];
  function center([a,b]){return (a+b)/2}
  function postAxis(id){const p=model.postMap[id];return (model.leftEdge(p)+model.rightEdge(p))/2}
- const lines=[];
+ const lines=[],fullWidthLoads=[],seismicPoints=[];
  function add(id,member,start,end,axis,value,source){
   const m=members.find(m=>m.id===member);
   if(!m||!Number.isFinite(value)||start<m.start-tolerance||end>m.end+tolerance||end<=start)
@@ -139,6 +139,45 @@ export function facadeLoads(f, actions){
   }
  }
  for(const a of actions.filter(a=>a.id!=='G')){
+  if(a.placement?.seismic){
+   const {y,z,axis,sign,transfer}=a.placement;
+   if(![y,z].every(Number.isFinite)||y<0||y>f.width||z<0||z>f.height||![0,1,2].includes(axis)||![-1,1].includes(sign)||a.unit!=='kN')
+    throw Error('Vérifier les coordonnées et le sens du point sismique · '+a.name);
+   const active=members.filter(m=>z>=0&&(m.post?z>=m.start-tolerance&&z<=m.end+tolerance:close(m.at,z)&&y>=m.start-tolerance&&y<=m.end+tolerance));
+   const direct=active.find(m=>m.post&&close(m.at,y))??active.find(m=>!m.post);
+   const value=Number(a.value)*sign;
+   function apply(m,s,ratio){
+    const position=Math.max(m.start,Math.min(m.end,s));
+    lines.push({id:a.id,member:m.id,start:position,end:position,axis,value:value*ratio,source:a.name,point:true});
+   }
+   if(direct)apply(direct,direct.post?z:y,1);
+   else{
+    const left=active.filter(m=>m.post&&m.at<y).sort((a,b)=>b.at-a.at)[0];
+    const right=active.filter(m=>m.post&&m.at>y).sort((a,b)=>a.at-b.at)[0];
+    if(transfer!=='posts'||!left||!right)throw Error('Point sismique hors ossature · confirmer le transfert aux deux montants voisins ou choisir un point sur l’ossature.');
+    const ratio=(y-left.at)/(right.at-left.at);
+    apply(left,z,1-ratio);apply(right,z,ratio);
+   }
+   seismicPoints.push({id:a.id,y,z,axis,value});
+   continue;
+  }
+  if(a.placement?.fullWidth){
+   const {height,sign}=a.placement;
+   if(!Number.isFinite(height)||height<0||height>f.height||![-1,1].includes(sign)||a.unit!=='kN/m')
+    throw Error('Vérifier la hauteur et le sens du garde-corps · '+a.name);
+   const active=members.filter(m=>m.post&&height>=m.start-tolerance&&height<=m.end+tolerance).sort((a,b)=>a.at-b.at);
+   if(active[0]?.id!=='left'||active.at(-1)?.id!=='right')
+    throw Error('Les deux montants de rive doivent être présents à la hauteur du garde-corps.');
+   const q=Number(a.value)*sign;
+   fullWidthLoads.push({id:a.id,height,width:f.width,value:q,axis:0});
+   for(const [i,m] of active.entries()){
+    const left=i?(active[i-1].at+m.at)/2:0;
+    const right=i<active.length-1?(m.at+active[i+1].at)/2:f.width;
+    const position=Math.max(m.start,Math.min(m.end,height));
+    lines.push({id:a.id,member:m.id,start:position,end:position,axis:0,value:q*(right-left),source:a.name,point:true,fullWidth:true});
+   }
+   continue;
+  }
   if(a.placement){
    const {member,axis,sign,start,end}=a.placement;
    const m=members.find(m=>m.id===member),point=a.unit==='kN';
@@ -162,7 +201,7 @@ export function facadeLoads(f, actions){
    for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,0,Number(a.value)*rail/w,'R'+c.index);
   }
  }
- return {model,members,lines};
+ return {model,members,lines,fullWidthLoads,seismicPoints};
 }
 
 export function analyseFacade(f,basis,profiles,terms){
