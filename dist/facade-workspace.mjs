@@ -1,7 +1,7 @@
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
-const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','Résultats statiques 3D','Contrôle des profilés'];
+const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
 const maxAbs=values=>Math.max(0,...values.map(Math.abs));
@@ -80,7 +80,8 @@ export function mountCalculation(host,project,availableActions,save){
  const data=structuredClone(project.facadeStudies??{});
  let id=facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
  let selectedMember="";
- let step=0,selectedCase='',angle=35,effort='4',message='';
+ const selectedCases={ELU:'',ELS:''};
+ let step=0,angle=35,effort='4',message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
@@ -89,7 +90,7 @@ export function mountCalculation(host,project,availableActions,save){
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null};
- const changeElement=()=>{geometry=geometryView(project,element());selectedCase='';selectedMember='';};
+ const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';selectedMember='';};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
  const count=(key)=>study().cases.filter(c=>c.state===key).length;
@@ -205,12 +206,15 @@ export function mountCalculation(host,project,availableActions,save){
     return title+profilePlots+editor+(o.source?'<p>Justification des Rd · '+esc(o.source)+'</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
    }).join('');
  }
- function runSection(){
+ const resultState=()=>step===6?'ELS':'ELU';
+ const resultCases=kind=>study().cases.filter(c=>c.state===kind);
+ const activeCase=kind=>resultCases(kind).find(c=>c.id===selectedCases[kind])??resultCases(kind)[0];
+ function runSection(kind){
   let current;
   try{current=results()}catch(error){return '<p>'+esc(error.message)+'</p>';}
-  const c=study().cases.find(c=>c.id===selectedCase)??study().cases[0];
+  const c=activeCase(kind);
   displayedResult=c?run(c,current):null;
-  return properties()+(c?'<label class="field">Combinaison<select data-result-case>'+study().cases.map(r=>option(r.id,r.state+' · '+r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison ELU ou ELS.</p>');
+  return properties()+(c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
  }
  function report(){
   let out=geometryReport(project,element(),geometry);
@@ -219,13 +223,15 @@ export function mountCalculation(host,project,availableActions,save){
   try{
    const current=results();
    out+=section(tabs[3],distribution(current.basis));
-   out+=section(tabs[4],'<p>Ossature élastique 3D, nœuds rigides, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
+   out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, nœuds rigides, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
     table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)'],current.basis.members.map(m=>{
      const p=project.profiles.find(p=>p.id===m.ref),o=study().properties[m.ref]??{};
      return [m.name,o.E||p?.E,p?.area,[p?.iy,p?.iz].join(' / '),o.J||torsionConstant(p)];
-    }))+study().cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+resultView(c,run(c,current),current.basis,true)).join('')+
-    (study().cases.length?'':'<p>Aucune combinaison définie.</p>'));
+    })));
+   const resultReport=kind=>resultCases(kind).map(c=>'<h3>'+esc(c.name)+'</h3>'+resultView(c,run(c,current),current.basis,true)).join('')||'<p>Aucune combinaison '+kind+' définie.</p>';
+   out+=section(tabs[4],resultReport('ELU'));
    out+=section(tabs[5],checks(current,true));
+   out+=section(tabs[6],resultReport('ELS'));
   }catch(error){out+='<h2>Calcul incomplet</h2><p>'+esc(error.message)+'</p>';}
   printReport(project,'Rapport de calcul · '+label(element()),out);
  }
@@ -236,7 +242,7 @@ export function mountCalculation(host,project,availableActions,save){
     case 1:return actions();
     case 2:return cases();
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
-    case 4:return runSection();
+    case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
    }
   };
@@ -276,7 +282,7 @@ export function mountCalculation(host,project,availableActions,save){
    render();return;
   }
   if(t.hasAttribute('data-result-case')||t.hasAttribute('data-effort')){
-   if(t.hasAttribute('data-result-case'))selectedCase=t.value;
+   if(t.hasAttribute('data-result-case'))selectedCases[resultState()]=t.value;
    else effort=t.value;
    render();return;
   }
@@ -310,7 +316,7 @@ export function mountCalculation(host,project,availableActions,save){
  host.oninput=e=>{
   if(!e.target.hasAttribute('data-angle'))return;
   angle=Number(e.target.value);
-  const c=study().cases.find(c=>c.id===selectedCase)??study().cases[0];
+  const c=activeCase(resultState());
   const r=displayedResult;
   if(r?.value)host.querySelector('[data-facade-3d]').innerHTML=diagram(r.value,c.state==='ELS'?'ELS':effort,angle,project,viewOptions);
  };
