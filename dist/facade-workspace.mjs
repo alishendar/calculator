@@ -315,15 +315,24 @@ export function mountCalculation(host,project,availableActions,save){
   const names=globalEfforts?globalEffortNames:effortNames;
   const rows=basis.members.map(m=>{
    const pieces=value.pieces.filter(p=>p.member===m.id);
-   return [m.name,...(els?[0,1,2].map(i=>length(project,maxAbs(pieces.flatMap(p=>p.displacements.map(d=>d[i]))))):names.map((_,i)=>fmt(maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[i]))))))];
+   if(els){
+    const span=m.end-m.start;
+    const values=[0,1,2].map(i=>{
+     const displacement=maxAbs(pieces.flatMap(p=>p.displacements.map(d=>d[i])));
+     return [length(project,displacement),displacement>1e-12&&span>0?'L/'+fmt(span/displacement,0):'—'];
+    });
+    return [m.name,length(project,span),...values.flat()];
+   }
+   return [m.name,...names.map((_,i)=>fmt(maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[i])))))];
   });
   const mode=els?'ELS':effort;
   const view=angle;
   return (printing?'':'<div class="row"><label class="field">Angle de vue<input type="range" min="-180" max="180" value="'+angle+'" data-angle></label><label><input type="checkbox" data-axis="global" '+(viewOptions.global?'checked':'')+'> Repère global</label><label><input type="checkbox" data-axis="local" '+(viewOptions.local?'checked':'')+'> Repères locaux</label>'+(els?'<label class="field">Amplification ELS'+num(viewOptions.amplification,'data-amplification min="0" placeholder="Auto"')+'</label>':'')+
    (els?'':'<label class="field">Repère des efforts<select data-effort-frame>'+option('local','Local des barres',viewOptions.effortFrame)+option('global','Global X, Y, Z',viewOptions.effortFrame)+'</select></label><label class="field">Diagramme<select data-effort>'+names.map((e,i)=>option(String(i),e,effort)).join('')+'</select></label>')+'</div>')+
    '<div data-facade-3d>'+diagram(value,mode,view,project,viewOptions)+'</div>'+
-   '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['uX ('+u+')','uY ('+u+')','uZ ('+u+')']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
-   '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+(els?',ser':',d')+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))]));
+   '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['L ('+u+')','uX ('+u+')','Rapport X','uY ('+u+')','Rapport Y','uZ ('+u+')','Rapport Z']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
+   (els?'<p class="muted">L est la longueur de calcul du profilé. Chaque rapport L/n utilise le déplacement maximal absolu dans la direction indiquée, avec n arrondi à l’entier. Un tiret indique un déplacement nul ou négligeable.</p>':
+    '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+',d'+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))])));
  }
  function checks(basis,printing=false){
   if(!count('ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
