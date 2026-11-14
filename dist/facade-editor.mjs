@@ -202,7 +202,7 @@ function updateCut(key,value,model){
  host.querySelector('[data-facade-cuts]').outerHTML=cutOverlay(model,x=>ox+x*scale,y=>base-y*scale,ox,oy,W,base);
 }
 function cutSlider(key,extent,label,vertical=false){
- return '<input type="range" data-cut-slider="'+key+'" min="0" max="'+extent*perMetre+'" step="any" value="'+cutPosition(f[key],extent)/factor+'" aria-label="'+label+'" style="accent-color:#007f84;'+(vertical?'writing-mode:vertical-lr;direction:rtl;height:7rem':'width:100%')+'">';
+ return '<input type="range" data-cut-slider="'+key+'" min="0" max="'+extent*perMetre+'" step="any" value="'+cutPosition(f[key],extent)/factor+'" aria-label="'+label+'" '+(vertical?'class="facade-cut-slider-vertical"':'')+'>';
 }
 function cutControls(){
  return '<div class="pad facade-cut-controls">'+
