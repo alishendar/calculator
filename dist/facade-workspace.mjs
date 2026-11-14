@@ -386,7 +386,7 @@ export function mountCalculation(host,project,availableActions,save){
   try{
    const current=results();
    out+=section(tabs[3],distribution(current.basis,true));
-   out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, nœuds rigides, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
+   out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, jonctions selon les degrés de liberté définis, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
     table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)'],current.basis.members.map(m=>{
      const p=project.profiles.find(p=>p.id===m.ref);
      return [m.name,p?.E,p?.area,[p?.iy,p?.iz].join(' / '),torsionConstant(p)];

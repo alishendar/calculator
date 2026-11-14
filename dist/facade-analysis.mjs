@@ -214,6 +214,18 @@ export function analyseFacade(f,basis,profiles,terms){
   return nodes.length-1;
  };
  const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
+ const released=new Map();
+ let extraDofs=0;
+ const junctionDof=(m,n,i)=>{
+  const [,y,z]=nodes[n];
+  if(m.post||!close(m.at,z))return n*6+i;
+  const post=members.find(p=>p.post&&close(p.at,y)&&intersects(m,p));
+  const key=post&&post.id+'|'+m.id;
+  if(!key||!f.junctions?.[key]?.includes(locks[i]))return n*6+i;
+  const dof=key+'|'+i;
+  if(!released.has(dof))released.set(dof,extraDofs++);
+  return -(released.get(dof)+1);
+ };
  const supportOn=(m,a)=>close(m.at,m.post?a.x:a.y)||(m.post&&(m.id==='left'&&close(a.x,0)||m.id==='right'&&close(a.x,f.width)))||(!m.post&&(m.id==='bottom'&&close(a.y,0)||m.id==='top'&&close(a.y,f.height)));
  const position=(m,a)=>m.post?a.y:a.x;
  const endpoints=(m,a)=>Math.abs(position(m,a))<tolerance?m.start:close(position(m,a),m.post?f.height:f.width)?m.end:position(m,a);
@@ -221,17 +233,17 @@ export function analyseFacade(f,basis,profiles,terms){
   const candidates=members.filter(m=>supportOn(m,a)&&endpoints(m,a)>=m.start-tolerance&&endpoints(m,a)<=m.end+tolerance);
   if(!candidates.length)throw Error('Attache hors axe de profilé · '+a.name);
   const post=candidates.find(m=>m.post),rail=candidates.find(m=>!m.post);
-  if(post&&rail&&intersects(post,rail))return {...a,yModel:post.at,zModel:rail.at};
+  if(post&&rail&&intersects(post,rail))return {...a,yModel:post.at,zModel:rail.at,member:post};
   if(candidates.length!==1)throw Error('Position d’attache ambiguë · '+a.name);
   const [m]=candidates;
-  return {...a,yModel:m.post?m.at:endpoints(m,a),zModel:m.post?endpoints(m,a):m.at};
+  return {...a,member:m,yModel:m.post?m.at:endpoints(m,a),zModel:m.post?endpoints(m,a):m.at};
  });
  for(const m of members){
   const profile=profiles.find(p=>p.id===m.ref);
   let props;
   try{props=section(profile)}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
-  for(const l of loads.filter(l=>l.point))pointLoads.push({...l,node:m.post?node(m.at,l.start):node(l.start,m.at)});
+  for(const l of loads.filter(l=>l.point))pointLoads.push({...l,member:m,node:m.post?node(m.at,l.start):node(l.start,m.at)});
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
   for(const a of anchors){
    const at=m.post?a.yModel:a.zModel,p=m.post?a.zModel:a.yModel;
@@ -249,9 +261,17 @@ export function analyseFacade(f,basis,profiles,terms){
   }
  }
  if(nodes.length>180)throw Error('Le modèle dépasse la capacité de calcul de cette version (180 nœuds).');
- const K=matrix(nodes.length*6),F=Array(K.length).fill(0);
+ const anchorNodes=anchors.map(a=>nodes.findIndex(v=>close(v[1],a.yModel)&&close(v[2],a.zModel)));
  for(const p of pieces){
-  p.dofs=p.ends.flatMap(n=>locks.map((_,i)=>n*6+i));
+  const m=members.find(m=>m.id===p.member);
+  p.dofs=p.ends.flatMap(n=>locks.map((_,i)=>junctionDof(m,n,i)));
+ }
+ const pointDofs=pointLoads.map(l=>junctionDof(l.member,l.node,l.axis));
+ const anchorDofs=anchors.map((a,i)=>anchorNodes[i]<0?[]:locks.map((_,j)=>junctionDof(a.member,anchorNodes[i],j)));
+ const base=nodes.length*6, resolveDof=i=>i<0?base-i-1:i;
+ const K=matrix(base+extraDofs),F=Array(K.length).fill(0);
+ for(const p of pieces){
+  p.dofs=p.dofs.map(resolveDof);
   const kT=p.k.map(row=>row.map((_,i)=>dot(row,p.T.map(t=>t[i]))));
   p.dofs.forEach((r,i)=>{
    const column=p.T.map(t=>t[i]);
@@ -259,18 +279,19 @@ export function analyseFacade(f,basis,profiles,terms){
    p.dofs.forEach((c,j)=>{K[r][c]+=dot(column,kT.map(row=>row[j]))});
   });
  }
- for(const l of pointLoads)F[l.node*6+l.axis]+=l.value*terms[l.id];
+ pointLoads.forEach((l,i)=>{F[resolveDof(pointDofs[i])]+=l.value*terms[l.id]});
  const restrained=new Set();
- for(const a of anchors){
-  const n=node(a.yModel,a.zModel);
-  if(n*6>=K.length)throw Error('Attache non raccordée · '+a.name);
+ for(const [index,a] of anchors.entries()){
+  const n=anchorNodes[index];
+  if(n<0)throw Error('Attache non raccordée · '+a.name);
   const blocked=supportLocks(a).map(d=>locks.indexOf(d)).filter(i=>i>=0);
-  if(blocked.some(i=>restrained.has(n*6+i)))throw Error('Attaches superposées avec un même blocage · '+a.name);
-  blocked.forEach(i=>restrained.add(n*6+i));
-  supports.push({name:a.name,n,blocked});
+  const dofs=anchorDofs[index].map(resolveDof);
+  if(blocked.some(i=>restrained.has(dofs[i])))throw Error('Attaches superposées avec un même blocage · '+a.name);
+  blocked.forEach(i=>restrained.add(dofs[i]));
+  supports.push({name:a.name,n,blocked,dofs});
  }
  const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)));
- const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.n*6+i],u)-F[a.n*6+i]:0)}));
+ const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.dofs[i]],u)-F[a.dofs[i]]:0)}));
  for(const p of pieces){
   const d=p.T.map(row=>dot(row,p.dofs.map(i=>u[i])));
   const force=p.k.map((row,i)=>dot(row,d)-p.load[i]);
