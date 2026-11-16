@@ -3,15 +3,17 @@ export const sheetMaterials = [
   "name": "Acier",
   "rho": 7850,
   "lambda": 50,
-  "vaporTight": true,
-  "notes": "EN ISO 10456, tableau 3 : λ tabulé, μ = ∞ pour une tôle continue."
+  "mu": 1000000,
+  "metalReference": true,
+  "notes": "λ tabulé selon EN ISO 10456. Résistance à la vapeur reprise de l’exemple et modifiable."
  },
  {
   "name": "Aluminium",
   "rho": 2700,
   "lambda": 160,
-  "vaporTight": true,
-  "notes": "EN ISO 10456, tableau 3 : λ tabulé, μ = ∞ pour une tôle continue."
+  "sd": 1500,
+  "metalReference": true,
+  "notes": "λ tabulé selon EN ISO 10456. Résistance à la vapeur reprise de l’exemple et modifiable."
  },
  {
   "name": "Isover · PBF 030 · PB F 030, 60 × 100 cm",
