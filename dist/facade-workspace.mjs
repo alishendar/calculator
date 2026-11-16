@@ -159,16 +159,26 @@ function memberSituation(member,members,project){
 }
 
 function memberPlots(member,result,project){
- const spans=result.pieces.filter(p=>p.member===member.id);
+ const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
  const L=member.end-member.start;
  if(!spans.length||!(L>0))return '';
  const draw=(component)=>{
   const peak=maxAbs(spans.flatMap(p=>p.effortCurve.map(v=>v[component])));
   const x=s=>40+510*(s-member.start)/L,y=v=>62-(peak?v/peak*36:0);
-  const paths=spans.map(p=>p.effortCurve.map((v,i)=>x(p.start+p.L*i/16)+','+y(v[component])).join(' '));
-  return '<svg class="facade-profile-plot" viewBox="0 0 600 105" role="img" aria-label="'+effortNames[component]+' en fonction de x local"><path d="M40 62H550" stroke="#98a5a9"/>'+
-   paths.map(p=>'<polyline points="'+p+'" fill="none" stroke="#007f84" stroke-width="2"/>').join('')+
-   '<text x="40" y="16">'+effortNames[component]+' · |max| '+fmt(peak)+(component<3?' kN':' kN·m')+'</text><text x="40" y="90">0</text><text x="550" y="90" text-anchor="end">'+length(project,L)+' '+unit(project)+' → x local</text></svg>';
+  let path='',previousEnd;
+  for(const {start,L:length,effortCurve} of spans){
+   if(!effortCurve.length)continue;
+   const contiguous=previousEnd!==undefined&&Math.abs(start-previousEnd)<1e-7;
+   const last=effortCurve.length-1;
+   effortCurve.forEach((v,i)=>{
+    const position=i===0&&contiguous?previousEnd:start+length*(last?i/last:0);
+    path+=(i||contiguous?'L':'M')+x(position)+' '+y(v[component]);
+   });
+   previousEnd=start+length;
+  }
+  return '<svg class="facade-profile-plot" viewBox="0 0 600 123" role="img" aria-label="'+effortNames[component]+' en fonction de x local"><path d="M40 62H550" stroke="#98a5a9"/>'+
+   '<path d="'+path+'" fill="none" stroke="#007f84" stroke-width="2"/>'+
+   '<text x="40" y="20">'+effortNames[component]+' · |max| '+fmt(peak)+(component<3?' kN':' kN·m')+'</text><text x="40" y="117">0</text><text x="550" y="117" text-anchor="end">'+length(project,L)+' '+unit(project)+' → x local</text></svg>';
  };
  const directions=spans[0].T.slice(0,3).map(r=>r.slice(0,3).map(v=>fmt(v,3)).join(', '));
  return '<p>Axes locaux exprimés dans le repère global (X, Y, Z) · '+directions.map((v,i)=>['x','y','z'][i]+' = ('+v+')').join(' · ')+'</p><div class="facade-profile-plots">'+[0,1,2,3,4,5].map(draw).join('')+'</div>';
