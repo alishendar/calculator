@@ -61,7 +61,7 @@ input('siaCategory','Catégorie SIA 260 · tableau 2','select',{options:options(
  input('source','Provenance'),input('notes','Composition, couches et épaisseurs','textarea',req)
  ]},
  elements:{title:'Éléments',single:'Élément',fields:[
- input('name','Numéro de l’élément','text',req),input('elementName','Nom de l’élément'),input('definedAt','Date de définition','date'),input('kind','Type','select',{options:options('Panneau de façade','Poutre','Garde-corps','Verrière','Autre'),...req}),
+ input('name','Numéro de l’élément','text',req),input('elementName','Nom de l’élément'),input('definedAt','Date de définition','date'),input('kind','Type','select',{options:options('Panneau de façade','Poutre','Façade ventilée','Garde-corps','Verrière','Autre'),...req}),
  input('facade','Façade / niveau'),input('zone','Zone de charge','select',{lookup:'zones'}),
  input('width','Largeur (mm)','number',positive),input('height','Hauteur / longueur (mm)','number',positive),
  input('orientation','Orientations','compass'),input('profile','Profilé principal / montant','select',{lookup:'profiles'}),
@@ -90,7 +90,7 @@ const current=()=>state.projects.find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (page==='calcul-facade'||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -278,8 +278,8 @@ function loadAtelier(){
 }
 const homeTools=[
  ['Calcul statique des éléments de façade',10,'#calcul-facade'],
- ['Atelier poutres',2,'https://atelier-poutres-acier-prive.icyfir.chatgpt.site'],
- ['Façade ventilée',4,'https://facade-profils-plies-elastique.icyfir.chatgpt.site'],
+ ['Atelier poutres',2,'#atelier-poutres'],
+ ['Façade ventilée',4,'#atelier-ventile'],
  ['Contrôle des vitrages',5,'https://atelier-verre-sia-2057.bsp94.chatgpt.site'],
  ['Garde-corps',6],['Sous-constructions',7],['Tolérances et mouvements',8],['Physique du bâtiment',9]
 ];
@@ -306,6 +306,20 @@ function facadeCalculationMarkup(project){
    }));
   }catch(error){host.textContent='Impossible de charger le calcul de façade : '+error.message;}
  }
+const embeddedTools={
+ 'atelier-poutres':{kind:'Poutre',title:'Atelier poutres',url:'./atelier-poutres/index.html'},
+ 'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.icyfir.chatgpt.site/'}
+};
+function embeddedTool(page,p){
+ const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
+ const selected=records.find(e=>e.id===location.hash.split('/')[1])??records[0];
+ const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,lengthMm:selected.height}:{}).toString();
+ return '<h1>'+tool.title+'</h1>'+(p?'<section class="panel row between"><div class="row">'+
+  (records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
+  '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
+  (selected?'<div class="atelier-embed"><iframe title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
+  '<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>');
+}
  function render(){
  const p=current(), page=route();
  $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
@@ -316,6 +330,8 @@ function facadeCalculationMarkup(project){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
    '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div>';
+ }else if(embeddedTools[page]){
+  body=embeddedTool(page,p);
  }else if(page==='calcul-facade'){
   body=(p?.elements.some(e=>e.kind==='Panneau de façade')?'':'<h1>Calcul statique des éléments de façade</h1>')+
    (p?facadeCalculationMarkup(p):'<p>Sélectionne un projet actif pour accéder à ses façades.</p><button class="primary" data-new>Nouveau projet</button>');
@@ -326,7 +342,7 @@ function facadeCalculationMarkup(project){
   else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
   else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
   else if(page==='actions')body='';
-  else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière'].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps')+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière');
+  else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière','Poutre','Façade ventilée'].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps')+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière')+collection('elements',p,p.elements.filter(e=>e.kind==='Poutre'),'Poutres','Poutre')+collection('elements',p,p.elements.filter(e=>e.kind==='Façade ventilée'),'Façades ventilées','Façade ventilée');
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
@@ -563,7 +579,7 @@ async function openEditor(group,id,category,mode){
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
  const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
- const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
+ const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['secondary','fill'].includes(f.key))&&(elementType!=='Poutre'||f.key!=='width')&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
@@ -630,6 +646,7 @@ async function openEditor(group,id,category,mode){
   else saved=changeProject(x=>{if(id&&mode!=='duplicate')x[group][x[group].findIndex(r=>r.id===id)]=record;else x[group].push(record)});
   if(!saved){message(storageError);return}
   closeEditor();
+  if(group==='elements'&&embeddedTools[route()]?.kind===record.kind){location.hash=route()+'/'+record.id;return;}
   if(group==='new'&&route()!=='projet')location.hash='projet';
   render();
  };
@@ -658,6 +675,7 @@ $('main').addEventListener('click',e=>{
  else if(button.hasAttribute('data-new'))openEditor('new');
  else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id,button.dataset.category);
 });
+$('main').addEventListener('change',e=>{if(e.target.matches('[data-tool-element]'))location.hash=route()+'/'+e.target.value;});
 $('main').addEventListener('submit',e=>{
  if(e.target.id!=='project-form')return;
  e.preventDefault();

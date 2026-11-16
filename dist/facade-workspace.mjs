@@ -131,6 +131,20 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
   '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens.</p>';
 }
 
+function memberSituation(member,members,project){
+ const width=Math.max(...members.map(m=>m.post?m.at:m.end),1e-9);
+ const height=Math.max(...members.map(m=>m.post?m.end:m.at),1e-9);
+ const scale=Math.min(240/width,105/height);
+ const coordinate=(m,s)=>m.post?[30+m.at*scale,120-s*scale]:[30+s*scale,120-m.at*scale];
+ const frame=members.map(m=>{
+  const [x1,y1]=coordinate(m,m.start),[x2,y2]=coordinate(m,m.end);
+  const highlight=m.id===member.id;
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(highlight?'#bc1327':'#83959a')+'" stroke-width="'+(highlight?3:1.3)+'"/>';
+ }).join('');
+ return '<svg class="facade-member-position" viewBox="0 0 290 145" role="img" aria-label="Position de '+esc(member.name)+' dans l’élévation">'+frame+'<text x="30" y="139" font-size="10">Y → · Z ↑</text></svg>'+
+  '<p>'+ (member.post?'Y':'Z')+' = '+length(project,member.at)+' '+unit(project)+' · '+(member.post?'Z':'Y')+' de '+length(project,member.start)+' à '+length(project,member.end)+' '+unit(project)+'</p>';
+}
+
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id);
  const L=member.end-member.start;
@@ -144,7 +158,7 @@ function memberPlots(member,result,project){
    '<text x="40" y="16">'+effortNames[component]+' · |max| '+fmt(peak)+(component<3?' kN':' kN·m')+'</text><text x="40" y="90">0</text><text x="550" y="90" text-anchor="end">'+length(project,L)+' '+unit(project)+' → x local</text></svg>';
  };
  const directions=spans[0].T.slice(0,3).map(r=>r.slice(0,3).map(v=>fmt(v,3)).join(', '));
- return '<p>Axes locaux exprimés dans le repère global (X, Y, Z) · '+directions.map((v,i)=>['x','y','z'][i]+' = ('+v+')').join(' · ')+'</p><div class="facade-profile-plots">'+[4,5,1,2].map(draw).join('')+'</div>';
+ return '<p>Axes locaux exprimés dans le repère global (X, Y, Z) · '+directions.map((v,i)=>['x','y','z'][i]+' = ('+v+')').join(' · ')+'</p><div class="facade-profile-plots">'+[0,1,2,3,4,5].map(draw).join('')+'</div>';
 }
 
 export function mountCalculation(host,project,availableActions,save){
@@ -183,7 +197,7 @@ export function mountCalculation(host,project,availableActions,save){
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null,effortFrame:'local'};
- const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';selectedMember='';distributionCase='';};
+ const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';distributionCase='';};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
  const count=(key)=>study().cases.filter(c=>c.state===key).length;
@@ -354,16 +368,18 @@ export function mountCalculation(host,project,availableActions,save){
   const resistanceNames=['Nt','Nc','Vy','Vz','Mt','My','Mz'];
   const units=['kN','kN','kN','kN','kN·m','kN·m','kN·m'];
   const members=basis.basis.members;
-  const shown=printing?members:[members.find(m=>m.id===selectedMember)??members[0]].filter(Boolean);
-  const picker=printing?'':'<label class="field">Montant ou traverse<select data-check-member>'+members.map(m=>option(m.id,m.name,shown[0]?.id)).join('')+'</select></label>';
-  return picker+'<p><strong>SIA 263 · construction en acier.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
+  return '<p><strong>SIA 263 · construction en acier.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
    broken.map(([c,r])=>'<p>'+esc(c.name+' · '+r.error)+'</p>').join('')+
-   shown.map(m=>{
+   '<div class="facade-member-recaps">'+members.map(m=>{
     const p=project.profiles.find(p=>p.id===m.ref);
-    const title='<h3>'+esc(m.name+' · '+(p?.name??'Profilé à définir'))+'</h3>';
+    const title='<article class="facade-member-recap"><h3>'+esc(m.name)+'</h3><h4>Situation de la barre</h4>'+
+     memberSituation(m,members,project)+
+     table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
+     '<h4>Diagrammes des efforts</h4>';
+
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
-    if(!capacity)return title+profilePlots+'<p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p>';
+    if(!capacity)return title+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
@@ -372,7 +388,7 @@ export function mountCalculation(host,project,availableActions,save){
      const ratio=critical&&rd>0?critical.d/rd:null;
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
     });
-    return title+profilePlots+'<p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
+    return title+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
    }).join('');
  }
  const resultState=()=>step===6?'ELS':'ELU';
