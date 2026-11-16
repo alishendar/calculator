@@ -213,6 +213,7 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 
 .profile-studio-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 
-.profile-list-name:has(.profile-list-dxf){display:flex;align-items:center;gap:12px;min-width:0}
-.profile-list-dxf{flex:0 0 44px}
-.profile-list-dxf .dxf-thumbnail{width:44px;height:52px}
+.profile-list-row>.profile-list-dxf{width:min(32vw,160px);min-width:0}
+.profile-list-row .profile-list-dxf .dxf-thumbnail{width:100%;height:105px}
+
+.old-profile-filters{margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
