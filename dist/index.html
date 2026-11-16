@@ -350,7 +350,12 @@ const embeddedTools={
 };
 window.addEventListener('message',event=>{
  const frame=$('sottas-beam-frame');
- if(frame&&event.source===frame.contentWindow&&event.origin===location.origin&&event.data?.type==='sottas-beam-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(500,event.data.height)+'px';
+ if(!frame||event.source!==frame.contentWindow||event.origin!==location.origin)return;
+ if(event.data?.type==='sottas-beam-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(500,event.data.height)+'px';
+ if(event.data?.type==='sottas-beam-profiles-ready'){
+  const records=(current()?.profiles??[]).filter(p=>['isolants-standard','isolants-specifiques','sottas-50'].includes(libraryCategory('profiles',p)));
+  event.source.postMessage({type:'sottas-beam-profiles',records},location.origin);
+ }
 });
 window.addEventListener('message',async event=>{
  const frame=$('sottas-ventile-frame');

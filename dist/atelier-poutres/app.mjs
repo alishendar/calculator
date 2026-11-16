@@ -1,3 +1,4 @@
+import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
 import{installCases,populateCases,readCases,renderCases,actionFields,readAction,syncAction,prepareActions}from'./load-cases-ui.mjs';
 import{newAction}from'./actions.mjs';
@@ -13,12 +14,27 @@ import {checkSIA,defaultDesign} from './sia.mjs';
 const $=id=>document.getElementById(id),put=(id,v)=>{$(id).textContent=v;},attr=(el,k,v)=>el.setAttribute(k,String(v));
 const fmt=(n,d=2)=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:d}).format(Math.abs(n)<1e-10?0:n),sgn=(n,d=2)=>(n>1e-10?'+':'')+fmt(n,d);
 const numeric=el=>el.value.trim()===''?NaN:Number(el.value),stateKeys=['L','E','fy','nu','rho'],sectionKeys=['Iy','Iz','Wy','Wz','A','h','b','tw','tf','t','r','ri','K','Iyz'];
+let projectProfiles=[],libraryReceived=false;
+const projectFamily=record=>record.category==='sottas-50'?projectFamilies[1]:projectFamilies[0];
 const params=new URLSearchParams(location.search),elementKey=params.get('sottasElement');
 const saveKey=elementKey?'atelier-poutres-v2:'+elementKey:'atelier-poutres-v2';let state=defaultModel(),calculation,kit,x=3,side='right',plane='3D',charts=[],selected={y:0,z:0},camera=null,combinedProjection,toastTimer,rafPending=false;
 installStability(()=>recalculate(),(pos,sd)=>{$('cut-choice').value='manual';x=pos;side=sd;$('side').value=sd;inspect();$('section-combined').scrollIntoView({behavior:'smooth',block:'center'});},()=>state);
 installExtensions(()=>recalculate(),p=>{invalidateStability();state.section=p;state.profile='custom';$('family').value='Tôle pliée';fillProfiles();$('profile').value='custom';sectionKeys.forEach(k=>$(k).value=p[k]??0);$('shape').value='FOLD';applyMaterial(false);recalculate();});
 installCases(()=>recalculate(),()=>state);
 installTransparency();
+for(const family of projectFamilies)$('family').append(new Option(family,family));
+$('shape').append(new Option('Profilé du projet','PROJECT'));
+$('shape').querySelector('[value=PROJECT]').disabled=true;
+$('material').append(new Option('Matière du profilé du projet','project'));
+$('material').querySelector('[value=project]').disabled=true;
+if(window.parent!==window){
+ window.addEventListener('message',event=>{
+  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='sottas-beam-profiles'||!Array.isArray(event.data.records))return;
+  projectProfiles=event.data.records;libraryReceived=true;
+  if(projectFamilies.includes($('family').value)){fillProfiles();recalculate();}
+ });
+ window.parent.postMessage({type:'sottas-beam-profiles-ready'},location.origin);
+}
 const beamLayout=document.querySelector('.beam-layout');
 const assignPane=(pane,selectors)=>document.querySelectorAll(selectors).forEach(panel=>panel.dataset.beamPane=pane);
 assignPane('general','#parameters > .input-panel:not(.design-input,.stability-input,.classification-input,.classification-report,.torsion-panel), .oriented-panel');
@@ -51,13 +67,23 @@ function fillProfiles(){
  const family=$('family').value,tokens=$('profile-filter').value.trim().replaceAll(',','.').toLowerCase().split(/\s+/).filter(Boolean),previous=$('profile').value||state.profile;
  const fold=document.querySelector('.fold-panel');
  if(fold)fold.hidden=family!=='Tôle pliée';
+ if(projectFamilies.includes(family)){
+  const available=projectProfiles.filter(record=>projectFamily(record)===family&&
+   (projectProfileKey(record)===previous||tokens.every(token=>record.name.toLowerCase().includes(token))));
+  const options=available.map(record=>new Option(record.name,projectProfileKey(record)));
+  const cached=!libraryReceived&&state.section?.family===family&&state.profile?.startsWith('sottas:')?new Option(state.section.name,state.profile):null;
+  $('profile').replaceChildren(new Option(options.length?'Choisir un profilé prédéfini':'Aucun profilé de cette famille', ''),...options,...(cached?[cached]:[]));
+  if(options.some(option=>option.value===previous)||cached?.value===previous)$('profile').value=previous;
+  put('profile-note',options.length?'Section issue de la bibliothèque du projet.':family==='SOTTAS 50'?'Les références apparaîtront ici après ajout de la base SOTTAS 50.':'Ajoutez un profilé isolant dans Profilés et remplissages.');
+  return;
+ }
  const names=Object.keys(profiles).filter(name=>profiles[name].family===family&&tokens.every(t=>name.toLowerCase().includes(t)));
  if(profiles[previous]&&profiles[previous].family===family&&!names.includes(previous))names.unshift(previous);
  $('profile').replaceChildren(...names.map(name=>{const o=document.createElement('option');o.value=o.textContent=name;return o;}));
  const custom=document.createElement('option');custom.value='custom';custom.textContent='Valeurs personnalisées';$('profile').append(custom);
  if(names.includes(previous)||previous==='custom')$('profile').value=previous;
 }
-function shapeVisibility(){const shape=$('shape').value;$('i-dimensions').hidden=shape!=='I';$('tube-dimensions').hidden=['I','RECT','FOLD'].includes(shape);$('rotate-flat').hidden=shape!=='RECT';$('radius-dimensions').hidden=['CHS','RECT','FOLD'].includes(shape);$('inner-radius-label').hidden=shape!=='RHS';$('b').readOnly=shape==='CHS';}
+function shapeVisibility(){const shape=$('shape').value;$('i-dimensions').hidden=shape!=='I';$('tube-dimensions').hidden=['I','RECT','FOLD','PROJECT'].includes(shape);$('rotate-flat').hidden=shape!=='RECT';$('radius-dimensions').hidden=['CHS','RECT','FOLD','PROJECT'].includes(shape);$('inner-radius-label').hidden=shape!=='RHS';$('b').readOnly=shape==='CHS';}
 function numericField(label,key,value,unit){return `<label>${label}<span class="field"><input data-field="${key}" type="number" step="any" value="${Number.isFinite(value)?value:''}" required><span>${unit}</span></span></label>`;}
 function loadRow(l,index,type){
  const row=document.createElement('div');row.className='load-card';row.dataset.type=type;
@@ -100,20 +126,42 @@ function applyMaterial(full=true){const key=$('material').value,m=materialData[k
 function loadComponents(){for(const type of ['points','distributed'])[...$(type).querySelectorAll('.load-card')].forEach((row,i)=>{const l=state[type][i],u=type==='points'?'kN':'kN/m',U=vector(l.m*l.gammaU,l.alpha,l.beta),S=vector(l.m*l.psiS,l.alpha,l.beta);row.querySelector('.components').textContent=`ELU (${fmt(l.gammaU,4)}) : X ${sgn(U.X,3)} · Y ${sgn(U.Y,3)} · Z ${sgn(U.Z,3)} ${u} ; ELS (${fmt(l.psiS,4)}) : X ${sgn(S.X,3)} · Y ${sgn(S.Y,3)} · Z ${sgn(S.Z,3)} ${u}`;});}
 function recalculate(){
  syncStabilityVisibility();
- let s=read();if(!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=validate(s);let solved;if(!errors.length)try{solved=solve(s);solved.service=solve({...s,limitState:'ELS'});}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ let profileError='';
+ const key=$('profile').value;
+ if(projectFamilies.includes($('family').value)){
+  const record=projectProfiles.find(record=>projectProfileKey(record)===key);
+  if(record)try{
+   const imported=projectSection(record,numeric($('L')));
+   state.section=imported.section;
+   $('shape').value='PROJECT';$('material').value='project';
+   $('material').querySelector('[value=project]').textContent=imported.materialLabel;
+   for(const name of ['E','rho','nu'])$(name).value=Number.isFinite(imported[name])?imported[name]:'';
+   $('fy').value='';
+   for(const name of sectionKeys)$(name).value=Number.isFinite(imported.section[name])?imported.section[name]:'';
+  }catch(error){profileError=error.message;}
+  else if(libraryReceived||!key)profileError='Choisissez un profilé de cette famille dans la bibliothèque du projet.';
+ }
+ let s=read();
+ const fromProject=s.section.shape==='PROJECT';
+ document.body.classList.toggle('beam-project-properties',fromProject);
+ for(const id of [...sectionKeys,'E','rho','nu'])$(id).readOnly=fromProject||id==='b'&&s.section.shape==='CHS';
+ $('material').disabled=fromProject;
+ $('shape').disabled=fromProject;
+ if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(s);solved.service=solve({...s,limitState:'ELS'});}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
  if(errors.length){$('errors').replaceChildren();const title=document.createElement('strong');title.textContent='Corrigez les paramètres pour relancer le calcul.';const ul=document.createElement('ul');errors.forEach(e=>ul.append(issueElement(e,s)));$('errors').append(title,ul);put('saved-status','Les paramètres incomplets ne sont pas enregistrés.');return;}
  const shapeChanged=JSON.stringify(s.section)!==JSON.stringify(state.section)||!kit;
- state=s;calculation=solved;if(shapeChanged)kit=createStressKit(s.section);x=Math.max(0,Math.min(s.L,x));$('inspect').max=s.L;$('inspect').step=s.L/10000;$('inspect-exact').max=s.L;
+ state=s;calculation=solved;if(fromProject)kit=null;else if(shapeChanged)kit=createStressKit(s.section);x=Math.max(0,Math.min(s.L,x));$('inspect').max=s.L;$('inspect').step=s.L/10000;$('inspect-exact').max=s.L;
  const p=s.section,r=calculation;shapeVisibility();loadComponents();$('material-form-label').hidden=!s.material.startsWith('1.');
  const cat=profiles[s.profile];put('profile-note',cat?.family==='FLA'?`C5 2007 · p. 66 : dimensions b×t et masse. J calculé par série de Saint-Venant (non tabulé). A=b·h, Iy=b·h³/12, Iz=h·b³/12, Wy=b·h²/6, Wz=h·b²/6 (conversion mm→cm). Section à plat à la sélection ; le bouton 90° permet de la mettre sur chant.`:cat?`C5 2007 · p. ${cat.page}${cat.shape==='I'?`–${cat.page+1}`:''} · dimensions en mm · A, I et W élastiques tabulés.`:'Valeurs personnalisées : contrôlez la cohérence des dimensions, de A, de I et de W.');
- const ey=p.Iy/p.Wy*10,ez=p.Iz/p.Wz*10;put('section-consistency',`Iy/Wy = ${fmt(ey)} mm (h/2 = ${fmt(p.h/2)}) ; Iz/Wz = ${fmt(ez)} mm (b/2 = ${fmt(p.b/2)}).`);
- const fyRef=yieldStrength(s.material,p,s.materialForm);put('material-note',`${['S235','S355'].includes(s.material)?'fy nominal constant · hypothèse choisie':s.material.startsWith('1.')?'Rp0,2 de référence selon le produit':'f0 selon produit / état'} : ${fmt(fyRef)} MPa. Valeur utilisée comme repère : ${fmt(s.fy)} MPa.`);
+ const ey=p.Iy/p.Wy*10,ez=p.Iz/p.Wz*10;put('section-consistency',fromProject?'Données de section reprises de la fiche SOTTAS.':`Iy/Wy = ${fmt(ey)} mm (h/2 = ${fmt(p.h/2)}) ; Iz/Wz = ${fmt(ez)} mm (b/2 = ${fmt(p.b/2)}).`);
+ if(fromProject){put('profile-note',p.name+' · Fiche du projet'+(p.connection?' · '+p.connection.method+' · L = '+fmt(s.L,3)+' m':''));}
+ const fyRef=yieldStrength(s.material,p,s.materialForm);put('material-note',fromProject?'Propriétés du profilé du projet. Les résultats couvrent les efforts et déplacements. Le contrôle de résistance de cette section reste à faire.':`${['S235','S355'].includes(s.material)?'fy nominal constant · hypothèse choisie':s.material.startsWith('1.')?'Rp0,2 de référence selon le produit':'f0 selon produit / état'} : ${fmt(fyRef)} MPa. Valeur utilisée comme repère : ${fmt(s.fy)} MPa.`);
  put('rigidity',`EIy = ${fmt(r.EIy)} ; EIz = ${fmt(r.EIz)} kN·m². G≈${fmt(s.E/(2*(1+s.nu)))} MPa (E/2(1+ν)). Poids propre indicatif : ${fmt(p.A*1e-4*s.rho*9.80665/1000,4)} kN/m (à ajouter dans q si souhaité).`);
  $('reactions').replaceChildren(...r.reactions.map(v=>{const card=document.createElement('div');const title=document.createElement('small');title.textContent=`${v.label} · x = ${fmt(v.a,3)} m · ${supportTypes[v.type]?.label??'Personnalisé'}`;const force=document.createElement('strong');force.textContent=`Rx ${sgn(v.X)} · Ry ${sgn(v.Y)} · Rz ${sgn(v.Z)} kN`;const moment=document.createElement('span');moment.textContent=`Mx ${sgn(v.MX)} · My ${sgn(v.MY)} · Mz ${sgn(v.MZ)} kNm`;card.append(title,force,moment);return card;}));
  const maxResidual=Math.max(...Object.values(r.residual).map(Math.abs));put('balance',maxResidual<1e-6?'Équilibre vérifié':'Résidu à examiner');put('residual',`Max. |ΣF| = ${fmt(Math.max(...['X','Y','Z'].map(k=>Math.abs(r.residual[k]))),8)} kN ; |ΣM| = ${fmt(Math.max(Math.abs(r.residual.Mx),Math.abs(r.residual.My),Math.abs(r.residual.Mz)),8)} kNm`);
- const e=r.extrema,es=r.service.extrema;$('maxM').innerHTML=`My ${fmt(Math.abs(e.My.My))}<br>Mz ${fmt(Math.abs(e.Mz.Mz))} <small>kNm</small>`;put('maxM-x',`x = ${fmt(e.My.x,3)} / ${fmt(e.Mz.x,3)} m`);$('maxD').innerHTML=`${fmt(es.deflection.deflection)} <em>mm</em>`;put('maxD-x',`ELS · √(uy² + uz²) · x = ${fmt(es.deflection.x,3)} m`);$('maxS').innerHTML=`${fmt(e.normal.normal.abs)} <em>MPa</em>`;put('maxS-x',`Recherche numérique · x = ${fmt(e.normal.x,3)} m`);
- put('conversions',`A = ${fmt(p.A*100)} mm² ; Iy = ${fmt(p.Iy*1e4)} mm⁴ ; Iz = ${fmt(p.Iz*1e4)} mm⁴ ; Wy = ${fmt(p.Wy*1000)} mm³ ; Wz = ${fmt(p.Wz*1000)} mm³.`);put('shear-properties',`Inerties géométriques utilisées pour Jourawski : Iy,géom ≈ ${fmt(kit.Z.inertia/1e4)} cm⁴ ; Iz,géom ≈ ${fmt(kit.Y.inertia/1e4)} cm⁴.`);put('axial-displacement',`Déplacement axial ELS à l’extrémité x=L : ux(L) = ${sgn(r.service.axialDisplacement,4)} mm ; positif : vers +X.`);
- renderCases(s,r);renderExtensions(s,r);renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);renderBeam();renderPlots();if(!contains(p,selected.y,selected.z))chooseFibre(false);inspect();
+ const e=r.extrema,es=r.service.extrema;$('maxM').innerHTML=`My ${fmt(Math.abs(e.My.My))}<br>Mz ${fmt(Math.abs(e.Mz.Mz))} <small>kNm</small>`;put('maxM-x',`x = ${fmt(e.My.x,3)} / ${fmt(e.Mz.x,3)} m`);$('maxD').innerHTML=`${fmt(es.deflection.deflection)} <em>mm</em>`;put('maxD-x',`ELS · √(uy² + uz²) · x = ${fmt(es.deflection.x,3)} m`);$('maxS').innerHTML=`${fromProject?'—':fmt(e.normal.normal.abs)} <em>MPa</em>`;put('maxS-x',`Recherche numérique · x = ${fmt(e.normal.x,3)} m`);
+ put('conversions',`A = ${fmt(p.A*100)} mm² ; Iy = ${fmt(p.Iy*1e4)} mm⁴ ; Iz = ${fmt(p.Iz*1e4)} mm⁴ ; Wy = ${fmt(p.Wy*1000)} mm³ ; Wz = ${fmt(p.Wz*1000)} mm³.`);put('shear-properties',`Inerties géométriques utilisées pour Jourawski : Iy,géom ≈ ${fmt(kit?.Z.inertia/1e4)} cm⁴ ; Iz,géom ≈ ${fmt(kit?.Y.inertia/1e4)} cm⁴.`);put('axial-displacement',`Déplacement axial ELS à l’extrémité x=L : ux(L) = ${sgn(r.service.axialDisplacement,4)} mm ; positif : vers +X.`);
+ renderCases(s,r);renderExtensions(s,r);if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
  try{localStorage.setItem(saveKey,JSON.stringify(s));put('saved-status','Calcul enregistré dans ce navigateur.');}catch{put('saved-status','Calcul actif ; enregistrement local indisponible.');}
 }
 function renderSIA(){
@@ -170,7 +218,7 @@ const detailSpecs=[['T','T · torsion','τT · Saint-Venant','Cisaillements de t
 for(const [kind,title,formula,note]of detailSpecs){const card=document.createElement('article');card.className=`stress-detail ${kind==='vm'?'vm-card':''}`;card.innerHTML=`<header>${title}<span id="peak-${kind}"></span></header><canvas id="section-${kind}" width="340" height="285" role="img" aria-label="Section 3D : ${title}"></canvas><code>${formula}</code><p>${note}</p><div class="mini-legend"><span>${kind==='vm'?'0':'−'}</span><span id="legend-${kind}"></span><span>${kind==='vm'?'max.':'+'}</span></div>`;$('stress-details').append(card);}
 function chooseFibre(update=true){const p=state.section;selected=p.shape==='FOLD'?{y:p.midline[0][0],z:p.midline[0][1]}:p.shape==='RECT'?{y:0,z:0}:p.shape==='I'?{y:p.b*.3,z:p.h/2-p.tf/2}:{y:0,z:p.h/2-p.t/2};$('probe-y').value=selected.y;$('probe-z').value=selected.z;if(update)renderSurfaces();}
 function inspect(){
- if(!calculation||$('calculation-results').hidden)return;const auto=$('cut-choice').value!=='manual'?criticalStation(state,calculation,$('cut-choice').value):null;if(auto){x=auto.x;side=auto.side;$('side').value=side;}x=Math.max(0,Math.min(state.L,x));const f=calculation.at(x,side),fs=calculation.service.at(x,side);$('inspect').value=x;$('inspect-exact').value=Number(x.toFixed(6));attr($('inspect-exact'),'aria-invalid',false);put('inspection-note',auto?`${auto.criterion} : x=${fmt(x,4)} m, ${side==='left'?'x⁻':'x⁺'}. La position est actualisée après chaque calcul. Une saisie de x repasse en mode manuel.`:'Aux sauts et appuis intermédiaires, choisissez x⁻ ou x⁺. Aux extrémités : coupe intérieure à la poutre.');state.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};put('stress-x',`${fmt(x,3)} m (${f.side==='right'?'x⁺':'x⁻'})`);
+ if(!calculation||$('calculation-results').hidden)return;const auto=kit&&$('cut-choice').value!=='manual'?criticalStation(state,calculation,$('cut-choice').value):null;if(auto){x=auto.x;side=auto.side;$('side').value=side;}x=Math.max(0,Math.min(state.L,x));const f=calculation.at(x,side),fs=calculation.service.at(x,side);$('inspect').value=x;$('inspect-exact').value=Number(x.toFixed(6));attr($('inspect-exact'),'aria-invalid',false);put('inspection-note',auto?`${auto.criterion} : x=${fmt(x,4)} m, ${side==='left'?'x⁻':'x⁺'}. La position est actualisée après chaque calcul. Une saisie de x repasse en mode manuel.`:'Aux sauts et appuis intermédiaires, choisissez x⁻ ou x⁺. Aux extrémités : coupe intérieure à la poutre.');state.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};put('stress-x',`${fmt(x,3)} m (${f.side==='right'?'x⁺':'x⁻'})`);
  for(const c of charts){const svg=c.row.querySelector('svg'),line=svg.querySelector('.plot-cursor'),dot=svg.querySelector('.plot-dot');attr(line,'x1',c.X(x));attr(line,'x2',c.X(x));attr(dot,'cx',c.X(x));attr(dot,'cy',c.Y((['uy','uz','phi'].includes(c.key)?fs:f)[c.key]));c.row.querySelector('.plot-value').innerHTML=`${sgn((['uy','uz','phi'].includes(c.key)?fs:f)[c.key],3)} <small>${c.unit} · + ${c.direction===1?'↓':'↑'}</small>`;}
  if(plane==='3D'){renderBeam();scheduleSurfaces();return;}const px=70+860*x/state.L;attr($('beam-cursor'),'x1',px);attr($('beam-cursor'),'x2',px);attr($('beam-dot'),'cx',px);scheduleSurfaces();
 }
@@ -197,8 +245,8 @@ $('parameters').addEventListener('input',e=>{
 });
 for(const id of ['section-class','section-method','loads-Ed','net-section'])$(id).addEventListener('change',recalculate);
 $('profile-filter').addEventListener('input',fillProfiles);
-$('family').addEventListener('change',()=>{$('profile-filter').value='';$('profile').value='';const previous=state.profile;state.profile='';fillProfiles();state.profile=previous;if($('profile').value!=='custom')selectProfile();});
-function selectProfile(){invalidateStability();const name=$('profile').value,p=profiles[name];if(p){state.section={...p};state.profile=name;sectionKeys.forEach(k=>{$(k).value=p[k]??0;});$('shape').value=p.shape;if(!state.fyManual)$('fy').value=yieldStrength($('material').value,p,$('materialForm').value);}recalculate();}
+$('family').addEventListener('change',()=>{$('profile-filter').value='';$('profile').value='';const previous=state.profile;state.profile='';fillProfiles();state.profile=previous;selectProfile();});
+function selectProfile(){invalidateStability();const name=$('profile').value,p=profiles[name]??(name==='custom'&&state.section.shape==='PROJECT'?profiles['HEB 200']:null);if(p){if($('material').value==='project'){$('material').value='S235';applyMaterial(true);}state.section={...p};state.profile=name;sectionKeys.forEach(k=>{$(k).value=p[k]??0;});$('shape').value=p.shape;if(!state.fyManual)$('fy').value=yieldStrength($('material').value,p,$('materialForm').value);}recalculate();}
 $('rotate-flat').addEventListener('click',()=>{invalidateStability();const p=read().section;for(const [a,b]of [['h','b'],['Iy','Iz'],['Wy','Wz']]){$(a).value=p[b];$(b).value=p[a];}recalculate();});
 $('profile').addEventListener('change',selectProfile);
 $('shape').addEventListener('change',()=>{invalidateStability();$('profile').value='custom';shapeVisibility();recalculate();});
@@ -217,7 +265,7 @@ for(const button of document.querySelectorAll('[data-example]'))button.addEventL
 $('export').addEventListener('click',()=>{
  if(!calculation||validate(read()).length)return;const r=calculation,s=state,positions=new Set(r.breaks);for(let i=0;i<=240;i++)positions.add(s.L*i/240);
  const lines=['# Atelier poutres - flexion biaxiale',`# Model_JSON=${JSON.stringify(s)}`,`# Axes=X_longitudinal;Y_largeur;Z_vers_le_haut;N_positif_traction;Axial_via_charges_X`,`# Load_factors=${JSON.stringify(r.loadFactors??[])}`,`# Load_level=ELU_forces_stresses;ELS_displacements`,`# Section_classification=${JSON.stringify(r.classification??{})}`,`# Section_checks=${JSON.stringify(r.sia?.rows??[])}`,`# Plastic_section=${JSON.stringify(r.sia?.plastic?{moduli:r.sia.moduli,capacities:r.sia.plasticCapacities,eta:r.sia.etaPlastic,terms:r.sia.plasticTerms,normativeComplete:false,systemPlastic:false}:null)}`,`# SIA_263_reservations=${JSON.stringify(r.sia?.issues??[])}`,`# Stability_checks=${JSON.stringify(r.stability??{},(key,value)=>typeof value==='number'&&!Number.isFinite(value)?String(value):value)}`,`# Reactions_globales_JSON=${JSON.stringify(r.reactions)}`,`# Point_sonde_y_mm=${selected.y};z_mm=${selected.z}`,'x_m;cote;N_kN;Vy_kN;Vz_kN;My_kNm;Mz_kNm;uy_ELS_mm;uz_ELS_mm;fleche_resultante_ELS_mm;T_kNm;phi_ELS_deg;sigma_min_MPa;sigma_max_MPa;sonde_dans_matiere;sigmaNx_sonde_MPa;sigmaMy_sonde_MPa;sigmaMz_sonde_MPa;sigmaX_sonde_MPa;tauXY_sonde_MPa;tauXZ_sonde_MPa;VM_sonde_MPa'];
- for(const pos of [...positions].sort((a,b)=>a-b))for(const sd of r.breaks.includes(pos)&&pos>0&&pos<s.L?['left','right']:['right']){const f=r.at(pos,sd),fs=r.service.at(pos,sd),inside=contains(s.section,selected.y,selected.z),v=inside?kit.stress(f,selected.y,selected.z):{};lines.push([pos,f.side,...['N','Vy','Vz','My','Mz','uy','uz','deflection','T','phi'].map(k=>(['uy','uz','deflection','phi'].includes(k)?fs:f)[k]),f.normal.min,f.normal.max,inside,...['N','My','Mz','sigma','shearY','shearZ','vm'].map(k=>v[k]??'')].join(';'));}
+ for(const pos of [...positions].sort((a,b)=>a-b))for(const sd of r.breaks.includes(pos)&&pos>0&&pos<s.L?['left','right']:['right']){const f=r.at(pos,sd),fs=r.service.at(pos,sd),inside=!!kit&&contains(s.section,selected.y,selected.z),v=inside?kit.stress(f,selected.y,selected.z):{};lines.push([pos,f.side,...['N','Vy','Vz','My','Mz','uy','uz','deflection','T','phi'].map(k=>(['uy','uz','deflection','phi'].includes(k)?fs:f)[k]),f.normal.min,f.normal.max,inside,...['N','My','Mz','sigma','shearY','shearZ','vm'].map(k=>v[k]??'')].join(';'));}
  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='atelier-poutres-biaxial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('CSV préparé : paramètres, composantes, efforts, flèches et contraintes au point sondé.');
 });
 $('print').addEventListener('click',()=>{const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);sections.forEach(d=>d.open=true);const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);window.removeEventListener('afterprint',restore);};window.addEventListener('afterprint',restore);window.print();});

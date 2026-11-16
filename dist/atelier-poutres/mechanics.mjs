@@ -46,16 +46,16 @@ export function validate(s){
  const errors=[],ok=n=>typeof n==='number'&&Number.isFinite(n),p=s?.section;
  if(!s||!p)return ['Données du modèle ou de la section manquantes.'];
  if(!ok(s.L)||s.L<=0||s.L>1000)errors.push('L doit être strictement positive et au plus égale à 1 000 m.');
- for(const k of ['E','fy','rho'])if(!ok(s[k])||s[k]<=0||s[k]>1e12)errors.push(`${k} doit être strictement positif (maximum 10¹²).`);
+ for(const k of (p.shape==='PROJECT'?['E','rho']:['E','fy','rho']))if(!ok(s[k])||s[k]<=0||s[k]>1e12)errors.push(`${k} doit être strictement positif (maximum 10¹²).`);
  const matRef=materialReference(s.material,p,s.materialForm);if(matRef&&!matRef.valid&&!s.fyManual)errors.push(matRef.note+' Saisissez fy sur certificat pour poursuivre le calcul élastique.');
 
  if(!ok(s.nu)||s.nu<0||s.nu>=.5)errors.push('ν doit être compris entre 0 et 0,5 (0,5 exclu).');
- for(const k of ['A','Iy','Iz','Wy','Wz','h','b'])if(!ok(p[k])||p[k]<=0||p[k]>1e12)errors.push(`Section : ${k} doit être strictement positif (maximum 10¹²).`);
- if(!['I','CHS','RHS','RECT','FOLD'].includes(p.shape))errors.push('Géométrie de section inconnue.');
+ for(const k of (p.shape==='PROJECT'?['A','Iy','Iz']:['A','Iy','Iz','Wy','Wz','h','b']))if(!ok(p[k])||p[k]<=0||p[k]>1e12)errors.push(`Section : ${k} doit être strictement positif (maximum 10¹²).`);
+ if(!['I','CHS','RHS','RECT','FOLD','PROJECT'].includes(p.shape))errors.push('Géométrie de section inconnue.');
  if(p.shape==='I'){
   for(const k of ['tw','tf','r'])if(!ok(p[k])||p[k]<0||((k==='tw'||k==='tf')&&p[k]===0))errors.push(`Géométrie : ${k} non valide.`);
   if(p.tw>=p.b||p.tf*2>=p.h||p.r>Math.min((p.b-p.tw)/2,(p.h-2*p.tf)/2))errors.push('Épaisseurs ou congés incompatibles avec la section I.');
- }else if(!['RECT','FOLD'].includes(p.shape)&&(!ok(p.t)||p.t<=0||p.t*2>=Math.min(p.h,p.b)))errors.push('L’épaisseur du tube doit être positive et inférieure à la demi-dimension minimale.');
+ }else if(!['RECT','FOLD','PROJECT'].includes(p.shape)&&(!ok(p.t)||p.t<=0||p.t*2>=Math.min(p.h,p.b)))errors.push('L’épaisseur du tube doit être positive et inférieure à la demi-dimension minimale.');
  if(p.shape==='CHS'&&Math.abs(p.h-p.b)>1e-8)errors.push('Un tube rond doit avoir b = h = D.');
  if(p.shape==='RHS'&&(!ok(p.r)||!ok(p.ri)||p.r<0||p.ri<0||p.r>Math.min(p.h,p.b)/2||p.ri>Math.min(p.h-2*p.t,p.b-2*p.t)/2))errors.push('Les rayons du tube rectangulaire sont incompatibles avec ses dimensions.');
  if(!ok(s.C)||Math.abs(s.C)>1e6)errors.push('La force axiale doit être comprise entre −10⁶ et +10⁶ kN.');
@@ -71,7 +71,8 @@ export function validate(s){
  }
  if(!ok(s.roll??0)||Math.abs(s.roll??0)>360)errors.push('Rotation de section : angle entre −360° et 360°.');
  if(!ok(s.gammaG??1.35)||(s.gammaG??1.35)<0||(s.gammaG??1.35)>10)errors.push('γG doit être compris entre 0 et 10.');
- if(p.shape!=='FOLD'&&Math.abs(p.Iyz??0)>1e-10)errors.push('Iyz doit être nul pour les géométries doublement symétriques du catalogue.');
+ if(!['FOLD','PROJECT'].includes(p.shape)&&Math.abs(p.Iyz??0)>1e-10)errors.push('Iyz doit être nul pour les géométries doublement symétriques du catalogue.');
+ if(p.shape==='PROJECT'&&p.Iy*p.Iz<=(p.Iyz||0)**2)errors.push('Tenseur d’inertie du profilé du projet invalide.');
  if(p.shape==='FOLD'&&p.fold?.materialFamily!==foldFamily(s.material))errors.push('Matière de la tôle modifiée : choisissez la matrice adaptée et cliquez sur Créer / appliquer la section.');
  if(p.shape==='FOLD'&&(!p.boundary?.length||!p.midline?.length||p.Iy*p.Iz<=(p.Iyz||0)**2))errors.push('Section pliée invalide : recréez sa géométrie.');
  for(const key of ['torques','torqueDistributed']){const ls=s[key]??[];if(!Array.isArray(ls)||ls.length>12){errors.push('Au plus 12 charges de torsion de chaque type.');continue;}for(const v of ls)if(!ok(v.m)||Math.abs(v.m)>1e6||!ok(v.a)||v.a<0||v.a>s.L||(key==='torqueDistributed'&&(!ok(v.b)||v.b<=v.a||v.b>s.L)))errors.push('Torsion : intensité ±10⁶ et positions 0 ≤ a < b ≤ L requises.');}
@@ -108,6 +109,7 @@ export function roots(coeff,lo=0,hi=1){
 }
 const unique=xs=>[...new Set(xs)].sort((a,b)=>a-b);
 export function sectionNormalRange(p,f){
+ if(p.shape==='PROJECT')return {min:null,max:null,abs:null};
  f=localActions(f);
  if(p.shape==='FOLD'){const values=p.boundary.map(([y,z])=>{const v=normalParts(p,f,y,z);return v.N+v.My+v.Mz;});const min=Math.min(...values),max=Math.max(...values);return {min,max,abs:Math.max(Math.abs(min),Math.abs(max))};}
  const n=f.N*10/p.A,by=f.My*1000/p.Wy,bz=-f.Mz*1000/p.Wz;

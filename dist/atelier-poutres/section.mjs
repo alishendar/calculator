@@ -67,6 +67,7 @@ function rrLoop(b,h,r){
  const points=[];for(const [cy,cz,a]of [[b/2-r,-h/2+r,-pi/2],[b/2-r,h/2-r,0],[-b/2+r,h/2-r,pi/2],[-b/2+r,-h/2+r,pi]])for(let i=0;i<=14;i++)points.push([cy+r*Math.cos(a+i*pi/28),cz+r*Math.sin(a+i*pi/28)]);return points;
 }
 export function sectionLoops(p){
+ if(p.shape==='PROJECT')return p.loops??[];
  if(p.shape==='FOLD')return [p.boundary];
  if(p.shape==='RECT'){const c=[[-p.b/2,-p.h/2],[p.b/2,-p.h/2],[p.b/2,p.h/2],[-p.b/2,p.h/2]];return [c.flatMap((v,i)=>Array.from({length:8},(_,j)=>[v[0]+(c[(i+1)%4][0]-v[0])*j/8,v[1]+(c[(i+1)%4][1]-v[1])*j/8]))];}
  if(p.shape==='CHS')return [p.h/2,p.h/2-p.t].map(r=>Array.from({length:128},(_,i)=>[r*Math.cos(i*2*pi/128),r*Math.sin(i*2*pi/128)]));
