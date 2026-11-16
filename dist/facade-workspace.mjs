@@ -157,7 +157,8 @@ export function mountCalculation(host,project,availableActions,save){
  let step=0,angle=35,effort='4',message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
- const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family)));
+ const windPressure=a=>a.family==='Vent'&&a.unit==='kN/m²'&&hasValue(a);
+ const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(windPressure(a)&&Number.isInteger(study().windDirections?.[a.id])||(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family))));
  const placeable=a=>a.id!=='G'&&hasValue(a)&&['kN','kN/m'].includes(a.unit);
  const placements=()=>study().placements??={};
  const railing=a=>a.family==='Garde-corps'&&a.unit==='kN/m';
@@ -224,8 +225,8 @@ export function mountCalculation(host,project,availableActions,save){
    }).join('')+'</tbody></table></div><p>Les valeurs sélectionnées sont des cas de vent alternatifs. Utilise un seul cas de vent calculé par combinaison.</p>':'')+
    rows.filter(a=>!a.zone).map(a=>'<p><button type="button" class="facade-wind-value" data-wind="'+esc(a.id)+'" aria-pressed="'+selected.includes(a.id)+'">'+esc(a.name)+' · '+fmt(Number(a.value))+' '+esc(a.unit)+'</button></p>').join('')+
    net.filter(a=>selected.includes(a.id)&&!displayed.has(a.id)).map(a=>'<span class="facade-wind-selection">'+cell(a)+'</span>').join('')+
-   rows.filter(a=>selected.includes(a.id)&&supported(a)).map(a=>'<label class="field facade-wind-direction">'+esc(a.name)+' · Sens global<select data-wind-direction="'+esc(a.id)+'">'+
-    windDirections.map((direction,i)=>option(String(i),direction,String(study().windDirections?.[a.id]??(a.value<0?1:0)))).join('')+'</select></label>').join('');
+   rows.filter(a=>selected.includes(a.id)&&windPressure(a)).map(a=>'<label class="field facade-wind-direction">'+esc(a.name)+' · Sens global<select data-wind-direction="'+esc(a.id)+'">'+
+    (!a.normal?option('','Choisir le sens',String(study().windDirections?.[a.id]??'')):'')+windDirections.map((direction,i)=>option(String(i),direction,String(study().windDirections?.[a.id]??(a.normal?(a.value<0?1:0):'')))).join('')+'</select></label>').join('');
  }
  function actions(){
   const missing=study().actions.filter(id=>!candidates.some(a=>a.id===id));
