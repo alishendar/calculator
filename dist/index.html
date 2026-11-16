@@ -198,29 +198,31 @@ function summary(group,r,p){
  return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
 }
 
-function elementSnapshot(record){
+function recordSnapshot(record){
  const copy=structuredClone(record);delete copy.history;return copy;
 }
-function elementButtons(r){
- return '<div class="row">'+[['print','Imprimer le rapport'],['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-element-mode="'+mode+'" data-element-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
+function recordVersionButtons(group,r){
+ return '<div class="row">'+[...(group==='elements'?[['print','Imprimer le rapport']]:[]),['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-record-group="'+group+'" data-record-mode="'+mode+'" data-record-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
 }
-function showElementHistory(id){
- const active=current().elements.find(r=>r.id===id), versions=[...active.history,elementSnapshot(active)];
+function showRecordHistory(group,id){
+ const active=current()?.[group].find(r=>r.id===id);
+ if(!active?.history?.length)return;
+ const versions=[...active.history,recordSnapshot(active)];
  const dialog=$('editor'), form=$('edit-form');
  form.innerHTML='<div class="row between"><h2>Versions · '+esc(active.name)+'</h2><button type="button" data-close>Fermer</button></div><label class="field">Version antérieure<select data-version>'+active.history.map((r,i)=>opt(String(i),'Version '+(i+1)+(r.definedAt?' · '+r.definedAt:''),'')).join('')+'</select></label><div data-comparison></div><button type="button" data-restore>Rétablir comme nouvelle version</button>';
  const select=form.querySelector('[data-version]');
  const stringify=value=>typeof value==='object'?JSON.stringify(value,null,2):String(value??'');
  function compare(){
-  const before=versions[Number(select.value)], fields=[['name','Numéro'],['elementName','Nom'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches']];
+  const before=versions[Number(select.value)], fields=group==='fills'?[['name','Référence'],['kind','Type'],['source','Provenance'],['notes','Notes'],['thickness','Épaisseur (mm)'],['mass','Masse surfacique (kg/m²)'],['glassMass','Masse de verre (kg/m²)'],['fillMode','Mode de définition'],['layers','Couches'],['climate','Conditions aux limites'],['glazing','Composition du vitrage'],['performances','Performances']]:[['name','Numéro'],['elementName','Nom'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches']];
   const rows=fields.filter(([key])=>stringify(before[key])!==stringify(active[key]));
   form.querySelector('[data-comparison]').innerHTML=rows.length?'<div class="element-comparison"><table><thead><tr><th>Champ</th><th>Version '+(Number(select.value)+1)+'</th><th>Version active</th></tr></thead><tbody>'+rows.map(([key,label])=>'<tr><th>'+label+'</th><td><pre>'+esc(stringify(before[key]))+'</pre></td><td><pre>'+esc(stringify(active[key]))+'</pre></td></tr>').join('')+'</tbody></table></div>':'<p>Aucune différence dans les champs comparés.</p>';
  }
  select.onchange=compare;compare();
  form.querySelector('[data-close]').onclick=()=>dialog.close();
  form.querySelector('[data-restore]').onclick=()=>{
-  const before=elementSnapshot(versions[Number(select.value)]);
-  if(current().elements.some(r=>r.id!==id&&r.name.toLowerCase()===before.name.toLowerCase())){alert('Ce numéro est déjà utilisé.');return;}
-  if(changeProject(p=>{p.elements[p.elements.findIndex(r=>r.id===id)]={...before,id,history:versions}})){dialog.close();render()}else alert(storageError);
+  const before=recordSnapshot(versions[Number(select.value)]);
+  if(group==='elements'&&current().elements.some(r=>r.id!==id&&r.name.toLowerCase()===before.name.toLowerCase())){alert('Ce numéro est déjà utilisé.');return;}
+  if(changeProject(p=>{p[group][p[group].findIndex(r=>r.id===id)]={...before,id,history:versions}})){dialog.close();render()}else alert(storageError);
  };
  dialog.showModal();
 }
@@ -228,7 +230,7 @@ function showElementHistory(id){
 function collection(group,p,records=p[group],title=schemas[group].title,category=""){
  const s=schemas[group];
  return '<section class="panel"><div class="row between"><h2>'+esc(title)+'</h2>'+(category||group==='actions'||group==='elements'?'<button class="primary compact" data-group="'+group+'" data-category="'+esc(category)+'">Ajouter</button>':'')+'</div>'+
- (records.length?'<ul class="list">'+records.map(r=>'<li class="row between '+(group==='profiles'||r.glazing?'profile-list-row':'')+'"><div><strong>'+esc(recordLabel(group,r))+'</strong><span class="muted">'+esc([group==='profiles'&&libraryCategory(group,r)==='isolants-specifiques'?'Isolant spécifique':'',summary(group,r,p)].filter(Boolean).join(' · '))+'</span></div>'+(group==='fills'&&r.glazing?glazingThumbnail(r.glazing):'')+(group==='profiles'&&(r.dxfPreview?.length||r.dxfSection?.length)?'<div class="profile-list-dxf" data-dxf-profile="'+esc(r.id)+'" data-dxf-project="'+esc(p.id)+'"></div>':'')+(group==='profiles'&&(r.catalogSection||r.fold)?'<div data-section-sketch="'+esc(r.id)+'"></div>':'')+'<button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button>'+(group==='elements'?elementButtons(r):'')+'</li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
+ (records.length?'<ul class="list">'+records.map(r=>'<li class="row between '+(group==='profiles'||r.glazing?'profile-list-row':'')+'"><div><strong>'+esc(recordLabel(group,r))+'</strong><span class="muted">'+esc([group==='profiles'&&libraryCategory(group,r)==='isolants-specifiques'?'Isolant spécifique':'',summary(group,r,p)].filter(Boolean).join(' · '))+'</span></div>'+(group==='fills'&&r.glazing?glazingThumbnail(r.glazing):'')+(group==='profiles'&&(r.dxfPreview?.length||r.dxfSection?.length)?'<div class="profile-list-dxf" data-dxf-profile="'+esc(r.id)+'" data-dxf-project="'+esc(p.id)+'"></div>':'')+(group==='profiles'&&(r.catalogSection||r.fold)?'<div data-section-sketch="'+esc(r.id)+'"></div>':'')+(group==='fills'?'<div class="row">':'')+'<button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button>'+(['elements','fills'].includes(group)?recordVersionButtons(group,r):'')+(group==='fills'?'</div>':'')+'</li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
 }
 
 
@@ -1025,7 +1027,7 @@ async function openEditor(group,id,category,mode){
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
   const record={...old,id:mode==='duplicate'?uid():id??uid()};
   if(mode==='duplicate')delete record.history;
-  if(mode==='version')record.history=[...(original.history??[]),elementSnapshot(original)];
+  if(mode==='version')record.history=[...(original.history??[]),recordSnapshot(original)];
   if(elementType)record.kind=elementType;
   if(category&&group!=='elements')record.category=category;
   if(manualProfile)record.insulatedInput='manual';
@@ -1093,7 +1095,14 @@ $('main').addEventListener('click',e=>{
   else alert('Attends le chargement de l’atelier avant d’imprimer le rapport.');
   return;
  }
- if(button.dataset.elementMode){const id=button.dataset.elementId;if(button.dataset.elementMode==='print'){const p=current(),record=p?.elements.find(e=>e.id===id);if(record)import('./facade-report.mjs').then(({printGeometry})=>printGeometry(p,record)).catch(error=>alert(error.message));}else if(button.dataset.elementMode==='history')showElementHistory(id);else openEditor('elements',id,undefined,button.dataset.elementMode);}
+ if(button.dataset.recordMode){
+  const {recordGroup:group,recordId:id,recordMode:mode}=button.dataset;
+  if(mode==='print'){
+   const p=current(),record=p?.elements.find(e=>e.id===id);
+   if(record)import('./facade-report.mjs').then(({printGeometry})=>printGeometry(p,record)).catch(error=>alert(error.message));
+  }else if(mode==='history')showRecordHistory(group,id);
+  else openEditor(group,id,undefined,mode);
+ }
  else if(button.dataset.importProject)copyLibraryRecord(button);
  else if(button.hasAttribute('data-switch'))$('project').focus();
  else if(button.hasAttribute('data-new'))openEditor('new');
