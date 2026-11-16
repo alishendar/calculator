@@ -128,7 +128,7 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
    }).join('')+'</g>';
  }).join('');
  return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+railingLines+arrows+markers+'</svg>'+
-  '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens. Les intensités figurent dans le tableau.</p>';
+  '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens.</p>';
 }
 
 function memberPlots(member,result,project){
@@ -304,11 +304,13 @@ export function mountCalculation(host,project,availableActions,save){
    const omitted=c?actionRows().filter(a=>c.terms[a.id]&&!supported(a)&&!assigned(a)):[];
    const lines=basis.lines.map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const fullWidth=(basis.fullWidthLoads??[]).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const summary=(omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
+    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>!c||c.terms[p.id])):'<p>Aucune charge appliquée pour cette sélection.</p>')+
+    fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('');
+   if(!printing)return summary;
    const resultant=l=>l.point?l.value:l.value*(l.end-l.start);
    const totals=basis.members.map(m=>[m.name,...[0,1,2].map(axis=>fmt(lines.filter(l=>l.member===m.id&&l.axis===axis).reduce((v,l)=>v+resultant(l),0)))]);
-   return (omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
-    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>!c||c.terms[p.id])):'<p>Aucune charge appliquée pour cette sélection.</p>')+
-    fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('')+
+   return summary+
     table(['Profilé','Fx (kN)','Fy (kN)','Fz (kN)'],totals)+
     table(['Action','Profilé','Position ou intervalle ('+unit(project)+')','Sens global','Intensité','Résultante (kN)'],lines.map(l=>{
      const m=basis.members.find(m=>m.id===l.member);
