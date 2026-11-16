@@ -35,6 +35,15 @@
  .sheet-summary [data-alert] dd{color:#ffd1ae}
 
  @media(max-width:710px){.sheet-cut-layout,.sheet-plots{grid-template-columns:1fr}.sheet-main-fields{min-width:550px}}
+ </style><style>
+ .old-profile-filters{margin-bottom:12px}
+ .old-profile-filters details{position:relative;min-width:0}
+ .old-profile-filters summary{cursor:pointer;padding:10px;border:1px solid var(--line);border-radius:4px;background:#fff;font-weight:600}
+ .old-profile-filters summary span{float:right;color:#52616a;font-weight:400}
+ .library-filter-options{position:absolute;z-index:3;inset-inline:0;top:100%;background:#fff;border:1px solid var(--line);box-shadow:0 5px 14px #0002;max-height:15rem;overflow:auto;padding:6px}
+ .library-filter-options label{display:flex;align-items:center;gap:9px;padding:6px;cursor:pointer;overflow-wrap:anywhere}
+ .library-filter-options input[type=checkbox]{width:16px;height:16px;margin:0;flex:none;accent-color:var(--red)}
+ .dxf-library .dxf-thumbnail{width:112px;height:82px}
  </style></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
@@ -291,6 +300,16 @@ $('main').addEventListener('submit',event=>{
   location.hash='#profils/materiaux';
  }catch(error){status.textContent=error.message;}
 });
+function oldProfileFilters(sources){
+ const labels=['N° chantier','Nom du chantier','N° ou nom du profilé'];
+ const columns=sources.map(({x,r})=>[String(x.number??'').trim(),String(x.name??'').trim(),String(r.name??'').trim()]);
+ return '<div class="form-grid old-profile-filters" role="group" aria-label="Filtrer les anciens projets">'+labels.map((label,index)=>{
+  const values=[...new Set(columns.map(row=>row[index]))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+  return '<details data-library-filter><summary>'+label+' <span data-filter-count>Tous</span></summary><div class="library-filter-options">'+
+   values.map(value=>'<label><input type="checkbox" value="'+esc(value)+'">'+esc(value||'Non renseigné')+'</label>').join('')+
+   '</div></details>';
+ }).join('')+'</div>';
+}
 function libraryView(p,heading){
  const selected=libraryTabs.find(t=>t[0]===location.hash.split('/')[1])??libraryTabs[0];
  const [id,title,group]=selected;
@@ -311,7 +330,7 @@ function libraryView(p,heading){
  else if(id==='resume')content=collection('profiles',p,p.profiles,'Tous les profilés')+collection('fills',p,p.fills,'Tous les remplissages');
  else{
   const sources=state.projects.flatMap(x=>x.profiles.filter(r=>libraryCategory('profiles',r)==='isolants-specifiques'&&!r.copiedFrom).map(r=>({x,r})));
-  content='<section class="panel"><h2>'+esc(title)+'</h2>'+(sources.length?'<div class="form-grid old-profile-filters" role="group" aria-label="Filtrer les anciens projets"><label class="field">N° chantier<input type="search" data-library-filter="0"></label><label class="field">Nom du chantier<input type="search" data-library-filter="1"></label><label class="field">N° ou nom du profilé<input type="search" data-library-filter="2"></label></div><div class="dxf-library"><table><thead><tr><th>N° chantier</th><th>Nom du chantier</th><th>N° profilé</th><th>Aperçu DXF</th><th></th></tr></thead><tbody>'+sources.map(({x,r})=>'<tr><td>'+val(x.number)+'</td><td>'+esc(x.name)+'</td><td>'+esc(r.name)+'</td><td><div data-dxf-profile="'+esc(r.id)+'" data-dxf-project="'+esc(x.id)+'">—</div></td><td>'+(p&&p.id!==x.id?'<button data-import-project="'+esc(x.id)+'" data-import-group="profiles" data-import-id="'+esc(r.id)+'">Copier</button>':'')+'</td></tr>').join('')+'</tbody></table></div><p class="muted" data-library-no-match role="status" hidden>Aucun profilé ne correspond aux filtres.</p>':'<p class="muted">Aucun profilé isolant spécifique enregistré.</p>')+'<p role="status" id="library-status"></p></section>';
+  content='<section class="panel"><h2>'+esc(title)+'</h2>'+(sources.length?oldProfileFilters(sources)+'<div class="dxf-library"><table><thead><tr><th>N° chantier</th><th>Nom du chantier</th><th>N° profilé</th><th>Aperçu DXF</th><th></th></tr></thead><tbody>'+sources.map(({x,r})=>'<tr><td data-filter-value="'+esc(String(x.number??'').trim())+'">'+val(x.number)+'</td><td>'+esc(x.name)+'</td><td>'+esc(r.name)+'</td><td><div data-dxf-profile="'+esc(r.id)+'" data-dxf-project="'+esc(x.id)+'">—</div></td><td>'+(p&&p.id!==x.id?'<button data-import-project="'+esc(x.id)+'" data-import-group="profiles" data-import-id="'+esc(r.id)+'">Copier</button>':'')+'</td></tr>').join('')+'</tbody></table></div><p class="muted" data-library-no-match role="status" hidden>Aucun profilé ne correspond aux filtres.</p>':'<p class="muted">Aucun profilé isolant spécifique enregistré.</p>')+'<p role="status" id="library-status"></p></section>';
  }
  return '<div class="library-layout site-library">'+nav+'<div class="library-content">'+heading+content+'</div></div>';
 }
@@ -500,19 +519,21 @@ function embeddedTool(page,p){
  if(filters.length){
   const rows=[...document.querySelectorAll('.dxf-library tbody tr')];
   const empty=document.querySelector('[data-library-no-match]');
-  const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase().trim();
-  const searchRows=rows.map(row=>({row,fields:filters.map(input=>normalize(row.cells[Number(input.dataset.libraryFilter)].textContent))}));
   const filterRows=()=>{
-   const terms=filters.map(input=>normalize(input.value).split(/\s+/).filter(Boolean));
+   const selections=filters.map(filter=>{
+    const checked=[...filter.querySelectorAll('input:checked')];
+    filter.querySelector('[data-filter-count]').textContent=checked.length||'Tous';
+    return new Set(checked.map(input=>input.value));
+   });
    let any=false;
-   for(const {row,fields} of searchRows){
-    const matches=terms.every((words,index)=>words.every(word=>fields[index].includes(word)));
+   for(const row of rows){
+    const matches=selections.every((values,index)=>!values.size||values.has(row.cells[index].dataset.filterValue??row.cells[index].textContent.trim()));
     row.hidden=!matches;
     any||=matches;
    }
    empty.hidden=any;
   };
-  for(const input of filters)input.addEventListener('input',filterRows);
+  for(const filter of filters)filter.addEventListener('change',filterRows);
   filterRows();
  }
  const thumbnails=[...document.querySelectorAll('[data-dxf-profile]')];
