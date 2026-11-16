@@ -19,6 +19,31 @@ installStability(()=>recalculate(),(pos,sd)=>{$('cut-choice').value='manual';x=p
 installExtensions(()=>recalculate(),p=>{invalidateStability();state.section=p;state.profile='custom';$('family').value='Tôle pliée';fillProfiles();$('profile').value='custom';sectionKeys.forEach(k=>$(k).value=p[k]??0);$('shape').value='FOLD';applyMaterial(false);recalculate();});
 installCases(()=>recalculate(),()=>state);
 installTransparency();
+const beamLayout=document.querySelector('.beam-layout');
+const assignPane=(pane,selectors)=>document.querySelectorAll(selectors).forEach(panel=>panel.dataset.beamPane=pane);
+assignPane('general','#parameters > .input-panel:not(.design-input,.stability-input,.classification-input,.classification-report,.torsion-panel), .oriented-panel');
+assignPane('loads','#points, #distributed');
+for(const id of ['points','distributed'])$(id).closest('.input-panel').dataset.beamPane='loads';
+assignPane('loads','.torsion-panel, .load-summary, .examples');
+assignPane('elu','.design-input, .stability-input, .classification-input, .classification-report, .coefficients-report, .sia-panel, .stability-panel, .stress-panel, .methodology, #calculation-results > .metrics');
+assignPane('general loads elu','.beam-panel');
+const weight=document.createElement('section');
+weight.className='panel input-panel';
+weight.dataset.beamPane='loads';
+weight.innerHTML='<div class="section-heading"><h2>Poids propre</h2></div>';
+weight.append($('weight-fields'));
+$('parameters').prepend(weight);
+document.querySelector('.els-metrics').append($('maxD').closest('.metric'));
+const beamTabs=[...document.querySelectorAll('[data-beam-tab]')];
+for(const button of beamTabs)button.onclick=()=>{
+ beamLayout.dataset.activePane=button.dataset.beamTab;
+ for(const tab of beamTabs){if(tab===button)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');}
+ if(window.parent!==window)window.parent.postMessage({type:'sottas-beam-height',height:beamLayout.getBoundingClientRect().bottom+window.scrollY},location.origin);
+};
+if(window.parent!==window){
+ const reportHeight=()=>window.parent.postMessage({type:'sottas-beam-height',height:Math.ceil(beamLayout.getBoundingClientRect().bottom+window.scrollY)},location.origin);
+ new ResizeObserver(reportHeight).observe(beamLayout);
+}
 try{const raw=localStorage.getItem(saveKey)||(!elementKey&&localStorage.getItem('atelier-poutres-v1'));if(raw){const s=migrate(JSON.parse(raw));if(!validate(s).length){state=s;x=s.L/2;}}else if(elementKey){const length=Number(params.get('lengthMm'))/1000;
  const L=length>0?length:state.L;
  Object.assign(state,{L,xC:L,C:0,points:[],distributed:[]});x=L/2;}}catch{}
@@ -136,7 +161,10 @@ function renderPlots(){
   const d=points.map((p,i)=>`${i?'L':'M'}${X(p.x).toFixed(3)} ${Y(p[key]).toFixed(3)}`).join(' '),area=`M58 65 ${d.replace(/^M/,'L')} L922 65Z`,pos=direction===1?'bottom':'top',neg=pos==='top'?'bottom':'top';
   const row=document.createElement('div');row.className='plot-row';row.innerHTML=`<div class="plot-meta"><span class="plot-name"><span class="plot-letter">${letter}</span>${title} · ${['uy','uz','phi'].includes(key)?'ELS':'ELU'}</span><span class="plot-value"></span></div><svg viewBox="0 0 980 139" data-chart="${key}" role="img" aria-label="Diagramme ${letter}, positif vers le ${direction===1?'bas':'haut'}"><defs><clipPath id="${key}-top"><rect x="58" y="14" width="864" height="51"/></clipPath><clipPath id="${key}-bottom"><rect x="58" y="65" width="864" height="51"/></clipPath></defs><path d="M58 22H922 M58 108H922" stroke="#e5ecea" stroke-dasharray="3 5"/><path d="M58 65H922" stroke="#8d9ea3"/><path d="${area}" fill="#4fa6a0" opacity=".2" clip-path="url(#${key}-${pos})"/><path d="${area}" fill="#637fa6" opacity=".22" clip-path="url(#${key}-${neg})"/><path d="${d}" fill="none" stroke="#087e80" stroke-width="2.2" stroke-linejoin="round"/><text x="10" y="${direction===1?108:26}" font-size="11" fill="#087e80">+</text><text x="10" y="${direction===1?26:108}" font-size="11" fill="#637fa6">−</text><text x="30" y="69" font-size="10" fill="#8b9fa4">0</text><text x="934" y="27" font-size="9" fill="#7f9298">± ${fmt(peak)}</text>${[0,.25,.5,.75,1].map(a=>`<text x="${X(a*state.L)}" y="132" text-anchor="middle" font-size="10" fill="#819299">${fmt(a*state.L)}${a===1?' m':''}</text>`).join('')}<line class="plot-cursor" y1="16" y2="114" stroke="#81999d" stroke-dasharray="4 4"/><circle class="plot-dot" r="4.5" fill="#fff" stroke="#087e80" stroke-width="2"/></svg>`;
   return {key,letter,unit,direction,row,X,Y};
- });$('plots').replaceChildren(...charts.map(c=>c.row));
+ });
+ const serviceKeys=['phi','uy','uz'];
+ $('plots').replaceChildren(...charts.filter(c=>!serviceKeys.includes(c.key)).map(c=>c.row));
+ $('els-plots').replaceChildren(...charts.filter(c=>serviceKeys.includes(c.key)).map(c=>c.row));
 }
 const detailSpecs=[['T','T · torsion','τT · Saint-Venant','Cisaillements de torsion ; modèle à gauchissement libre.'],['N','Nx · axial','σNx = N/A','Compression en bleu ; traction en rouge.'],['My','Myₛ · flexion','σMyₛ · flexion élastique','Axes de section ; tenseur Iy/Iz/Iyz pour les tôles dissymétriques.'],['Mz','Mzₛ · flexion','σMzₛ · flexion élastique','Axes de section ; tenseur Iy/Iz/Iyz pour les tôles dissymétriques.'],['Vy','Vyₛ · cisaillement','τxy ≈ Vy Qz/(Iz,g h(y))','Axes de section ; par bandes ou flux de paroi mince pour les tôles.'],['Vz','Vzₛ · cisaillement','τxz ≈ Vz Qy/(Iy,g b(z))','Axes de section ; par bandes ou flux de paroi mince pour les tôles.'],['vm','Von Mises','σVM = √(σx² + 3τxy² + 3τxz²)','Équivalent positif ; couleurs de 0 au maximum.']];
 for(const [kind,title,formula,note]of detailSpecs){const card=document.createElement('article');card.className=`stress-detail ${kind==='vm'?'vm-card':''}`;card.innerHTML=`<header>${title}<span id="peak-${kind}"></span></header><canvas id="section-${kind}" width="340" height="285" role="img" aria-label="Section 3D : ${title}"></canvas><code>${formula}</code><p>${note}</p><div class="mini-legend"><span>${kind==='vm'?'0':'−'}</span><span id="legend-${kind}"></span><span>${kind==='vm'?'max.':'+'}</span></div>`;$('stress-details').append(card);}

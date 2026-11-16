@@ -311,6 +311,10 @@ const embeddedTools={
  'atelier-poutres':{kind:'Poutre',title:'Atelier poutres',url:'./atelier-poutres/index.html'},
  'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.bsp94.chatgpt.site/'}
 };
+window.addEventListener('message',event=>{
+ const frame=$('sottas-beam-frame');
+ if(frame&&event.source===frame.contentWindow&&event.origin===location.origin&&event.data?.type==='sottas-beam-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(500,event.data.height)+'px';
+});
 window.addEventListener('message',async event=>{
  const frame=$('sottas-ventile-frame');
  if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(embeddedTools['atelier-ventile'].url).origin )return;
@@ -320,7 +324,7 @@ window.addEventListener('message',async event=>{
  await loadAtelier();
  if(!project||project.id!==current()?.id||frame!==$('sottas-ventile-frame'))return;
  const actions=[...(window.facadeSiaActions?.()??[]),...project.actions].map(({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local})=>({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local}));
- event.source.postMessage({type:'sottas-project-actions',actions},event.origin);
+ event.source.postMessage({type:'sottas-project-actions',actions,language:window.sottasLanguage},event.origin);
 });
 function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
@@ -332,7 +336,7 @@ function embeddedTool(page,p){
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
  const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
- const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<div class="row between"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
+ const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<div class="row between ventile-heading"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
  return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
@@ -341,7 +345,7 @@ function embeddedTool(page,p){
 }
  function render(){
  const p=current(), page=route();
- $('main').classList.toggle('ventile-page',page==='atelier-ventile');
+ $('main').classList.toggle('ventile-page',(page==='atelier-ventile'||page==='atelier-poutres'&&Boolean(location.hash.split('/')[1])));
  $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
  $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(siteText(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1]))+'</a>').join('');

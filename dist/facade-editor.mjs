@@ -132,32 +132,35 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
  function memberJunctionFields(m,member,kind){
   if(!m||m.issues.length)return '<p>Complétez la géométrie pour afficher les blocages en début et en fin.</p>';
   const post=kind==='post';
-  const connections=m.beams.flatMap(b=>m.posts.filter(p=>{
-   if(post?p.id!==member.id:b.id!==member.id)return false;
-   const first=m.postMap[b.start],last=m.postMap[b.end];
-   if(!first||!last||p.x<first.x||p.x>last.x)return false;
-   return (b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id);
-  }).map(p=>{
-   const first=post?(p.spanMode==='between'?p.startBeam??'bottom':'bottom'):b.start;
-   const last=post?(p.spanMode==='between'?p.endBeam??'top':'top'):b.end;
-   const counterpart=post?b:p;
-   const position=counterpart.id===first?'Début':counterpart.id===last?'Fin':'Intermédiaire';
-   return {key:p.id+'|'+b.id,position,name:counterpart.name};
-  }));
-  const controls=({key,name},position)=>{
-   const frame=f.junctionFrames?.[key]??'global';
-   const labels=frame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
-   const choices=[['global','Global'],['post','Local du montant'],['rail','Local de la traverse']];
-   return '<div class="geometry-junction"><strong>'+esc(position+' · '+name)+'</strong><label class="field">Repère<select data-junction-frame="'+esc(key)+'" aria-label="'+esc('Repère · '+member.name+' · '+position+' · '+name)+'">'+
-    choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="row">'+
-    supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
-  };
-  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit le profilé de référence et y/z suivent sa rotation.</p>'+
-   ['Début','Fin','Intermédiaire'].map(position=>{
-    const rows=connections.filter(c=>c.position===position);
-    if(rows.length)return rows.map(c=>controls(c,position)).join('');
-    return position==='Intermédiaire'?'':'<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
-   }).join('');
+  const ends=post
+   ?(member.spanMode==='between'?[member.startBeam??'bottom',member.endBeam??'top']:['bottom','top'])
+   :[member.start,member.end];
+  const connections=ends.map(id=>{
+   const p=post?member:m.postMap[id];
+   const b=post?m.beams.find(beam=>beam.id===id):member;
+   const first=b&&m.postMap[b.start],last=b&&m.postMap[b.end];
+   const crosses=p&&first&&last&&p.x>=first.x&&p.x<=last.x;
+   const reaches=crosses&&((b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||
+    p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id));
+   return reaches?{key:p.id+'|'+b.id,name:(post?b:p).name}:null;
+  });
+  const frameFor=connection=>f.junctionFrames?.[connection.key]??'global';
+  const frames=new Set(connections.filter(Boolean).map(frameFor));
+  const frame=frames.size===1?[...frames][0]:'';
+  const choices=[['global','Global'],['post','Local du montant'],['rail','Local de la traverse']];
+  const frameField=frames.size?'<label class="field">Repère commun aux deux extrémités<select data-member-junction-frame aria-label="'+esc('Repère · '+member.name)+'">'+
+   (!frame?'<option value="" disabled selected>Repères différents · choisir un repère commun</option>':'')+
+   choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></label>':'';
+  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' Changer de repère réoriente les blocages cochés.</p>'+
+   '<div data-member-junctions>'+frameField+['Début','Fin'].map((position,index)=>{
+    const connection=connections[index];
+    if(!connection)return '<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
+    const {key,name}=connection,rowFrame=frameFor(connection);
+    const labels=rowFrame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
+    const currentFrame=frame?'':' · '+choices.find(([id])=>id===rowFrame)[1];
+    return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong><div class="row">'+
+     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
+   }).join('')+'</div>';
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -177,12 +180,15 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
    host.querySelector('.facade-editor').style.gridTemplateColumns='minmax(0, 1fr)';
   }
   host.querySelectorAll('button').forEach(b=>b.type='button');
-  host.querySelectorAll('[data-junction-frame]').forEach(select=>select.onchange=()=>{
-   const key=select.dataset.junctionFrame, editor=select.closest('[data-member-editor]').dataset.memberEditor;
+  host.querySelectorAll('[data-member-junction-frame]').forEach(select=>select.onchange=()=>{
+   const editor=select.closest('[data-member-editor]').dataset.memberEditor;
+   const keys=new Set([...select.closest('[data-member-junctions]').querySelectorAll('[data-junction]')].map(input=>input.dataset.junction));
    f.junctionFrames??={};
-   if(select.value==='global')delete f.junctionFrames[key];else f.junctionFrames[key]=select.value;
+   for(const key of keys){
+    if(select.value==='global')delete f.junctionFrames[key];else f.junctionFrames[key]=select.value;
+   }
    render();
-   [...host.querySelectorAll('[data-junction-frame]')].find(el=>el.dataset.junctionFrame===key&&el.closest('[data-member-editor]').dataset.memberEditor===editor)?.focus();
+   [...host.querySelectorAll('[data-member-junction-frame]')].find(el=>el.closest('[data-member-editor]').dataset.memberEditor===editor)?.focus();
   });
   host.querySelectorAll('[data-junction]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.junction;
