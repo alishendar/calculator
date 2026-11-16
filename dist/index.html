@@ -549,7 +549,7 @@ function embeddedTool(page,p){
   return '<h1>'+tool.title+'</h1><section class="panel"><div class="row between"><h2>Poutres du projet</h2><button class="primary" data-group="elements" data-category="Poutre">Nouvelle poutre</button></div>'+
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
- const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
+ const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
  const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<div class="row between ventile-heading"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
  return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
@@ -568,7 +568,7 @@ function embeddedTool(page,p){
  if(page==='accueil'){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
-   '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div>';
+   '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section>';
  }else if(embeddedTools[page]){
   body=embeddedTool(page,p);
  }else if(page==='calcul-facade'){
@@ -585,6 +585,15 @@ function embeddedTool(page,p){
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
+ const validatedHost=$('validated-calculations');
+ if(validatedHost&&p)import('./plausibility.mjs').then(({validatedCalculations})=>{
+  if(!validatedHost.isConnected)return;
+  const list=validatedCalculations(p.id).filter(record=>p.elements.some(e=>e.id===record.id));
+  if(list.length)validatedHost.innerHTML='<ul class="list">'+list.map(record=>'<li class="row between"><strong>'+
+   esc(record.tool+' · '+record.label)+'</strong><span>Validé le '+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
+   '</span><a href="'+esc(record.href)+'">Ouvrir le calcul</a></li>').join('')+'</ul>';
+ }).catch(()=>{});
+
  const filters=[...document.querySelectorAll('[data-library-filter]')];
  if(filters.length){
   const rows=[...document.querySelectorAll('.dxf-library tbody tr')];

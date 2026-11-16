@@ -1,3 +1,4 @@
+import {plausibilityMarkup,validationFor,savePlausibility,pn} from '../plausibility.mjs';
 import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
 import{staticScheme}from'../static-scheme.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
@@ -126,6 +127,41 @@ function read(){
 }
 function applyMaterial(full=true){const key=$('material').value,m=materialData[key];if(full)for(const k of ['E','rho','nu'])$(k).value=m[k];$('fy').value=yieldStrength(key,read().section,$('materialForm').value);state.fyManual=false;}
 function loadComponents(){for(const type of ['points','distributed'])[...$(type).querySelectorAll('.load-card')].forEach((row,i)=>{const l=state[type][i],u=type==='points'?'kN':'kN/m',U=vector(l.m*l.gammaU,l.alpha,l.beta),S=vector(l.m*l.psiS,l.alpha,l.beta);row.querySelector('.components').textContent=`ELU (${fmt(l.gammaU,4)}) : X ${sgn(U.X,3)} · Y ${sgn(U.Y,3)} · Z ${sgn(U.Z,3)} ${u} ; ELS (${fmt(l.psiS,4)}) : X ${sgn(S.X,3)} · Y ${sgn(S.Y,3)} · Z ${sgn(S.Z,3)} ${u}`;});}
+let beamCheck=null;
+function renderBeamPlausibility(){
+ const saved=validationFor(beamCheck);
+ $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" data-validated-print>Imprimer la note</button>':'');
+ $('beam-print-validation').textContent=saved?'Contrôle de plausibilité validé le '+new Date(saved.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'';
+ document.body.classList.toggle('beam-plausibility-validated',Boolean(saved));
+}
+function refreshPlausibility(model,result){
+ beamCheck=null;
+ if(result){
+  const {inspection,...inputs}=model;
+  const forces=[...result.pts.map(p=>p.Z),...result.qs.map(q=>q.Z*(q.b-q.a))].filter(v=>v!==0);
+  const [project,id]=elementKey?.split(':')??['','atelier-poutres'];
+  beamCheck={project,id,tool:'Poutre',label:params.get('elementLabel')||'Atelier poutres',href:'#atelier-poutres/'+encodeURIComponent(id),
+   signature:JSON.stringify(inputs),questions:[
+    {label:'Quelle est la valeur de Iy en mm⁴ ?',hint:'Convertis '+pn(model.section.Iy)+' cm⁴ en mm⁴.',expected:model.section.Iy*10000,tolerance:1},
+    {label:'Quelle est la résultante des charges suivant Z, en kN ?',hint:forces.length?'Additionne les contributions signées '+forces.map(pn).join(' / ')+' kN.':'Aucune charge suivant Z dans ce calcul.',
+     expected:forces.reduce((sum,v)=>sum+v,0),tolerance:.02}
+   ],review:'J’ai vérifié la position des appuis et le sens des charges sur le schéma.'};
+ }
+ const panel=$('beam-plausibility');
+ if(panel.dataset.signature!==beamCheck?.signature){
+  panel.dataset.signature=beamCheck?.signature??'';
+  renderBeamPlausibility();
+ }
+}
+$('beam-plausibility').addEventListener('submit',event=>{
+ event.preventDefault();
+ const error=savePlausibility(beamCheck,event.target);
+ if(error){event.target.querySelector('[role=status]').textContent=error;return;}
+ renderBeamPlausibility();
+});
+$('beam-plausibility').addEventListener('click',event=>{
+ if(event.target.closest('[data-validated-print]'))$('print').click();
+});
 function recalculate(){
  syncStabilityVisibility();
  let profileError='';
@@ -150,6 +186,7 @@ function recalculate(){
  $('material').disabled=fromProject;
  $('shape').disabled=fromProject;
  if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(s);solved.service=solve({...s,limitState:'ELS'});}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ refreshPlausibility(s,errors.length?null:solved);
  if(errors.length){$('errors').replaceChildren();const title=document.createElement('strong');title.textContent='Corrigez les paramètres pour relancer le calcul.';const ul=document.createElement('ul');errors.forEach(e=>ul.append(issueElement(e,s)));$('errors').append(title,ul);put('saved-status','Les paramètres incomplets ne sont pas enregistrés.');return;}
  const shapeChanged=JSON.stringify(s.section)!==JSON.stringify(state.section)||!kit;
  state=s;calculation=solved;if(fromProject)kit=null;else if(shapeChanged)kit=createStressKit(s.section);x=Math.max(0,Math.min(s.L,x));$('inspect').max=s.L;$('inspect').step=s.L/10000;$('inspect-exact').max=s.L;
@@ -277,7 +314,7 @@ $('export').addEventListener('click',()=>{
  for(const pos of [...positions].sort((a,b)=>a-b))for(const sd of r.breaks.includes(pos)&&pos>0&&pos<s.L?['left','right']:['right']){const f=r.at(pos,sd),fs=r.service.at(pos,sd),inside=!!kit&&contains(s.section,selected.y,selected.z),v=inside?kit.stress(f,selected.y,selected.z):{};lines.push([pos,f.side,...['N','Vy','Vz','My','Mz','uy','uz','deflection','T','phi'].map(k=>(['uy','uz','deflection','phi'].includes(k)?fs:f)[k]),f.normal.min,f.normal.max,inside,...['N','My','Mz','sigma','shearY','shearZ','vm'].map(k=>v[k]??'')].join(';'));}
  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='atelier-poutres-biaxial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('CSV préparé : paramètres, composantes, efforts, flèches et contraintes au point sondé.');
 });
-$('print').addEventListener('click',()=>{const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);sections.forEach(d=>d.open=true);const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);window.removeEventListener('afterprint',restore);};window.addEventListener('afterprint',restore);window.print();});
+$('print').addEventListener('click',()=>{if(!validationFor(beamCheck)){document.querySelector('[data-beam-tab=plausibility]').click();return;}const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);sections.forEach(d=>d.open=true);const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);window.removeEventListener('afterprint',restore);};window.addEventListener('afterprint',restore);window.print();});
 put('catalog-count',`${Object.keys(profiles).length} sections proposées : ${Object.keys(profiles).filter(n=>n.startsWith('HEB')).length} HEB, ${Object.keys(profiles).filter(n=>n.startsWith('IPE')).length} IPE, ${Object.keys(profiles).filter(n=>n.startsWith('ROR')).length} ROR , ${Object.keys(profiles).filter(n=>n.startsWith('RRW')).length} RRW et ${Object.keys(profiles).filter(n=>n.startsWith('FLA')).length} FLA.`);
 const checks=referenceChecks();put('validation-summary',`${checks.filter(c=>c.pass).length}/${checks.length} contrôles de référence exécutés à l’ouverture : cas du cours, charge centrale, charge répartie, charges partielles C4 p.170, poutre continue, flexion Y, angles, contraintes et vérifications SIA EE. ${checks.every(c=>c.pass)?'Tous concordent avec les solutions de référence.':'Échec de contrôle : résultats à examiner.'}`);
 if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);

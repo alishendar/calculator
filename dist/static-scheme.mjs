@@ -3,10 +3,16 @@ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
 const path=(d,color,width=1)=>'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
 const text=(x,y,label,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+escape(label)+'</text>';
 
-export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false}){
+export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false,memberPost=false}){
  if(!(length>0))return '';
  const left=245,right=690,rowHeight=30;
- const topLoads=loadsOnMember?loads.filter(load=>load.sign<0).length:0;
+ const vector=load=>{
+  const axis=load.axis;
+  const direction=(memberPost?[[.6,-.8],[0,1],[1,0]]:[[.6,-.8],[1,0],[0,-1]])[axis]??[0,-1];
+  return direction.map(value=>value*load.sign);
+ };
+ const loadSide=load=>vector(load)[1]>0?-1:1;
+ const topLoads=loadsOnMember?loads.filter(load=>loadSide(load)<0).length:0;
  const bottomLoads=loadsOnMember?loads.length-topLoads:0;
  const axisY=24+topLoads*24;
  const stationStart=axisY+bottomLoads*24;
@@ -26,16 +32,24 @@ export function staticScheme({length,stations,loads,formatLength,loadsOnMember=f
   const lanes=[0,0], palette=['#096b80','#875012','#a32d43'];
   for(const load of loads){
    const from=x(load.position),to=load.end==null?null:x(load.end);
-   const side=load.sign<0?-1:1;
+   const [dx,dy]=vector(load),side=loadSide(load);
+   if(!dx&&!dy)continue;
    const y=axisY+side*(18+24*lanes[Number(side>0)]++);
    const color=palette[load.axis]??'#a64d34';
    const points=to==null?[from]:[from,(from+to)/2,to];
+   const axial=dy===0;
+   const tailX=u=>u-dx*(axial?15:Math.min(125,Math.abs((axisY-y)/dy)));
+   const arrow=u=>{
+    const start=tailX(u),v=axial?axisY:y;
+    return path('M'+start+' '+v+'L'+u+' '+axisY+' M'+(u-5*dx+3*dy)+' '+(axisY-5*dy-3*dx)+
+     'L'+u+' '+axisY+' '+(u-5*dx-3*dy)+' '+(axisY-5*dy+3*dx),color,1.4);
+   };
    const labelY=y-3;
    const limits=formatLength(load.position)+(load.end==null?'':' à '+formatLength(load.end));
    content+='<g><title>'+escape(load.label+' · '+limits)+'</title>'+
     '<g fill="'+color+'">'+text(8,labelY,load.label)+text(8,labelY+12,limits)+'</g>'+
-    (to==null?'':path('M'+from+' '+y+'H'+to,color))+
-    points.map(u=>path('M'+u+' '+y+'V'+axisY+' m-3 '+side*5+'l3 '+(-side*5)+' 3 '+side*5,color,1.3)).join('')+'</g>';
+    (to==null?'':axial?path('M'+from+' '+y+'v-5H'+to+'v5',color):path('M'+tailX(from)+' '+y+'H'+tailX(to),color))+
+    points.map(arrow).join('')+'</g>';
   }
  }
  for(const station of positions){

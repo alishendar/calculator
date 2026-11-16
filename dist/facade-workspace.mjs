@@ -1,3 +1,4 @@
+import {plausibilityMarkup,validationFor,savePlausibility,pn} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
@@ -6,7 +7,7 @@ import {elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
-const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D'];
+const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Contrôle de plausibilité'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
 const globalEffortNames=['FX','FY','FZ','MX','MY','MZ'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
@@ -182,7 +183,7 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
   return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),axis:line.axis,
    label:(value<0?'−':'+')+['X','Y','Z'][line.axis]+' · '+fmt(Math.abs(value))+(line.point?' kN':' kN/m')};
  });
- return staticScheme({length:L,stations,loads,loadsOnMember:true,formatLength:value=>length(project,value)+' '+unit(project)});
+ return staticScheme({length:L,stations,loads,loadsOnMember:true,memberPost:member.post,formatLength:value=>length(project,value)+' '+unit(project)});
 }
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
@@ -213,7 +214,8 @@ function memberPlots(member,result,project){
 export function mountCalculation(host,project,availableActions,save){
  const facades=project.elements.filter(e=>e.kind==='Panneau de façade');
  const data=structuredClone(project.facadeStudies??{});
- let id=facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
+ const requested=location.hash.split('/')[1];
+ let id=facades.find(e=>encodeURIComponent(e.id)===requested)?.id??facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
  const selectedCases={ELU:'',ELS:''};
  let visibleActions=null;
  let step=0,angle=35,effort='4',message='';
@@ -428,7 +430,7 @@ export function mountCalculation(host,project,availableActions,save){
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
      rigidity;
 
-    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
+    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global. '+(m.post?'+Z suit le montant vers le haut.':'+Y suit la traverse vers la droite.')+'</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
     if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
@@ -454,8 +456,26 @@ export function mountCalculation(host,project,availableActions,save){
   displayedResult=c?run(c,current):null;
   return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
  }
+ function plausibility(){
+  try{
+   const prepared=results(), cases=study().cases;
+   if(!cases.length||cases.some(c=>!run(c,prepared).value))return null;
+   const {basis,f}=prepared,c=cases.find(c=>c.state==='ELU')??cases[0];
+   const lines=basis.lines.filter(l=>l.axis===2&&c.terms[l.id]);
+   const pieces=lines.map(l=>l.value*c.terms[l.id]*(l.point?1:l.end-l.start));
+   const force=pieces.reduce((sum,v)=>sum+v,0);
+   return {project:project.id,tool:'Façade',id,label:label(element()),href:'#calcul-facade/'+encodeURIComponent(id),
+    signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines]),
+    questions:[
+     {label:'Quelle est la surface hors tout de la façade, en m² ?',hint:pn(f.width)+' m × '+pn(f.height)+' m',expected:f.width*f.height,tolerance:.02},
+     {label:'Quelle est la résultante verticale signée de '+c.name+', en kN ?',hint:pieces.length?'Additionne les composantes Z pondérées ('+pieces.map(pn).join(' / ')+') en kN.':'Aucune composante de charge suivant Z.',expected:force,tolerance:.02}
+    ],review:'J’ai vérifié le sens des charges et la position des appuis et des rotules sur les schémas.'};
+  }catch{return null;}
+ }
  function report(){
-  let out=geometryReport(project,element(),geometry);
+  const validated=validationFor(plausibility());
+  if(!validated){step=7;render();return;}
+  let out=geometryReport(project,element(),geometry)+section('Contrôle de plausibilité','<p>Validé le '+esc(new Date(validated.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>');
   out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
   out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{
@@ -482,6 +502,7 @@ export function mountCalculation(host,project,availableActions,save){
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
+    case 7:return plausibilityMarkup(plausibility());
    }
   };
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
@@ -494,6 +515,13 @@ export function mountCalculation(host,project,availableActions,save){
  function persist(){
   message=save(data,id)?'':'Impossible d’enregistrer l’étude dans le projet.';
  }
+ host.addEventListener('submit',event=>{
+  if(!event.target.matches('[data-plausibility]'))return;
+  event.preventDefault();
+  const error=savePlausibility(plausibility(),event.target);
+  if(error)event.target.querySelector('[role=status]').textContent=error;
+  else render();
+ });
  host.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;

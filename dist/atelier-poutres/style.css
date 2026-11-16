@@ -83,3 +83,14 @@
 .beam-project-properties :is(.sia-panel,.stress-panel,.classification-report,.classification-input,.stability-input,.stability-panel,.design-input,.coefficients-report,.methodology,.inspection-input,.metric:has(#maxS),label:has(#fy),#shear-properties){display:none!important}
 
 .beam-dimensions{padding:12px 24px}.beam-dimensions h3{margin:0 0 8px}.beam-dimensions svg{display:block;width:100%;max-width:1000px}
+
+.beam-layout[data-active-pane=plausibility] .workspace,
+.beam-layout:not([data-active-pane=plausibility]) #beam-plausibility{display:none}
+#unvalidated-print,#beam-print-validation{display:none}
+@media print{
+ body:not(.beam-plausibility-validated) .beam-layout{display:none!important}
+ body:not(.beam-plausibility-validated) #unvalidated-print{display:block}
+ #beam-plausibility{display:none!important}
+ body.beam-plausibility-validated #beam-print-validation{display:block}
+ body.beam-plausibility-validated .workspace{display:block!important}
+}
