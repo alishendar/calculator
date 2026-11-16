@@ -160,15 +160,20 @@ function memberSituation(member,members,project){
   '<p>'+ (member.post?'Y':'Z')+' = '+length(project,member.at)+' '+unit(project)+' · '+(member.post?'Z':'Y')+' de '+length(project,member.start)+' à '+length(project,member.end)+' '+unit(project)+'</p>';
 }
 
-function memberStaticScheme(member,basis,result,terms,project){
+function memberStaticScheme(member,{basis,f},result,terms,project){
  const L=member.end-member.start,tolerance=1e-7,inside=position=>position>=member.start-tolerance&&position<=member.end+tolerance;
  const stations=result.reactions.flatMap(reaction=>{
   const [,y,z]=result.nodes[reaction.n],at=member.post?y:z,pos=member.post?z:y;
-  return Math.abs(at-member.at)<tolerance&&inside(pos)?[{label:'Attache '+reaction.name,position:pos-member.start,kind:'support'}]:[];
+  return Math.abs(at-member.at)<tolerance&&inside(pos)?[{label:'Attache '+reaction.name,position:pos-member.start,kind:'support',details:'Rotations libres aux attaches : '+['θX','θY','θZ'].filter((_,i)=>!reaction.blocked.includes(i+3)).join(', ')}]:[];
  });
  for(const other of basis.members){
   if(other.post===member.post||!inside(other.at)||member.at<other.start-tolerance||member.at>other.end+tolerance)continue;
-  stations.push({label:'Jonction · '+other.name,position:other.at-member.start,kind:'junction'});
+  const key=member.post?member.id+'|'+other.id:other.id+'|'+member.id;
+  const frame=f.junctionFrames?.[key]??'global';
+  const rotations=(f.junctions?.[key]??[]).filter(dof=>['rx','ry','rz'].includes(dof)).map(dof=>'θ'+(frame==='global'?dof[1].toUpperCase():dof[1]));
+  const repere={global:'global',post:'local montant',rail:'local traverse'}[frame];
+  stations.push({label:rotations.length?'Rotule · '+rotations.join(', ')+' · '+repere:'Jonction · '+other.name,
+   position:other.at-member.start,kind:rotations.length?'hinge':'junction',details:other.name});
  }
  const loads=basis.lines.filter(line=>line.member===member.id&&terms[line.id]).map(line=>{
   const value=line.value*terms[line.id];
@@ -420,7 +425,7 @@ export function mountCalculation(host,project,availableActions,save){
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
      rigidity;
 
-    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+(printing?'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Le sens de chaque charge est indiqué dans le repère global.</p>'+memberStaticScheme(m,basis.basis,r.value,c.terms,project):'')+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
+    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
     if(!capacity)return title+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
@@ -431,8 +436,8 @@ export function mountCalculation(host,project,availableActions,save){
      const ratio=critical&&rd>0?critical.d/rd:null;
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
     });
-    return title+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows);
-   }).join('');
+    return title+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows)+'</article>';
+   }).join('')+'</div>';
  }
  const resultState=()=>step===6?'ELS':'ELU';
  const resultCases=kind=>study().cases.filter(c=>c.state===kind);

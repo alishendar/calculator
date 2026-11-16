@@ -445,7 +445,7 @@ function embeddedTool(page,p){
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 
 const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div class="sheet-layer-editor"><div data-layers tabindex="0" role="region" aria-label="Couches du panneau"></div><button type="button" data-add-layer>Ajouter une couche</button></div><div class="sheet-inputs"><div data-climate></div></div><div class="sheet-results"><div data-physics></div><div data-carbon></div></div></div><p><strong>Masse surfacique totale</strong> · <output aria-live="polite"></output></p></fieldset>';
-const sheetMaterials=[['Acier',7850],['Aluminium',2700],['Panneau OSB',650],['Panneau bois 3 plis',500],['Lame d’air',1.2],...[5,10,15,20,30,40,50,60,70,80].map(rho=>['Isolation · '+rho+' kg/m³',rho])];
+let sheetMaterials;
 
 const climateFields=[
  ['rsi','Rsi (m²·K/W)',.13],['rse','Rse (m²·K/W)',.04],
@@ -490,17 +490,17 @@ function physicsMarkup(layers,c){
 
 function carbonRows(layers){
  return layers.map(l=>{
-  if(!l.carbonRef||!Number.isFinite(l.carbonFactor))return null;
-  const value=l.mm*l.rho/1000*l.carbonFactor;
+  if(!l.carbonRef||!Number.isFinite(l.carbonTotalFactor))return null;
+  const value=l.mm*l.rho/1000*l.carbonTotalFactor;
   return Number.isFinite(value)?value:null;
  });
 }
 function carbonMarkup(layers){
  const impacts=carbonRows(layers),missing=impacts.filter(v=>v===null).length;
  const fmt=v=>Number.isFinite(v)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3}).format(v):'—';
- return '<section class="panel"><h3>Écobilan · Fabrication des couches</h3><p class="muted">Pour chaque couche, reportez l’identifiant et le facteur de la colonne Fabrication pour les émissions de gaz à effet de serre. Utilisez une ligne exprimée par kg. <a href="https://www.kbob.admin.ch/fr/donnees-ecobilans-dans-la-construction" target="_blank" rel="noopener">Tableau officiel KBOB/ecobau</a></p>'+
- '<div class="panel-results-table"><table><thead><tr><th>Couche</th><th>Référence KBOB</th><th>kg CO₂e/kg</th><th>kg CO₂e/m²</th></tr></thead><tbody>'+layers.map((l,i)=>'<tr><td>'+esc(l.name)+'</td><td>'+esc(l.carbonRef||'—')+'</td><td>'+fmt(l.carbonFactor)+'</td><td>'+fmt(impacts[i])+'</td></tr>').join('')+'</tbody></table></div>'+
- '<p class="panel-u">'+(missing?'Bilan incomplet · '+missing+' couche(s) sans facteur et référence valides.':'<strong>'+fmt(impacts.reduce((sum,v)=>sum+v,0))+' kg CO₂e/m²</strong> · Fabrication des couches')+'</p></section>';
+ return '<section class="panel"><h3>Écobilan · CO₂e total</h3><p class="muted">Pour chaque couche, reportez l’identifiant et le facteur de la colonne Total pour les émissions de gaz à effet de serre. Utilisez une ligne exprimée par kg. <a href="https://www.kbob.admin.ch/fr/donnees-ecobilans-dans-la-construction" target="_blank" rel="noopener">Tableau officiel KBOB/ecobau</a></p>'+
+ '<div class="panel-results-table"><table><thead><tr><th>Couche</th><th>Référence KBOB</th><th>kg CO₂e/kg</th><th>kg CO₂e/m²</th></tr></thead><tbody>'+layers.map((l,i)=>'<tr><td>'+esc(l.name)+'</td><td>'+esc(l.carbonRef||'—')+'</td><td>'+fmt(l.carbonTotalFactor)+'</td><td>'+fmt(impacts[i])+'</td></tr>').join('')+'</tbody></table></div>'+
+ '<p class="panel-u">'+(missing?'Bilan incomplet · '+missing+' couche(s) sans facteur et référence valides.':'<strong>'+fmt(impacts.reduce((sum,v)=>sum+v,0))+' kg CO₂e/m²</strong> · CO₂e total des couches')+'</p></section>';
 }
 
 function sheetEditor(form,old){
@@ -513,16 +513,46 @@ function sheetEditor(form,old){
  mode.value=old.fillMode??'direct';mass.value=old.fillValue??old.mass??'';unit.value=old.fillUnit??'kg/m²';
  function add(layer={}){
   const row=document.createElement('div');row.className='form-grid';
-  row.innerHTML='<label class="field">Matériau<select data-layer-material></select></label><label class="field">Nom de la couche<input data-layer-name></label><label class="field">Épaisseur ('+(lengthUnit()??'mm')+')<input data-mm type="number" min="0" step="any"></label><label class="field">Masse volumique (kg/m³)<input data-rho type="number" min="0" step="any"></label><label class="field">λ (W/m·K)<input data-lambda type="number" min="0" step="any"></label><label class="field">μ (sans unité)<input data-mu type="number" min="0" step="any"></label><label class="field">R direct (m²·K/W, facultatif)<input data-r type="number" min="0" step="any"></label><label class="field">ID / référence KBOB<input data-carbon-ref></label><label class="field">Facteur fabrication (kg CO₂e/kg)<input data-carbon-factor type="number" step="any"></label><button type="button" data-remove-layer aria-label="Supprimer cette couche" title="Supprimer cette couche">×</button>';
+  row.innerHTML='<label class="field">Matériau<select data-layer-material></select></label><label class="field">Nom de la couche<input data-layer-name></label><label class="field">Épaisseur ('+(lengthUnit()??'mm')+')<input data-mm type="number" min="0" step="any"></label><label class="field">Masse volumique (kg/m³)<input data-rho type="number" min="0" step="any"></label><label class="field">λ (W/m·K)<input data-lambda type="number" min="0" step="any"></label><label class="field">μ (sans unité)<input data-mu type="number" min="0" step="any"></label><label class="field">R direct (m²·K/W, facultatif)<input data-r type="number" min="0" step="any"></label><label class="field">ID / référence KBOB<input data-carbon-ref></label><label class="field">Facteur CO₂e total (kg CO₂e/kg)<input data-carbon-factor type="number" step="any"></label><button type="button" data-remove-layer aria-label="Supprimer cette couche" title="Supprimer cette couche">×</button>';
   row.querySelector('[data-layer-name]').value=layer.name??'';row.querySelector('[data-mm]').value=layer.mm==null?'':layer.mm/lengthScale();row.querySelector('[data-rho]').value=layer.rho??'';for(const key of ['lambda','mu','r'])row.querySelector('[data-'+key+']').value=layer[key]??'';
   row.querySelector('[data-carbon-ref]').value=layer.carbonRef??'';
-  row.querySelector('[data-carbon-factor]').value=layer.carbonFactor??'';
+  row.querySelector('[data-carbon-factor]').value=layer.carbonTotalFactor??'';
+  if(Number.isFinite(layer.carbonFactor))row.dataset.legacyFabrication=String(layer.carbonFactor);
+  const details=document.createElement('small');
+  details.className='sheet-material-details muted';details.hidden=true;row.append(details);
+  const showDetails=material=>{
+   const fields=material?[
+    material.lambdaNote&&'λᴅ · '+material.lambdaNote+' W/(m·K)',
+    material.rhoNote&&'ρ · '+material.rhoNote+' kg/m³',
+    material.muNote&&'μ · '+material.muNote,
+    material.emissivity!=null&&'ε indicatif · '+fmt(material.emissivity),
+    material.carbonScope,material.carbonName,material.notes
+   ].filter(Boolean):[];
+   details.textContent=fields.join(' · ');
+   if(material?.source&&/^https?:[/][/]/.test(material.source)){
+    const link=document.createElement('a');
+    link.href=material.source;link.target='_blank';link.rel='noopener';link.textContent='Documentation';
+    details.append(fields.length?' · ':'',link);
+   }
+   details.hidden=!details.textContent;
+  };
   list.append(row);
   const preset=row.querySelector('[data-layer-material]'), name=row.querySelector('[data-layer-name]'), rho=row.querySelector('[data-rho]');
-  const index=sheetMaterials.findIndex(([label,density])=>label===layer.name&&density===layer.rho);
-  preset.innerHTML=opt('','Matériau personnalisé',index<0?'':'x')+sheetMaterials.map(([label],i)=>opt(String(i),label,String(index))).join('');
-  preset.addEventListener('change',()=>{if(preset.value===''){name.focus();return}const [label,density]=sheetMaterials[Number(preset.value)];if(name.value!==label){row.querySelector('[data-carbon-ref]').value='';row.querySelector('[data-carbon-factor]').value=''}name.value=label;rho.value=density;update()});
-  for(const input of [name,rho])input.addEventListener('input',()=>{preset.value=''});
+  const index=sheetMaterials.findIndex(material=>material.name===layer.name);
+  preset.innerHTML=opt('','Matériau personnalisé',index<0?'':'x')+sheetMaterials.map((material,i)=>opt(String(i),material.name,String(index))).join('');
+  showDetails(sheetMaterials[index]);
+  preset.addEventListener('change',()=>{
+   if(preset.value===''){showDetails(null);name.focus();return;}
+   const material=sheetMaterials[Number(preset.value)];
+   name.value=material.name;
+   delete row.dataset.legacyFabrication;
+   showDetails(material);
+   for(const [selector,key] of [['rho','rho'],['lambda','lambda'],['mu','mu'],['r','r'],['carbon-ref','carbonRef'],['carbon-factor','carbonTotal']]){
+    row.querySelector('[data-'+selector+']').value=material[key]??'';
+   }
+   update();
+  });
+  name.addEventListener('input',()=>{preset.value='';showDetails(null)});
  }
  for(const layer of old.layers?.length?old.layers:[{}])add(layer);
  function read(){
@@ -531,7 +561,7 @@ function sheetEditor(form,old){
    if(!Number.isFinite(kg)||kg<0)throw Error('Renseignez une valeur surfacique positive ou nulle.');
    return {fillMode:'direct',fillUnit:unit.value,fillValue:v,mass:kg,layers:[],thickness:old.fillMode==='layers'?null:old.thickness};
   }
-  const layers=[...list.children].map(r=>({name:r.querySelector('[data-layer-name]').value.trim(),mm:r.querySelector('[data-mm]').valueAsNumber*lengthScale(),rho:r.querySelector('[data-rho]').valueAsNumber,carbonRef:r.querySelector('[data-carbon-ref]').value.trim(),carbonFactor:Number.isFinite(r.querySelector('[data-carbon-factor]').valueAsNumber)?r.querySelector('[data-carbon-factor]').valueAsNumber:null,...Object.fromEntries(['lambda','mu','r'].map(key=>{const v=r.querySelector('[data-'+key+']').valueAsNumber;return [key,Number.isFinite(v)?v:null]}))}));
+  const layers=[...list.children].map(r=>({name:r.querySelector('[data-layer-name]').value.trim(),mm:r.querySelector('[data-mm]').valueAsNumber*lengthScale(),rho:r.querySelector('[data-rho]').valueAsNumber,carbonRef:r.querySelector('[data-carbon-ref]').value.trim(),...(r.dataset.legacyFabrication?{carbonFactor:Number(r.dataset.legacyFabrication)}:{}),carbonTotalFactor:Number.isFinite(r.querySelector('[data-carbon-factor]').valueAsNumber)?r.querySelector('[data-carbon-factor]').valueAsNumber:null,...Object.fromEntries(['lambda','mu','r'].map(key=>{const v=r.querySelector('[data-'+key+']').valueAsNumber;return [key,Number.isFinite(v)?v:null]}))}));
   if(!layers.length||layers.some(l=>!l.name||!(l.mm>0)||!Number.isFinite(l.rho)||l.rho<0))throw Error('Renseignez le nom, l’épaisseur et la masse volumique de chaque couche.');
   const mass=layers.reduce((sum,l)=>sum+l.mm*l.rho/1000,0),thickness=layers.reduce((sum,l)=>sum+l.mm,0);
   if(!Number.isFinite(mass)||!Number.isFinite(thickness))throw Error('Vérifiez les valeurs saisies.');
@@ -666,9 +696,11 @@ async function openEditor(group,id,category,mode){
  const glazed=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='vitre';
  const sheet=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='tole';
  const designed=group==='profiles'&&['marchands','tole-pliee'].includes(profileCategory)&&(!old||old.grade);
+ if(sheet&&!sheetMaterials){try{({sheetMaterials}=await import('./sheet-materials.mjs'));}catch{alert('Impossible de charger les matériaux de remplissage.');return;}}
  let designer, readProfile;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
  const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
+ const fullPage=group==='elements'||group==='fills';
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
  const editorFields=group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
  let terms='';
@@ -682,7 +714,7 @@ async function openEditor(group,id,category,mode){
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readGlass=glazed?mountGlazing(form,old??{}):null;
  const readSheet=sheet?sheetEditor(form,old??{}):null;
- const closeEditor=()=>{if(elementType){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
+ const closeEditor=()=>{if(fullPage){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
  const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
  form.querySelector('[data-close]').onclick=()=>closeEditor();
  const printGeometryButton=form.querySelector('[data-print-geometry]');
@@ -737,7 +769,7 @@ async function openEditor(group,id,category,mode){
   render();
  };
  $('editor').setAttribute('aria-labelledby','editor-title');
- if(elementType){$('geometry-page').append(form);$('geometry-page').hidden=false;$('main').hidden=true;window.scrollTo(0,0)}else $('editor').showModal();
+ if(fullPage){$('geometry-page').append(form);$('geometry-page').hidden=false;$('main').hidden=true;window.scrollTo(0,0)}else $('editor').showModal();
 }
 $('project-settings-button').addEventListener('click',async()=>{
  if(!current()){location.hash='projet';openEditor('new');return}

@@ -20,12 +20,12 @@ export function staticScheme({length,stations,loads,formatLength}){
  for(const station of positions){
   const u=x(station.position);
   content+=station.kind==='support'?'<path d="M'+u+' '+axisY+'l-6 9h12Z" fill="#fff" stroke="#087e80"/>':
-   '<circle cx="'+u+'" cy="'+axisY+'" r="3.5" fill="#fff" stroke="#087e80"/>';
+   '<circle cx="'+u+'" cy="'+axisY+'" r="'+(station.kind==='hinge'?5:3.5)+'" fill="'+(station.kind==='hinge'?'#fff':'#087e80')+'" stroke="#087e80"/>';
  }
  rows.forEach((row,index)=>{
   const y=axisY+26+index*rowHeight;
   const from=x(row.position),to=row.end==null?null:x(row.end);
-  content+=text(8,y-3,row.label);
+  content+='<g>'+(row.details?'<title>'+escape(row.details)+'</title>':'')+text(8,y-3,row.label);
   if(row.row==='station'){
    content+=path('M'+left+' '+y+'H'+right,'#d2dce0')+'<circle cx="'+from+'" cy="'+y+'" r="3.5" fill="#087e80"/>';
   }else{
@@ -35,7 +35,7 @@ export function staticScheme({length,stations,loads,formatLength}){
    if(to!==null)content+=path('M'+from+' '+(y+dy)+'H'+to,orange);
    content+=heads.map(arrow).join('');
   }
-  content+=labels(row.position,row.end,y+13);
+  content+=labels(row.position,row.end,y+13)+'</g>';
  });
  content+=dimension(left,right,dimY)+text((left+right)/2,dimY-5,'L = '+formatLength(length),'middle');
  return '<svg class="statics-dimension-scheme" viewBox="0 0 740 '+height+'" role="img" aria-label="Schéma statique et cotations depuis le début de la barre"><g font-family="Arial,sans-serif" font-size="12" fill="#233b49">'+content+'</g></svg>';
