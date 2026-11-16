@@ -25,6 +25,15 @@
  .sheet-plot{margin:0;border:1px solid var(--line);padding:10px}
  .sheet-plot figcaption{font-weight:700}
  .sheet-saturation{color:#295a9d}
+ .sheet-summary{margin-top:18px;padding:16px 20px;background:#262e32;color:#f4f6f6;border-top:3px solid #768f98}
+ .sheet-summary h3{margin:0 0 12px}
+ .sheet-summary dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px 20px}
+ .sheet-summary dl div{border-top:1px solid #68767b;padding-top:8px;min-width:0}
+ .sheet-summary dt{color:#d9e2e5;font-size:.85rem}
+ .sheet-summary dd{margin:4px 0 0;font-weight:700}
+ .sheet-summary dd small{display:block;font-weight:400;color:#d9e2e5}
+ .sheet-summary [data-alert] dd{color:#ffd1ae}
+
  @media(max-width:710px){.sheet-cut-layout,.sheet-plots{grid-template-columns:1fr}.sheet-main-fields{min-width:550px}}
  </style></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
@@ -518,7 +527,7 @@ function embeddedTool(page,p){
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 
-const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div class="sheet-boundary" data-climate="inside"></div><div class="sheet-layer-editor"><div data-layers tabindex="0" role="region" aria-label="Couches du panneau"></div><div class="row"><button type="button" data-add-layer>Ajouter une couche</button><button type="button" data-reverse-layers>Inverser les couches</button></div></div><div class="sheet-boundary" data-climate="outside"></div><div data-section-cut></div><div class="sheet-results"><div data-physics></div><div data-carbon></div></div></div><p><strong>Masse surfacique totale</strong> · <output aria-live="polite"></output></p></fieldset>';
+const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div class="sheet-boundary" data-climate="inside"></div><div class="sheet-layer-editor"><div data-layers tabindex="0" role="region" aria-label="Couches du panneau"></div><div class="row"><button type="button" data-add-layer>Ajouter une couche</button><button type="button" data-reverse-layers>Inverser les couches</button></div></div><div class="sheet-boundary" data-climate="outside"></div><div data-section-cut></div><div class="sheet-results"><div data-physics></div><div data-carbon></div></div></div><footer class="sheet-summary"><h3>Récapitulatif de la paroi</h3><div data-sheet-summary role="status"></div></footer></fieldset>';
 let sheetMaterials;
 
 const climateFields=[
@@ -590,10 +599,9 @@ function panelPlot(layers,points,air,{title,unit,min,max,saturation}){
   '<polyline points="'+line+'" fill="none" stroke="#26363b" stroke-width="2.5"/><text x="55" y="212">0 '+end+' · Intérieur</text><text x="479" y="212" text-anchor="end">'+displayMm(total)+' '+end+' · Extérieur</text></svg>'+
   (saturation?'<small class="sheet-saturation">Ligne de condensation à 100 % HR</small>':'')+'</figure>';
 }
-function physicsMarkup(layers,c){
+function physicsMarkup(layers,c,r=panelPhysics(layers,c)){
  const f=n=>Number.isFinite(n)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3}).format(n):'–';
  const thickness=layers.reduce((sum,l)=>sum+l.mm,0);
- const r=panelPhysics(layers,c);
  if(!r)return '<p>Renseignez λ ou une résistance R pour chaque couche, ainsi que Rsi et Rse, pour calculer U.</p>';
  const table='<div class="panel-results-table"><table><thead><tr><th>Couche</th><th>R (m²·K/W)</th><th>Temp. int. → ext. (°C)</th><th>sd (m)</th><th>Masse (kg/m²)</th></tr></thead><tbody>'+layers.map((l,i)=>'<tr><td>'+esc(l.name)+'</td><td>'+f(r.thermal[i])+'</td><td>'+f(r.temperatures[i])+' → '+f(r.temperatures[i+1])+'</td><td>'+(r.sd[i]===Infinity?'∞':f(r.sd[i]))+'</td><td>'+f(l.mm*l.rho/1000)+'</td></tr>').join('')+'</tbody></table></div>';
  let humidity='<p>Renseignez μ ou sd pour chaque couche, ainsi que les conditions intérieures et extérieures, pour afficher l’humidité relative.</p>';
@@ -626,6 +634,28 @@ function carbonMarkup(layers){
  '<p class="panel-u">'+(missing?'Bilan incomplet · '+missing+' couche(s) sans facteur valide.':'<strong>'+fmt(impacts.reduce((sum,v)=>sum+v,0))+' kg CO₂e/m²</strong> · CO₂e total des couches')+'</p></section>';
 }
 
+function sheetSummary(result,physics){
+ const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
+ const value=(n,unit)=>Number.isFinite(n)?fmt.format(n)+' '+unit:'—';
+ const item=(label,text,detail='',alert=false)=>'<div'+(alert?' data-alert':'')+'><dt>'+label+'</dt><dd>'+text+
+  (detail?'<small>'+detail+'</small>':'')+'</dd></div>';
+ const mass=item('Masse surfacique',value(result.mass,'kg/m²'));
+ if(result.fillMode==='direct')return '<dl>'+mass+'</dl>';
+ const c=result.climate;
+ const peak=physics?.points.reduce((max,p)=>Math.max(max,p[1]),0);
+ const hasHumidity=Boolean(physics?.points.length);
+ const surface=physics?.temperatures[0];
+ const surfaceAir=Number.isFinite(surface)&&Number.isFinite(c.ti)&&Number.isFinite(c.hi)&&c.hi>=0&&c.hi<=100?
+  value(sat(c.ti)*c.hi/sat(surface),'% HR'):'';
+ const carbon=carbonRows(result.layers);
+ const sd=physics?.sdTotal;
+ return '<dl>'+item('Valeur U',value(physics?.U,'W/(m²·K)'),Number.isFinite(physics?.R)?'R total '+value(physics.R,'m²·K/W'):'')+
+  item('Épaisseur totale',displayMm(result.thickness)+' '+(lengthUnit()??'mm'))+mass+
+  item('Résistance à la vapeur sd',sd===Infinity?'∞':value(sd,'m'))+
+  item('Surface intérieure',value(surface,'°C'),surfaceAir)+
+  item('Condensation',hasHumidity?(peak>=100?'Seuil atteint':'Seuil non atteint'):'—',hasHumidity?'Maximum '+value(peak,'% HR'):'',hasHumidity&&peak>=100)+
+  item('CO₂e total',carbon.includes(null)?'Données incomplètes':value(carbon.reduce((sum,v)=>sum+v,0),'kg CO₂e/m²'))+'</dl>';
+}
 function sheetEditor(form,old){
  const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
  const materials=[...sheetMaterials,...(state.sheetMaterials??[])];
@@ -731,7 +761,17 @@ function sheetEditor(form,old){
    if(mm>0&&Number.isFinite(mm))preview.push({mm,name:name||'Couche '+(i+1)});
   });
   el('[data-section-cut]').innerHTML=mode.value==='layers'?panelSection(preview):'';
-  try{const result=read();el('[data-carbon]').innerHTML=result.fillMode==='layers'?carbonMarkup(result.layers):'';el('[data-physics]').innerHTML=result.fillMode==='layers'?physicsMarkup(result.layers,result.climate):'';el('output').textContent=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:3}).format(result.mass)+' kg/m²';}catch{el('output').textContent='— kg/m²';el('[data-physics]').replaceChildren();el('[data-carbon]').replaceChildren();}
+  try{
+   const result=read(), composed=result.fillMode==='layers';
+   const physics=composed?panelPhysics(result.layers,result.climate):null;
+   el('[data-carbon]').innerHTML=composed?carbonMarkup(result.layers):'';
+   el('[data-physics]').innerHTML=composed?physicsMarkup(result.layers,result.climate,physics):'';
+   el('[data-sheet-summary]').innerHTML=sheetSummary(result,physics);
+  }catch(error){
+   el('[data-sheet-summary]').textContent=error.message;
+   el('[data-physics]').replaceChildren();
+   el('[data-carbon]').replaceChildren();
+  }
  }
  box.addEventListener('input',update);box.addEventListener('change',update);
  box.addEventListener('click',event=>{
