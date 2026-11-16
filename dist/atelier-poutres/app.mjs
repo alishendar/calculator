@@ -1,4 +1,4 @@
-import {plausibilityMarkup,validationFor,savePlausibility,pn} from '../plausibility.mjs';
+import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,beamSignature,beamValidationContext} from '../plausibility.mjs';
 import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
 import{staticScheme}from'../static-scheme.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
@@ -137,19 +137,27 @@ function renderBeamPlausibility(){
 function refreshPlausibility(model,result){
  beamCheck=null;
  if(result){
-  const {inspection,...inputs}=model;
-  const forces=[...result.pts.map(p=>p.Z),...result.qs.map(q=>q.Z*(q.b-q.a))].filter(v=>v!==0);
+  const axes=['X','Y','Z'];
+  const loads=axes.flatMap((key,axis)=>[
+   ...result.pts.map(p=>({axis,name:p.label,value:p[key],center:[p.a,0,0]})),
+   ...result.qs.map(q=>({axis,name:q.label,value:q[key],length:q.b-q.a,center:[(q.a+q.b)/2,0,0]})),
+   ...(axis===0&&result.axialValue?[{axis,name:'Charge axiale',value:result.axialValue,center:[model.xC,0,0]}]:[])
+  ]);
+  const exercise=reactionExercise(loads,result.reactions.map(a=>({name:a.label,
+   locks:axes.flatMap((key,i)=>a.restraints[key]?[i]:[]),position:[a.a,0,0]})));
   const [project,id]=elementKey?.split(':')??['','atelier-poutres'];
-  beamCheck={project,id,tool:'Poutre',label:params.get('elementLabel')||'Atelier poutres',href:'#atelier-poutres/'+encodeURIComponent(id),
-   signature:JSON.stringify(inputs),questions:[
-    {label:'Quelle est la valeur de Iy en mm⁴ ?',hint:'Convertis '+pn(model.section.Iy)+' cm⁴ en mm⁴.',expected:model.section.Iy*10000,tolerance:1},
-    {label:'Quelle est la résultante des charges suivant Z, en kN ?',hint:forces.length?'Additionne les contributions signées '+forces.map(pn).join(' / ')+' kN.':'Aucune charge suivant Z dans ce calcul.',
-     expected:forces.reduce((sum,v)=>sum+v,0),tolerance:.02}
-   ],review:'J’ai vérifié la position des appuis et le sens des charges sur le schéma.'};
+  const profile=projectProfiles.find(p=>projectProfileKey(p)===model.profile);
+  if(exercise&&(!elementKey||!model.profile.startsWith('sottas:')||profile)){
+   beamCheck={...exercise,contextText:'Charges du calcul actif · '+exercise.context,
+    project,id,tool:'Poutre',label:params.get('elementLabel')||'Atelier poutres',href:'#atelier-poutres/'+encodeURIComponent(id),
+    signature:beamSignature(model),context:beamValidationContext(params.get('lengthMm'),profile),
+    review:'J’ai vérifié sur le schéma quels appuis reprennent cette direction et où s’appliquent les charges.'};
+  }
  }
  const panel=$('beam-plausibility');
- if(panel.dataset.signature!==beamCheck?.signature){
-  panel.dataset.signature=beamCheck?.signature??'';
+ const signature=beamCheck?beamCheck.signature+beamCheck.context:'';
+ if(panel.dataset.signature!==signature){
+  panel.dataset.signature=signature;
   renderBeamPlausibility();
  }
 }

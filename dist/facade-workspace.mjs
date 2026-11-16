@@ -1,4 +1,4 @@
-import {plausibilityMarkup,validationFor,savePlausibility,pn} from './plausibility.mjs';
+import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,facadeValidationContext} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
@@ -459,17 +459,21 @@ export function mountCalculation(host,project,availableActions,save){
  function plausibility(){
   try{
    const prepared=results(), cases=study().cases;
-   if(!cases.length||cases.some(c=>!run(c,prepared).value))return null;
-   const {basis,f}=prepared,c=cases.find(c=>c.state==='ELU')??cases[0];
-   const lines=basis.lines.filter(l=>l.axis===2&&c.terms[l.id]);
-   const pieces=lines.map(l=>l.value*c.terms[l.id]*(l.point?1:l.end-l.start));
-   const force=pieces.reduce((sum,v)=>sum+v,0);
-   return {project:project.id,tool:'Façade',id,label:label(element()),href:'#calcul-facade/'+encodeURIComponent(id),
+   const solved=cases.map(c=>[c,run(c,prepared).value]);
+   if(!solved.length||solved.some(([,value])=>!value))return null;
+   const {basis,f}=prepared,[c,result]=solved.find(([c])=>c.state==='ELU')??solved[0];
+   const members=new Map(basis.members.map(m=>[m.id,m]));
+   const loads=basis.lines.filter(l=>c.terms[l.id]).map(l=>{
+    const m=members.get(l.member),at=l.point?l.start:(l.start+l.end)/2;
+    return {axis:l.axis,name:(candidates.find(a=>a.id===l.id)?.name??l.id)+' · '+m.name,
+     value:l.value*c.terms[l.id],length:l.point?null:l.end-l.start,center:m.post?[0,m.at,at]:[0,at,m.at]};
+   });
+   const exercise=reactionExercise(loads,result.reactions.map(a=>({name:a.name,locks:a.blocked,position:result.nodes[a.n]})));
+   if(!exercise)return null;
+   return {...exercise,contextText:c.name+' · '+exercise.context,project:project.id,tool:'Façade',id,label:label(element()),
+    href:'#calcul-facade/'+encodeURIComponent(id),context:facadeValidationContext(project,element(),study(),actionRows().filter(a=>a.id!=='G')),
     signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines]),
-    questions:[
-     {label:'Quelle est la surface hors tout de la façade, en m² ?',hint:pn(f.width)+' m × '+pn(f.height)+' m',expected:f.width*f.height,tolerance:.02},
-     {label:'Quelle est la résultante verticale signée de '+c.name+', en kN ?',hint:pieces.length?'Additionne les composantes Z pondérées ('+pieces.map(pn).join(' / ')+') en kN.':'Aucune composante de charge suivant Z.',expected:force,tolerance:.02}
-    ],review:'J’ai vérifié le sens des charges et la position des appuis et des rotules sur les schémas.'};
+    review:'J’ai vérifié sur le schéma quels appuis reprennent cette direction et où s’appliquent les charges.'};
   }catch{return null;}
  }
  function report(){
