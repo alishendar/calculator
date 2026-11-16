@@ -85,7 +85,14 @@ if(comparison.isConnected){
  comparison.innerHTML='<h2>Comparaison des valeurs statiques · L = '+f(s.mechanics?.L)+' mm</h2><div class="sottas-comparison-grid">'+modes.map(([mode,title])=>{
   let r;
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
-  return '<article><h3>'+title+'</h3>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+((mode==='rate'&&r.eta!==1&&['Wy','Wz'].includes(key))?'—':f(r[key]))+'</dd></div>').join('')+'</dl>'+(mode==='rate'&&r.eta!==1?'<p>Le taux interpole les inerties. Wy et Wz exigent un modèle de répartition des contraintes entre les coques.</p>':''))+'</article>';
+
+  const partial=mode==='rate'&&r.eta!==1;
+  const distance=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
+  const wyIndicative=distance>0?r.Iy/distance:null;
+  return '<article><h3>'+title+'</h3>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
+   const indicative=partial&&key==='Wy';
+   return '<div><dt>'+(indicative?'Wy indicatif (mm³)':label)+'</dt><dd>'+f(indicative?wyIndicative:partial&&key==='Wz'?null:r[key])+'</dd></div>';
+  }).join('')+'</dl>'+(partial?'<p>Wy indicatif = Iy effectif / distance à la fibre extrême la plus éloignée. Valeur de comparaison, exclue du contrôle des contraintes.</p>':''))+'</article>';
  }).join('')+'</div>';
  const selected=s.sottasReportMode??(s.sottasUseConnection&&['rigid','rate'].includes(model.mode)?model.mode:'');
  comparison.insertAdjacentHTML('beforeend','<label>Modèle à reporter dans la fiche SOTTAS<select data-sottas-report>'+
