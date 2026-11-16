@@ -137,9 +137,12 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
    return (b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id);
   }).map(p=>{
    const key=p.id+'|'+b.id;
-   return '<tr><th scope="row">'+esc(p.name+' / '+b.name)+'</th>'+supportDofs.map((d,i)=>'<td><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" aria-label="'+esc(p.name+' / '+b.name+' · '+['uX','uY','uZ','θX','θY','θZ'][i]+' bloqué')+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'></td>').join('')+'</tr>';
+   const frame=f.junctionFrames?.[key]??'global';
+   const labels=frame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
+   const choices=[['global','Global'],['post','Local du montant'],['rail','Local de la traverse']];
+   return '<tr><th scope="row">'+esc(p.name+' / '+b.name)+'</th><td><select data-junction-frame="'+esc(key)+'" aria-label="'+esc('Repère · '+p.name+' / '+b.name)+'">'+choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></td>'+supportDofs.map((d,i)=>'<td><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" aria-label="'+esc(p.name+' / '+b.name+' · '+labels[i]+' bloqué')+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'></td>').join('')+'</tr>';
   }));
-  return '<p>Coche les mouvements relatifs à bloquer dans le repère global. Les cases décochées libèrent le mouvement. Chaque profilé reste continu de part et d’autre de la jonction.</p><div style="overflow:auto"><table><thead><tr><th>Jonction</th><th>uX</th><th>uY</th><th>uZ</th><th>θX</th><th>θY</th><th>θZ</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+  return '<p>Coche les mouvements relatifs à bloquer dans le repère choisi. En local, x suit la barre et y/z suivent la rotation du profilé. Changer de repère réoriente les blocages cochés. Chaque profilé reste continu de part et d’autre de la jonction.</p><div style="overflow:auto"><table><thead><tr><th>Jonction</th><th>Repère</th><th>uX/x</th><th>uY/y</th><th>uZ/z</th><th>θX/x</th><th>θY/y</th><th>θZ/z</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -159,6 +162,13 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
    host.querySelector('.facade-editor').style.gridTemplateColumns='minmax(0, 1fr)';
   }
   host.querySelectorAll('button').forEach(b=>b.type='button');
+  host.querySelectorAll('[data-junction-frame]').forEach(select=>select.onchange=()=>{
+   const key=select.dataset.junctionFrame;
+   f.junctionFrames??={};
+   if(select.value==='global')delete f.junctionFrames[key];else f.junctionFrames[key]=select.value;
+   render();
+   [...host.querySelectorAll('[data-junction-frame]')].find(el=>el.dataset.junctionFrame===key)?.focus();
+  });
   host.querySelectorAll('[data-junction]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.junction;
    f.junctions??={};

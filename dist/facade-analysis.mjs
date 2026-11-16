@@ -220,15 +220,27 @@ export function analyseFacade(f,basis,profiles,terms){
  const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
  const released=new Map();
  let extraDofs=0;
- const junctionDof=(m,n,i)=>{
+ // A released component adds a relative displacement in the selected junction basis.
+ const junctionTerms=(m,n,i)=>{
+  const terms=[[n*6+i,1]];
   const [,y,z]=nodes[n];
-  if(m.post||!close(m.at,z))return n*6+i;
+  if(m.post||!close(m.at,z))return terms;
   const post=members.find(p=>p.post&&close(p.at,y)&&intersects(m,p));
-  const key=post&&post.id+'|'+m.id;
-  if(!key||!f.junctions?.[key]?.includes(locks[i]))return n*6+i;
-  const dof=key+'|'+i;
-  if(!released.has(dof))released.set(dof,extraDofs++);
-  return -(released.get(dof)+1);
+  if(!post)return terms;
+  const key=post.id+'|'+m.id,free=f.junctions?.[key];
+  if(!free?.length)return terms;
+  const frame=f.junctionFrames?.[key];
+  const reference=frame==='post'?post:frame==='rail'?m:null;
+  const axes=reference?localAxes(reference.post,Number(reference.rotation)||0):[[1,0,0],[0,1,0],[0,0,1]];
+  const offset=i-i%3;
+  for(const [j,axis] of axes.entries()){
+   const factor=axis[i%3], component=offset+j;
+   if(Math.abs(factor)<1e-12||!free.includes(locks[component]))continue;
+   const dof=key+'|'+component;
+   if(!released.has(dof))released.set(dof,extraDofs++);
+   terms.push([-(released.get(dof)+1),factor]);
+  }
+  return terms;
  };
  const supportOn=(m,a)=>close(m.at,m.post?a.x:a.y)||(m.post&&(m.id==='left'&&close(a.x,0)||m.id==='right'&&close(a.x,f.width)))||(!m.post&&(m.id==='bottom'&&close(a.y,0)||m.id==='top'&&close(a.y,f.height)));
  const position=(m,a)=>m.post?a.y:a.x;
@@ -268,28 +280,33 @@ export function analyseFacade(f,basis,profiles,terms){
  const anchorNodes=anchors.map(a=>nodes.findIndex(v=>close(v[1],a.yModel)&&close(v[2],a.zModel)));
  for(const p of pieces){
   const m=members.find(m=>m.id===p.member);
-  p.dofs=p.ends.flatMap(n=>locks.map((_,i)=>junctionDof(m,n,i)));
+  p.dofs=p.ends.flatMap(n=>locks.map((_,i)=>junctionTerms(m,n,i)));
  }
- const pointDofs=pointLoads.map(l=>junctionDof(l.member,l.node,l.axis));
- const anchorDofs=anchors.map((a,i)=>anchorNodes[i]<0?[]:locks.map((_,j)=>junctionDof(a.member,anchorNodes[i],j)));
+ const pointDofs=pointLoads.map(l=>junctionTerms(l.member,l.node,l.axis));
  const base=nodes.length*6, resolveDof=i=>i<0?base-i-1:i;
  const K=matrix(base+extraDofs),F=Array(K.length).fill(0);
  for(const p of pieces){
-  p.dofs=p.dofs.map(resolveDof);
+  p.dofs=p.dofs.map(terms=>terms.map(([i,value])=>[resolveDof(i),value]));
   const kT=p.k.map(row=>row.map((_,i)=>dot(row,p.T.map(t=>t[i]))));
-  p.dofs.forEach((r,i)=>{
+  p.dofs.forEach((row,i)=>{
    const column=p.T.map(t=>t[i]);
-   F[r]+=dot(column,p.load);
-   p.dofs.forEach((c,j)=>{K[r][c]+=dot(column,kT.map(row=>row[j]))});
+   const load=dot(column,p.load);
+   for(const [r,weight] of row)F[r]+=weight*load;
+   p.dofs.forEach((col,j)=>{
+    const stiffness=dot(column,kT.map(t=>t[j]));
+    for(const [r,wi] of row)for(const [c,wj] of col)K[r][c]+=wi*stiffness*wj;
+   });
   });
  }
- pointLoads.forEach((l,i)=>{F[resolveDof(pointDofs[i])]+=l.value*terms[l.id]});
+ pointLoads.forEach((l,i)=>{
+  for(const [dof,weight] of pointDofs[i])F[resolveDof(dof)]+=weight*l.value*terms[l.id];
+ });
  const restrained=new Set();
  for(const [index,a] of anchors.entries()){
   const n=anchorNodes[index];
   if(n<0)throw Error('Attache non raccordée · '+a.name);
   const blocked=supportLocks(a).map(d=>locks.indexOf(d)).filter(i=>i>=0);
-  const dofs=anchorDofs[index].map(resolveDof);
+  const dofs=locks.map((_,i)=>n*6+i);
   if(blocked.some(i=>restrained.has(dofs[i])))throw Error('Attaches superposées avec un même blocage · '+a.name);
   blocked.forEach(i=>restrained.add(dofs[i]));
   supports.push({name:a.name,n,blocked,dofs});
@@ -299,7 +316,9 @@ export function analyseFacade(f,basis,profiles,terms){
   if(dof>=base){
    const [key]=[...released].find(([,value])=>value===dof-base)??[''];
    const [post,rail,i]=key.split('|');
-   return descriptions[i]+' à la jonction '+[post,rail].map(id=>members.find(m=>m.id===id)?.name??id).join(' / ');
+   const frame=f.junctionFrames?.[post+'|'+rail];
+   const movement=frame==='post'||frame==='rail'?descriptions[i].toLowerCase()+' (local '+(frame==='post'?'du montant':'de la traverse')+')':descriptions[i];
+   return movement+' à la jonction '+[post,rail].map(id=>members.find(m=>m.id===id)?.name??id).join(' / ');
   }
   const [,y,z]=nodes[Math.floor(dof/6)];
   const names=[...new Set(pieces.filter(p=>p.ends.includes(Math.floor(dof/6))).map(p=>members.find(m=>m.id===p.member)?.name??p.member))];
@@ -309,7 +328,7 @@ export function analyseFacade(f,basis,profiles,terms){
  const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)),describe);
  const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.dofs[i]],u)-F[a.dofs[i]]:0)}));
  for(const p of pieces){
-  const d=p.T.map(row=>dot(row,p.dofs.map(i=>u[i])));
+  const d=p.T.map(row=>dot(row,p.dofs.map(terms=>terms.reduce((sum,[i,weight])=>sum+weight*u[i],0))));
   const force=p.k.map((row,i)=>dot(row,d)-p.load[i]);
   const q=[0,1,2].map(i=>p.applied.reduce((s,l)=>s+p.T[i][0]*l.vector[0]+p.T[i][1]*l.vector[1]+p.T[i][2]*l.vector[2],0));
   const extrema=[0,p.L,q[1]?-force[1]/q[1]:0,q[2]?-force[2]/q[2]:0].filter(x=>x>=0&&x<=p.L);
