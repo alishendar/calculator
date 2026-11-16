@@ -81,6 +81,7 @@ if(comparison.isConnected){
  };
  }
  const modes=[['rigid','Rigide'],['rate','Rigidité à choix'],['en','EN 14024'],['mbu','MBU']];
+ const selected=s.sottasReportMode??(s.sottasUseConnection&&['rigid','rate'].includes(model.mode)?model.mode:'');
  const props=[['A','A (mm²)'],['mass','kg/m'],['Iy','Iy (mm⁴)'],['Iz','Iz (mm⁴)'],['Iyz','Iyz (mm⁴)'],['Wy','Wy (mm³)'],['Wz','Wz (mm³)']];
  comparison.innerHTML='<h2>Comparaison des valeurs statiques · L = '+f(s.mechanics?.L)+' mm</h2><div class="sottas-comparison-grid">'+modes.map(([mode,title])=>{
   let r;
@@ -90,16 +91,17 @@ if(comparison.isConnected){
   const zExtreme=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
   const yExtreme=partial&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
   const indicativeValues={Wy:zExtreme>0?r.Iy/zExtreme:null,Wz:yExtreme>0?r.Iz/yExtreme:null};
-  return '<article><h3>'+title+'</h3>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
+  return '<article class="sottas-model-card"><h3 id="sottas-model-'+mode+'">'+title+'</h3><button type="button" data-sottas-model="'+mode+'" aria-labelledby="sottas-model-'+mode+'" aria-pressed="'+(selected===mode)+'"></button>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
    const indicative=partial&&Object.hasOwn(indicativeValues,key);
    return '<div><dt>'+(indicative?key+' indicatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
   }).join('')+'</dl>'+(partial?'<p>Wy et Wz indicatifs = inertie effective divisée par la distance à la fibre extrême la plus éloignée, pour chaque axe. Valeurs de comparaison, exclues du contrôle des contraintes.</p>':''))+'</article>';
  }).join('')+'</div>';
- const selected=s.sottasReportMode??(s.sottasUseConnection&&['rigid','rate'].includes(model.mode)?model.mode:'');
- comparison.insertAdjacentHTML('beforeend','<label>Modèle à reporter dans la fiche SOTTAS<select data-sottas-report>'+
-  [['','Choisir plus tard'],...modes].map(([mode,label])=>'<option value="'+mode+'" '+(selected===mode?'selected':'')+'>'+label+'</option>').join('')+
-  '</select></label><p class="muted">En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
- comparison.querySelector('[data-sottas-report]').onchange=ev=>api.update(state=>{state.sottasReportMode=ev.target.value;});
+comparison.insertAdjacentHTML('beforeend','<p class="muted">En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
+ for(const card of comparison.querySelectorAll('[data-sottas-model]'))card.onclick=()=>{
+  const mode=card.dataset.sottasModel;
+  api.update(state=>{state.sottasReportMode=mode===selected?'':mode;});
+  comparison.querySelector('[data-sottas-model="'+mode+'"]')?.focus({preventScroll:true});
+ };
  const mbuDetails=document.createElement('details');
  mbuDetails.innerHTML='<summary>Détail du calcul MBU</summary>'+mbuCalculationHtml(mbuSection);
  comparison.append(mbuDetails);

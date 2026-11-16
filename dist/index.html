@@ -187,7 +187,7 @@ function showElementHistory(id){
 function collection(group,p,records=p[group],title=schemas[group].title,category=""){
  const s=schemas[group];
  return '<section class="panel"><div class="row between"><h2>'+esc(title)+'</h2>'+(category||group==='actions'||group==='elements'?'<button class="primary compact" data-group="'+group+'" data-category="'+esc(category)+'">Ajouter</button>':'')+'</div>'+
- (records.length?'<ul class="list">'+records.map(r=>'<li class="row between '+(group==='profiles'||r.glazing?'profile-list-row':'')+'"><div><strong>'+esc(recordLabel(group,r))+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div>'+(group==='fills'&&r.glazing?glazingThumbnail(r.glazing):'')+(group==='profiles'&&(r.catalogSection||r.fold)?'<div data-section-sketch="'+esc(r.id)+'"></div>':'')+'<button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button>'+(group==='elements'?elementButtons(r):'')+'</li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
+ (records.length?'<ul class="list">'+records.map(r=>'<li class="row between '+(group==='profiles'||r.glazing?'profile-list-row':'')+'"><div class="profile-list-name">'+(group==='profiles'&&(r.dxfPreview?.length||r.dxfSection?.length)?'<div class="profile-list-dxf" data-dxf-profile="'+esc(r.id)+'" data-dxf-project="'+esc(p.id)+'"></div>':'')+'<div><strong>'+esc(recordLabel(group,r))+'</strong><span class="muted">'+esc(summary(group,r,p))+'</span></div></div>'+(group==='fills'&&r.glazing?glazingThumbnail(r.glazing):'')+(group==='profiles'&&(r.catalogSection||r.fold)?'<div data-section-sketch="'+esc(r.id)+'"></div>':'')+'<button class="compact" data-group="'+group+'" data-id="'+esc(r.id)+'" aria-label="Modifier '+esc(r.name)+'">Modifier</button>'+(group==='elements'?elementButtons(r):'')+'</li>').join('')+'</ul>':'<p class="muted">Aucune donnée enregistrée.</p>')+'</section>';
 }
 
 
@@ -409,7 +409,7 @@ function embeddedTool(page,p){
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
  const thumbnails=[...document.querySelectorAll('[data-dxf-profile]')];
- if(thumbnails.length)import('./profile-dxf/preview.mjs').then(({thumbnail})=>{for(const el of thumbnails){const r=state.projects.find(p=>p.id===el.dataset.dxfProject)?.profiles.find(r=>r.id===el.dataset.dxfProfile);if(el.isConnected&&r?.dxfPreview)el.innerHTML=thumbnail(r.dxfPreview);}}).catch(()=>{});
+ if(thumbnails.length)import('./profile-dxf/preview.mjs').then(({thumbnail,previewFromDxf})=>{for(const el of thumbnails){const r=state.projects.find(p=>p.id===el.dataset.dxfProject)?.profiles.find(r=>r.id===el.dataset.dxfProfile);if(el.isConnected&&r){const preview=r.dxfPreview?.length?r.dxfPreview:r.dxfSection?.length?previewFromDxf('',r.dxfSection):null;if(preview)el.innerHTML=thumbnail(preview);}}}).catch(()=>{});
  const sketches=[...document.querySelectorAll('[data-section-sketch]')];
  if(sketches.length)import('./sections/sketch.mjs').then(({sectionSketch})=>{
   for(const host of sketches){const record=p.profiles.find(r=>r.id===host.dataset.sectionSketch);if(record&&host.isConnected)host.innerHTML=sectionSketch(record,undefined,{compact:true,unit:lengthUnit(p)??'mm'});}

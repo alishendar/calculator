@@ -212,3 +212,7 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 .profile-calc-link{display:inline-block;background:var(--red);color:white;border-radius:4px;padding:10px 14px;text-decoration:none;font-weight:bold}
 
 .profile-studio-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+.profile-list-name:has(.profile-list-dxf){display:flex;align-items:center;gap:12px;min-width:0}
+.profile-list-dxf{flex:0 0 44px}
+.profile-list-dxf .dxf-thumbnail{width:44px;height:52px}

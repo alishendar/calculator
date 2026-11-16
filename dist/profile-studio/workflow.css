@@ -49,3 +49,9 @@ body.sottas-embedded.studio-layout{padding-left:0;margin-left:0}
 .sottas-parameters [data-mbu-extra] details,.sottas-comparison>details{margin-top:12px}
 
 .sottas-param-help{font-size:11px;line-height:1.5;margin:3px 0 10px}
+
+.sottas-comparison-grid .sottas-model-card{position:relative}
+.sottas-model-card>[data-sottas-model]{position:absolute;inset:0;width:100%;border:0;background:transparent;border-radius:inherit;cursor:pointer}
+.sottas-model-card:has(>[aria-pressed=true]){background:#e8f5e9;border-color:#7fa88b}
+.sottas-model-card:hover{border-color:#7fa88b}
+.sottas-model-card>[data-sottas-model]:focus-visible{outline:2px solid #386746;outline-offset:-3px}
