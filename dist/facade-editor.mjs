@@ -105,8 +105,8 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   }
   return calculated;
  }
- function linkedMember(m,i,kind){
-  return memberEditor(m,i,kind).replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
+ function linkedMember(m,i,kind,model){
+  return memberEditor(m,i,kind).replace(/<\/div><\/details>$/,memberJunctionFields(model,m,kind)+'</div></details>').replace('<div class="fields three">','<div class="fields three"><label class="field">Profilé du projet'+pick(project.profiles,m.ref,'data-profile-ref="'+m.id+'"')+'</label>'+(m.ref?facadeField('Rotation autour de l’axe longitudinal','data-member-kind="'+kind+'" data-member-id="'+m.id+'" data-member-prop="rotation"',m.rotation??0,'°').replace(' min="0"',''):''));
  }
  function bearingFields(cell){
   const fill=cell.fill,id=esc(cell.id),blocks=fill.bearingMode==='blocks';
@@ -129,20 +129,35 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
  function linkedFills(m){
   return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+rebateFields(c)+bearingFields(c)+'</div></details>').join('');
  }
- function junctionFields(m){
-  if(!m||m.issues.length)return 'Complétez la géométrie pour afficher les jonctions.';
-  const rows=m.beams.flatMap(b=>m.posts.filter(p=>{
+ function memberJunctionFields(m,member,kind){
+  if(!m||m.issues.length)return '<p>Complétez la géométrie pour afficher les blocages en début et en fin.</p>';
+  const post=kind==='post';
+  const connections=m.beams.flatMap(b=>m.posts.filter(p=>{
+   if(post?p.id!==member.id:b.id!==member.id)return false;
    const first=m.postMap[b.start],last=m.postMap[b.end];
    if(!first||!last||p.x<first.x||p.x>last.x)return false;
    return (b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id);
   }).map(p=>{
-   const key=p.id+'|'+b.id;
+   const first=post?(p.spanMode==='between'?p.startBeam??'bottom':'bottom'):b.start;
+   const last=post?(p.spanMode==='between'?p.endBeam??'top':'top'):b.end;
+   const counterpart=post?b:p;
+   const position=counterpart.id===first?'Début':counterpart.id===last?'Fin':'Intermédiaire';
+   return {key:p.id+'|'+b.id,position,name:counterpart.name};
+  }));
+  const controls=({key,name},position)=>{
    const frame=f.junctionFrames?.[key]??'global';
    const labels=frame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
    const choices=[['global','Global'],['post','Local du montant'],['rail','Local de la traverse']];
-   return '<tr><th scope="row">'+esc(p.name+' / '+b.name)+'</th><td><select data-junction-frame="'+esc(key)+'" aria-label="'+esc('Repère · '+p.name+' / '+b.name)+'">'+choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></td>'+supportDofs.map((d,i)=>'<td><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" aria-label="'+esc(p.name+' / '+b.name+' · '+labels[i]+' bloqué')+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'></td>').join('')+'</tr>';
-  }));
-  return '<p>Coche les mouvements relatifs à bloquer dans le repère choisi. En local, x suit la barre et y/z suivent la rotation du profilé. Changer de repère réoriente les blocages cochés. Chaque profilé reste continu de part et d’autre de la jonction.</p><div style="overflow:auto"><table><thead><tr><th>Jonction</th><th>Repère</th><th>uX/x</th><th>uY/y</th><th>uZ/z</th><th>θX/x</th><th>θY/y</th><th>θZ/z</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+   return '<div class="geometry-junction"><strong>'+esc(position+' · '+name)+'</strong><label class="field">Repère<select data-junction-frame="'+esc(key)+'" aria-label="'+esc('Repère · '+member.name+' · '+position+' · '+name)+'">'+
+    choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="row">'+
+    supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
+  };
+  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit le profilé de référence et y/z suivent sa rotation.</p>'+
+   ['Début','Fin','Intermédiaire'].map(position=>{
+    const rows=connections.filter(c=>c.position===position);
+    if(rows.length)return rows.map(c=>controls(c,position)).join('');
+    return position==='Intermédiaire'?'':'<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
+   }).join('');
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -150,9 +165,9 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   const slopeControl=roof?'<label class="field">Inclinaison (°) · 0° = horizontale · 90° = verticale<input id="geometry-slope" type="number" min="0" max="90" step="any" value="'+esc(slope)+'"></label>':'';
   host.innerHTML='<div class="facade-editor"><div>'+
    card('01','Dimensions','', '<div class="form-grid" id="geometry-dimensions"></div>'+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
-   card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post')).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
-   card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam')).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
-   card('','Jonctions montant–traverse','',junctionFields(m))+card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
+   card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post',m)).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
+   card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam',m)).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
+   card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
    '</div><div>'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
@@ -163,16 +178,17 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   }
   host.querySelectorAll('button').forEach(b=>b.type='button');
   host.querySelectorAll('[data-junction-frame]').forEach(select=>select.onchange=()=>{
-   const key=select.dataset.junctionFrame;
+   const key=select.dataset.junctionFrame, editor=select.closest('[data-member-editor]').dataset.memberEditor;
    f.junctionFrames??={};
    if(select.value==='global')delete f.junctionFrames[key];else f.junctionFrames[key]=select.value;
    render();
-   [...host.querySelectorAll('[data-junction-frame]')].find(el=>el.dataset.junctionFrame===key)?.focus();
+   [...host.querySelectorAll('[data-junction-frame]')].find(el=>el.dataset.junctionFrame===key&&el.closest('[data-member-editor]').dataset.memberEditor===editor)?.focus();
   });
   host.querySelectorAll('[data-junction]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.junction;
    f.junctions??={};
-   const free=[...host.querySelectorAll('[data-junction]:not(:checked)')].filter(el=>el.dataset.junction===key).map(el=>el.value);
+   const free=[...input.closest('.geometry-junction').querySelectorAll('[data-junction]:not(:checked)')].map(el=>el.value);
+   for(const other of host.querySelectorAll('[data-junction]'))if(other.dataset.junction===key)other.checked=!free.includes(other.value);
    if(free.length)f.junctions[key]=free;else delete f.junctions[key];
   });
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});

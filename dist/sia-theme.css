@@ -199,3 +199,5 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 .facade-cut-field input[type=number]{width:min(100%,9rem);padding:3px 6px;min-height:0;font-size:.85rem}
 .facade-cut-field input[type=range]{width:100%;min-width:0;max-width:100%;padding:0;margin:0 0 6px;accent-color:#007f84}
 .facade-cut-field input.facade-cut-slider-vertical{writing-mode:vertical-lr;direction:rtl;height:2.6rem;margin:0}
+
+.geometry-junction{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}.geometry-junction>.row{grid-column:1/-1;gap:8px 12px}.geometry-junction .field{margin:0}
