@@ -60,9 +60,9 @@ if(comparison.isConnected){
   numeric('sottasSection','j','Constante de torsion J (mm⁴) · valeur documentée',s.sottasSection?.j,0)+'</div>'+
   '<div class="sottas-comparison-grid"><article><h3>Rigide</h3><p>Liaison complète. Le calcul utilise la géométrie des coques.</p></article>'+
   '<article><h3>Rigidité à choix</h3>'+numeric('connectionModel','eta','Taux de rigidité (0 à 1)',model.eta,0,1)+'</article>'+
-  '<article><h3>EN 14024</h3><label>Type de liaison<select data-group="mechanics" data-param="type">'+
+  '<article><h3>EN 14024</h3><label>Type de liaison<select data-group="mechanics" data-param="type" aria-describedby="en-type-help">'+
   [['','Choisir'],['A','Type A'],['B','Type B']].map(([value,label])=>'<option value="'+value+'" '+(m.type===value?'selected':'')+'>'+label+'</option>').join('')+
-  '</select></label>'+numeric('mechanics','c','Constante d’essai c (N/mm²)',m.c)+
+  '</select></label><p id="en-type-help" class="muted sottas-param-help">Les deux types transmettent le cisaillement.<br><strong>Type A</strong> · Après rupture en cisaillement, la résistance à l’arrachement des coques reste sensiblement la même.<br><strong>Type B</strong> · La rupture en cisaillement diminue cette résistance.<br>Reprendre le type indiqué dans le rapport d’essai du système.</p>'+numeric('mechanics','c','Constante d’essai c (N/mm²)',m.c)+
   confirmation('mechanics','scopeConfirmed','Deux coques de même E, une couche de liaison, appuis simples et charge uniforme.',m.scopeConfirmed)+'</article>'+
   '<article><h3>MBU</h3>'+numeric('connectionModel','c20','Constante c₂₀ (N/mm²)',model.c20)+
   confirmation('connectionModel','confirmed','Deux coques séparées suivant z, même E, appuis simples et charge sinusoïdale.',model.confirmed)+'</article></div><div data-mbu-extra></div>';
@@ -87,12 +87,13 @@ if(comparison.isConnected){
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
 
   const partial=mode==='rate'&&r.eta!==1;
-  const distance=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
-  const wyIndicative=distance>0?r.Iy/distance:null;
+  const zExtreme=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
+  const yExtreme=partial&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
+  const indicativeValues={Wy:zExtreme>0?r.Iy/zExtreme:null,Wz:yExtreme>0?r.Iz/yExtreme:null};
   return '<article><h3>'+title+'</h3>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
-   const indicative=partial&&key==='Wy';
-   return '<div><dt>'+(indicative?'Wy indicatif (mm³)':label)+'</dt><dd>'+f(indicative?wyIndicative:partial&&key==='Wz'?null:r[key])+'</dd></div>';
-  }).join('')+'</dl>'+(partial?'<p>Wy indicatif = Iy effectif / distance à la fibre extrême la plus éloignée. Valeur de comparaison, exclue du contrôle des contraintes.</p>':''))+'</article>';
+   const indicative=partial&&Object.hasOwn(indicativeValues,key);
+   return '<div><dt>'+(indicative?key+' indicatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
+  }).join('')+'</dl>'+(partial?'<p>Wy et Wz indicatifs = inertie effective divisée par la distance à la fibre extrême la plus éloignée, pour chaque axe. Valeurs de comparaison, exclues du contrôle des contraintes.</p>':''))+'</article>';
  }).join('')+'</div>';
  const selected=s.sottasReportMode??(s.sottasUseConnection&&['rigid','rate'].includes(model.mode)?model.mode:'');
  comparison.insertAdjacentHTML('beforeend','<label>Modèle à reporter dans la fiche SOTTAS<select data-sottas-report>'+

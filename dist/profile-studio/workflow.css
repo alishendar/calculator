@@ -47,3 +47,5 @@ body.sottas-embedded.studio-layout{padding-left:0;margin-left:0}
 
 .sottas-embedded .mechanics>details{display:none}
 .sottas-parameters [data-mbu-extra] details,.sottas-comparison>details{margin-top:12px}
+
+.sottas-param-help{font-size:11px;line-height:1.5;margin:3px 0 10px}
