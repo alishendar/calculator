@@ -1,3 +1,4 @@
+import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {facadeModel, GRAVITY} from './facade-model.mjs';
 import {supportLocks} from './facade-editor.mjs';
 
@@ -257,7 +258,7 @@ export function analyseFacade(f,basis,profiles,terms){
  for(const m of members){
   const profile=profiles.find(p=>p.id===m.ref);
   let props;
-  try{props=section(profile)}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
+  try{props=section(profileAtMemberLength(profile,(m.end-m.start)*1000))}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
   for(const l of loads.filter(l=>l.point))pointLoads.push({...l,member:m,node:m.post?node(m.at,l.start):node(l.start,m.at)});
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];

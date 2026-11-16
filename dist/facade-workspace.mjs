@@ -1,3 +1,4 @@
+import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {categories,partialFactors,modes,validModes,factorFor} from './sia260-factors.mjs';
 import {elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
@@ -372,6 +373,11 @@ export function mountCalculation(host,project,availableActions,save){
    (els?'<p class="muted">L est la longueur de calcul du profilé. Chaque rapport L/n utilise le déplacement maximal absolu dans la direction indiquée, avec n arrondi à l’entier. Un tiret indique un déplacement nul ou négligeable.</p>':
     '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+',d'+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))])));
  }
+ function profileForBar(member){
+  const profile=project.profiles.find(p=>p.id===member.ref);
+  try{return {profile:profileAtMemberLength(profile,(member.end-member.start)*1000)};}
+  catch(error){return {profile,error:error.message};}
+ }
  function checks(basis,printing=false){
   if(!count('ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
   const cases=study().cases.filter(c=>c.state==='ELU').map(c=>[c,run(c,basis)]);
@@ -382,11 +388,13 @@ export function mountCalculation(host,project,availableActions,save){
   return '<p><strong>SIA 263 · construction en acier.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
    broken.map(([c,r])=>'<p>'+esc(c.name+' · '+r.error)+'</p>').join('')+
    '<div class="facade-member-recaps">'+members.map(m=>{
-    const p=project.profiles.find(p=>p.id===m.ref);
+    const {profile:p,error}=profileForBar(m);
+    const connection=p?.calculatedConnection;
+    const rigidity=error?'<p>'+esc(error)+'</p>':connection?'<p>'+esc(connection.method)+' · L = '+fmt(connection.lengthMm,1)+' mm · Iy = '+fmt(p.iy,0)+' mm⁴ · Iz = '+fmt(p.iz,0)+' mm⁴</p>'+connection.warnings.map(w=>'<p>'+esc(w)+'</p>').join(''):'';
     const title='<article class="facade-member-recap"><h3>'+esc(m.name)+'</h3><h4>Situation de la barre</h4>'+
      memberSituation(m,members,project)+
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
-     '<h4>Diagrammes des efforts</h4>';
+     rigidity+'<h4>Diagrammes des efforts</h4>';
 
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
@@ -420,9 +428,9 @@ export function mountCalculation(host,project,availableActions,save){
    const current=results();
    out+=section(tabs[3],distribution(current.basis,true));
    out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, jonctions selon les degrés de liberté définis, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
-    table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)'],current.basis.members.map(m=>{
-     const p=project.profiles.find(p=>p.id===m.ref);
-     return [m.name,p?.E,p?.area,[p?.iy,p?.iz].join(' / '),torsionConstant(p)];
+    table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)','Méthode de rigidité'],current.basis.members.map(m=>{
+     const {profile:p,error}=profileForBar(m),c=p?.calculatedConnection;
+     return [m.name,p?.E,p?.area,[p?.iy,p?.iz].join(' / '),torsionConstant(p),error??(c?c.method+' · L = '+fmt(c.lengthMm,1)+' mm':'')];
     })));
    const resultReport=kind=>resultCases(kind).map(c=>'<h3>'+esc(c.name)+'</h3>'+resultView(c,run(c,current),current.basis,true)).join('')||'<p>Aucune combinaison '+kind+' définie.</p>';
    out+=section(tabs[4],resultReport('ELU'));

@@ -39,14 +39,14 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
     if(!section.name.trim())throw Error('Indiquez une référence pour chaque profilé.');
     const geometry=section.zones.length?geometricSection(section.zones,section.materials):null;
     if(geometry?.errors.length)throw Error(section.name+' · '+geometry.errors.join(' '));
-    let properties=null;
+    let properties=section.sottasSection&&Object.hasOwn(section.sottasSection,'j')?{j:section.sottasSection.j}:null;
     const mode=section.sottasReportMode??(section.sottasUseConnection?section.connectionModel?.mode:'');
     if(mode){
      if(!geometry)throw Error(section.name+' · importez ou dessinez une section.');
-     if(!['rigid','rate'].includes(mode))throw Error(section.name+' · les résultats EN 14024 et MBU dépendent de la portée. Choisissez un modèle de fiche rigide ou à taux choisi.');
      const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}});
      if(r.issues.length)throw Error(section.name+' · '+r.issues.join(' '));
-     properties={E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:mode==='rate'&&r.eta!==1?null:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
+     properties={...properties,E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:mode==='rate'&&r.eta!==1?null:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
+     if(['en','mbu'].includes(mode))Object.assign(properties,{iy:null,iz:null,iyz:null,wy:null,wz:null});
     }
     return {id,section,geometry:geometry?{area:geometry.A,mass:geometry.mass}:null,properties};
    });

@@ -1,3 +1,4 @@
+import {connectedSection} from '../profile-studio/connection-models.js';
 import {MATERIAL_GRADES} from '../profile-studio/material-grades.js';
 import {inside,properties} from './geometry.js';
 import {previewFromDxf} from './preview.mjs';
@@ -13,13 +14,18 @@ function legacyZones(loops){
 }
 
 export function sectionForStudio(record){
- if(record.insulatedStudio)return structuredClone(record.insulatedStudio);
+ if(record.insulatedStudio){
+  const section=structuredClone(record.insulatedStudio);
+  if(!section.sottasSection&&Number(record.j)>0)section.sottasSection={j:Number(record.j)};
+  return section;
+ }
  const {zones,params,apply,filename}=record.insulatedSection??{};
  return {version:1,name:record.name,materials:{al:{name:'Aluminium',density:2700,color:'#8faab7'}},
   zones:structuredClone(zones??legacyZones(record.dxfSection)),image:null,calibrated:true,validated:false,length:1,
   mechanics:{type:params?.type||'',E:Number(params?.E||record.E)||70000,L:Number(params?.L)||3000,c:params?.c===''?null:params?.c??null,scopeConfirmed:!!params?.enConfirmed},
   connectionModel:{mode:apply||'rigid',eta:params?.eta===''?.5:(params?.eta??50)/100,c20:params?.c20===''?null:params?.c20??null,confirmed:!!params?.mbuConfirmed},
   sottasUseConnection:!!apply,
+  ...(Number(record.j)>0?{sottasSection:{j:Number(record.j)}}:{}),
   dxfSources:filename?[{name:filename,contours:zones?.length??0,scale:1,tolerance:.1}]:[]};
 }
 
@@ -34,4 +40,15 @@ export function profileFromStudio({id,section,geometry,properties},old){
   dxfSection,dxfPreview,insulatedStudio:section,
   ...(alloys.length?{material:alloys.join(' / ')}:{}),
   ...(geometry?{area:String(geometry.area),mass:String(geometry.mass)}:{}),...updates};
+}
+
+export function profileAtMemberLength(profile,lengthMm){
+ const section=profile?.insulatedStudio,mode=section?.sottasReportMode;
+ if(!['en','mbu'].includes(mode))return profile;
+ const method=mode==='en'?'EN 14024':'MBU';
+ if(!Number.isFinite(lengthMm)||lengthMm<=0)throw Error(method+' · longueur de barre invalide.');
+ const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
+ if(r.issues.length)throw Error(method+' · '+r.issues.join(' '));
+ return {...profile,E:section.mechanics.E,area:r.A,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:r.Wz,
+  calculatedConnection:{method,lengthMm,warnings:r.warnings??[]}};
 }
