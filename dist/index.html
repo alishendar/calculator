@@ -527,7 +527,7 @@ function embeddedTool(page,p){
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 
-const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div class="sheet-boundary" data-climate="inside"></div><div class="sheet-layer-editor"><div data-layers tabindex="0" role="region" aria-label="Couches du panneau"></div><div class="row"><button type="button" data-add-layer>Ajouter une couche</button><button type="button" data-reverse-layers>Inverser les couches</button></div></div><div class="sheet-boundary" data-climate="outside"></div><div data-section-cut></div><div class="sheet-results"><div data-physics></div><div data-carbon></div></div></div><footer class="sheet-summary"><h3>Récapitulatif de la paroi</h3><div data-sheet-summary role="status"></div></footer></fieldset>';
+const sheetMarkup='<fieldset id="sheet-fill"><legend>Masse surfacique du panneau</legend><label class="field">Mode de définition<select data-mode><option value="direct">Poids surfacique direct</option><option value="layers">Composition de couches</option></select></label><div class="form-grid" data-direct><label class="field">Valeur surfacique<input type="number" min="0" step="any" data-mass></label><label class="field">Unité<select data-unit><option>kg/m²</option><option>kN/m²</option></select></label></div><div data-composition hidden><div class="sheet-boundary" data-climate="inside"></div><div class="sheet-layer-editor"><div data-layers tabindex="0" role="region" aria-label="Couches du panneau"></div><div class="row"><button type="button" data-add-layer>Ajouter une couche</button><button type="button" data-reverse-layers>Inverser les couches</button><button type="button" data-ubakus-metals hidden>Appliquer les valeurs Ubakus aux tôles</button></div></div><div class="sheet-boundary" data-climate="outside"></div><div data-section-cut></div><div class="sheet-results"><div data-physics></div><div data-carbon></div></div></div><footer class="sheet-summary"><h3>Récapitulatif de la paroi</h3><div data-sheet-summary role="status"></div></footer></fieldset>';
 let sheetMaterials;
 
 const climateFields=[
@@ -660,6 +660,16 @@ function sheetEditor(form,old){
  const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
  const materials=[...sheetMaterials,...(state.sheetMaterials??[])];
  const box=form.querySelector('#sheet-fill'), el=s=>box.querySelector(s);
+ const metalReferences=new Map(sheetMaterials.filter(material=>material.metalReference).map(material=>[material.name,
+  material.sd==null?String(material.mu):'sd='+material.sd]));
+ const ubakusButton=el('[data-ubakus-metals]');
+ const pendingMetalValues=()=>Array.from(list.children).flatMap(row=>{
+  if(row.dataset.materialId)return [];
+  const name=row.querySelector('[data-layer-name]').value.trim();
+  const reference=metalReferences.get(name);
+  const input=row.querySelector('[data-mu]');
+  return reference&&input.value.trim()!==reference?[[input,reference]]:[];
+ });
  const mode=el('[data-mode]'), direct=el('[data-direct]'), composition=el('[data-composition]'), list=el('[data-layers]'), mass=el('[data-mass]'),unit=el('[data-unit]');
  for(const [side,title,keys] of [['inside','Intérieur',['ti','hi','rsi']],['outside','Extérieur',['te','he','rse']]]){
   el('[data-climate="'+side+'"]').innerHTML='<strong>'+title+'</strong>'+keys.map((key,i)=>
@@ -751,6 +761,7 @@ function sheetEditor(form,old){
   return {fillMode:'layers',fillUnit:null,fillValue:null,layers,mass,thickness,climate:readClimate()};
  }
  function update(){
+  ubakusButton.hidden=pendingMetalValues().length===0;
   direct.hidden=mode.value!=='direct';direct.style.display=direct.hidden?'none':'';
   composition.hidden=!direct.hidden;
   const preview=[];
@@ -778,6 +789,11 @@ function sheetEditor(form,old){
   if(event.target.closest('[data-add-layer]'))add();
   else if(event.target.closest('[data-remove-layer]'))event.target.closest('.sheet-layer-row').remove();
   else if(event.target.closest('[data-reverse-layers]'))list.append(...Array.from(list.children).reverse());
+  else if(event.target.closest('[data-ubakus-metals]')){
+   const pending=pendingMetalValues();
+   for(const [input,reference] of pending)input.value=reference;
+   pending[0]?.[0].focus();
+  }
   else return;
   update();
  });
