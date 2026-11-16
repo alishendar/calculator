@@ -108,7 +108,7 @@ function compassField(value){
  return '<fieldset class="compass-field wide"><legend>Orientations</legend><div>'+directions.map(v=>'<label><input type="checkbox" name="orientation" value="'+v+'"'+(saved.includes(v)?' checked':'')+'>'+v+'</label>').join('')+(unknown?'<label><input type="checkbox" name="orientation" value="'+esc(value)+'" checked>Ancienne orientation · '+esc(value)+'</label>':'')+'</div></fieldset>';
 }
 function projectUseFields(p){
- return '<div class="wide">'+fields([input('buildingType','Type de bâtiment','select',{options:options(...buildingTypes)})],p)+'</div><fieldset class="project-uses wide"><legend>Catégories d’utilisation · SIA 261</legend><div>'+Object.entries(projectUses).map(([key,[label]])=>'<label><input type="checkbox" name="projectUse" value="'+esc(key)+'"'+((p.uses??[]).includes(key)?' checked':'')+'>'+esc(key+' · '+label)+'</label>').join('')+'</div></fieldset>'+fields([input('useQ','Catégorie E · qₖ (kN/m²)','number',{min:0}),input('useP','Catégorie E · Qₖ (kN)','number',{min:0})],p);
+ return '<div class="wide">'+fields([input('buildingType','Type de bâtiment','select',{options:options(...buildingTypes)})],p)+'</div><fieldset class="project-uses wide"><legend>Catégories d’utilisation · SIA 261</legend><div>'+Object.entries(projectUses).map(([key,[label]])=>'<label><input type="checkbox" name="projectUse" value="'+esc(key)+'"'+((p.uses??[]).includes(key)?' checked':'')+'>'+esc(key+' · '+label)+'</label>').join('')+'</div></fieldset>';
 }
 function lengthUnit(p=current()){const unit=p?.preferences?.lengthUnit;return ['mm','cm','m'].includes(unit)?unit:null;}
 function lengthScale(p=current()){return ({mm:1,cm:10,m:1000})[lengthUnit(p)]??1;}
@@ -151,6 +151,7 @@ function summary(group,r,p){
   const surfaceMass=Number.isFinite(mass)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(mass)+' kg/m²':'';
   return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass].filter(Boolean).join(' · ');
  }
+ if(r.kind==='Poutre')return [r.kind,r.height?displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'):'',ref('profiles',r.profile),r.orientation,r.definedAt].filter(Boolean).join(' · ');
  if(r.grid)return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
  return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
@@ -308,7 +309,7 @@ function facadeCalculationMarkup(project){
  }
 const embeddedTools={
  'atelier-poutres':{kind:'Poutre',title:'Atelier poutres',url:'./atelier-poutres/index.html'},
- 'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.icyfir.chatgpt.site/'}
+ 'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.bsp94.chatgpt.site/'}
 };
 function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
