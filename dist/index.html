@@ -330,10 +330,11 @@ function embeddedTool(page,p){
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
  const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
- return '<h1>'+tool.title+'</h1>'+(p?'<section class="panel row between"><div class="row">'+
+ const heading=page==='atelier-poutres'&&selected?'<div class="row between"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
+ return heading+(p?'<section class="panel row between"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
-  (selected?'<div class="atelier-embed"><iframe '+(page==='atelier-ventile'?'id="sottas-ventile-frame" ':'')+'title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
+  (selected?'<div class="atelier-embed"><iframe '+(page==='atelier-ventile'?'id="sottas-ventile-frame" ':'id="sottas-beam-frame" ')+'title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
   '<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>');
 }
  function render(){
@@ -685,6 +686,12 @@ $('project').addEventListener('change',e=>{persist({...state,active:e.target.val
 $('main').addEventListener('click',e=>{
  const button=e.target.closest('button');
  if(!button)return;
+ if(button.hasAttribute('data-print-beam')){
+  const print=$('sottas-beam-frame')?.contentDocument?.getElementById('print');
+  if(print)print.click();
+  else alert('Attends le chargement de l’atelier avant d’imprimer le rapport.');
+  return;
+ }
  if(button.dataset.elementMode){const id=button.dataset.elementId;if(button.dataset.elementMode==='print'){const p=current(),record=p?.elements.find(e=>e.id===id);if(record)import('./facade-report.mjs').then(({printGeometry})=>printGeometry(p,record)).catch(error=>alert(error.message));}else if(button.dataset.elementMode==='history')showElementHistory(id);else openEditor('elements',id,undefined,button.dataset.elementMode);}
  else if(button.dataset.importProject)copyLibraryRecord(button);
  else if(button.hasAttribute('data-switch'))$('project').focus();
