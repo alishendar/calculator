@@ -311,6 +311,15 @@ const embeddedTools={
  'atelier-poutres':{kind:'Poutre',title:'Atelier poutres',url:'./atelier-poutres/index.html'},
  'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.bsp94.chatgpt.site/'}
 };
+window.addEventListener('message',async event=>{
+ const frame=$('sottas-ventile-frame');
+ if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(embeddedTools['atelier-ventile'].url).origin||event.data?.type!=='sottas-actions-ready')return;
+ const project=current();
+ await loadAtelier();
+ if(!project||project.id!==current()?.id||frame!==$('sottas-ventile-frame'))return;
+ const actions=[...(window.facadeSiaActions?.()??[]),...project.actions].map(({id,name,unit,value,family,source,normal,exteriorOnly})=>({id,name,unit,value,family,source,normal,exteriorOnly}));
+ event.source.postMessage({type:'sottas-project-actions',actions},event.origin);
+});
 function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
  const selected=records.find(e=>e.id===location.hash.split('/')[1])??records[0];
@@ -318,7 +327,7 @@ function embeddedTool(page,p){
  return '<h1>'+tool.title+'</h1>'+(p?'<section class="panel row between"><div class="row">'+
   (records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
-  (selected?'<div class="atelier-embed"><iframe title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
+  (selected?'<div class="atelier-embed"><iframe '+(page==='atelier-ventile'?'id="sottas-ventile-frame" ':'')+'title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
   '<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>');
 }
  function render(){
