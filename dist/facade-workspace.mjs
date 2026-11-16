@@ -1,3 +1,4 @@
+import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {categories,partialFactors,modes,validModes,factorFor} from './sia260-factors.mjs';
@@ -39,7 +40,7 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
  }).join(''):'';
  const anchors=reactions.map(a=>{
   const [x,y]=point(nodes[a.n]);
-  return '<circle cx="'+x+'" cy="'+y+'" r="4" fill="#153b43"><title>'+esc(a.name)+'</title></circle>';
+  return restraintSymbol(x,y,locksFromIndices(a.blocked),{scale:.75,label:a.name});
  }).join('');
  const triad=(origin,vectors,names,color)=>vectors.map((d,i)=>{
   const end=origin.map((v,j)=>v+d[j]*size*.13),[x,y]=point(end);
@@ -164,7 +165,7 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
  const L=member.end-member.start,tolerance=1e-7,inside=position=>position>=member.start-tolerance&&position<=member.end+tolerance;
  const stations=result.reactions.flatMap(reaction=>{
   const [,y,z]=result.nodes[reaction.n],at=member.post?y:z,pos=member.post?z:y;
-  return Math.abs(at-member.at)<tolerance&&inside(pos)?[{label:'Attache '+reaction.name,position:pos-member.start,kind:'support',details:'Rotations libres aux attaches : '+['θX','θY','θZ'].filter((_,i)=>!reaction.blocked.includes(i+3)).join(', ')}]:[];
+  return Math.abs(at-member.at)<tolerance&&inside(pos)?[{label:'Attache '+reaction.name,position:pos-member.start,kind:'support',locks:locksFromIndices(reaction.blocked),details:'Rotations libres aux attaches : '+['θX','θY','θZ'].filter((_,i)=>!reaction.blocked.includes(i+3)).join(', ')}]:[];
  });
  for(const other of basis.members){
   if(other.post===member.post||!inside(other.at)||member.at<other.start-tolerance||member.at>other.end+tolerance)continue;
@@ -173,14 +174,15 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
   const rotations=(f.junctions?.[key]??[]).filter(dof=>['rx','ry','rz'].includes(dof)).map(dof=>'θ'+(frame==='global'?dof[1].toUpperCase():dof[1]));
   const repere={global:'global',post:'local montant',rail:'local traverse'}[frame];
   stations.push({label:rotations.length?'Rotule · '+rotations.join(', ')+' · '+repere:'Jonction · '+other.name,
-   position:other.at-member.start,kind:rotations.length?'hinge':'junction',details:other.name});
+   position:other.at-member.start,kind:rotations.length?'hinge':'junction',
+   locks:['ux','uy','uz','rx','ry','rz'].filter(dof=>!(f.junctions?.[key]??[]).includes(dof)),details:other.name+' · Repère '+repere});
  }
  const loads=basis.lines.filter(line=>line.member===member.id&&terms[line.id]).map(line=>{
   const value=line.value*terms[line.id];
-  return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),
+  return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),axis:line.axis,
    label:(value<0?'−':'+')+['X','Y','Z'][line.axis]+' · '+fmt(Math.abs(value))+(line.point?' kN':' kN/m')};
  });
- return staticScheme({length:L,stations,loads,formatLength:value=>length(project,value)+' '+unit(project)});
+ return staticScheme({length:L,stations,loads,loadsOnMember:true,formatLength:value=>length(project,value)+' '+unit(project)});
 }
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
@@ -420,14 +422,15 @@ export function mountCalculation(host,project,availableActions,save){
     const {profile:p,error}=profileForBar(m);
     const connection=p?.calculatedConnection;
     const rigidity=error?'<p>'+esc(error)+'</p>':connection?'<p>'+esc(connection.method)+' · L = '+fmt(connection.lengthMm,1)+' mm · Iy = '+fmt(p.iy,0)+' mm⁴ · Iz = '+fmt(p.iz,0)+' mm⁴</p>'+connection.warnings.map(w=>'<p>'+esc(w)+'</p>').join(''):'';
-    const title='<article class="facade-member-recap"><h3>'+esc(m.name)+'</h3><h4>Situation de la barre</h4>'+
+    const title=status=>'<article class="facade-member-recap"><h3>'+esc(m.name)+' <span class="facade-check-status '+status+'">'+
+     {passed:'✓ OK',failed:'✕ Non conforme',pending:'! À vérifier'}[status]+'</span></h3><h4>Situation de la barre</h4>'+
      memberSituation(m,members,project)+
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
      rigidity;
 
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
-    if(!capacity)return title+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
+    if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
@@ -436,7 +439,9 @@ export function mountCalculation(host,project,availableActions,save){
      const ratio=critical&&rd>0?critical.d/rd:null;
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
     });
-    return title+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows)+'</article>';
+    const status=rows.some(row=>row[5]==='Dépassé')?'failed':
+     broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
+    return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
    }).join('')+'</div>';
  }
  const resultState=()=>step===6?'ELS':'ELU';

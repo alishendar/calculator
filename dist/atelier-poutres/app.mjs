@@ -1,3 +1,4 @@
+import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
 import{staticScheme}from'../static-scheme.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
@@ -171,7 +172,7 @@ function recalculate(){
   ...(r.torques??[]).map((t,i)=>({label:'Couple T'+(i+1),position:t.a,sign:Math.sign(t.m)})),
   ...(r.torqueQs??[]).map((t,i)=>({label:'Torsion répartie '+(i+1),position:t.a,end:t.b,sign:Math.sign(t.m)}))
  ];
- $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support'})),loads,formatLength:formatted});if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
+ $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support',locks:locksFromBeam(a.restraints)})),loads,formatLength:formatted});if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
  try{localStorage.setItem(saveKey,JSON.stringify(s));put('saved-status','Calcul enregistré dans ce navigateur.');}catch{put('saved-status','Calcul actif ; enregistrement local indisponible.');}
 }
 function renderSIA(){
@@ -200,10 +201,8 @@ function renderBeam(){
  for(const p of axial){const a=X(p.a),dir=Math.sign(p.value);loads+=`<path d="M${a-dir*45} 141H${a-dir*4}" stroke="#bd7740" stroke-width="2.5" marker-end="url(#load)"/><text x="${Math.max(85,Math.min(915,a))}" y="165" text-anchor="middle" font-size="10" fill="#855b36">${p.label} ${sgn(p.value)}</text>`;}
  for(const q of r.qs.filter(l=>l.X)){const px=X((q.a+q.b)/2),dir=Math.sign(q.X);loads+=`<path d="M${px-dir*30} 158H${px+dir*30}" stroke="#bd7740" stroke-width="2" marker-end="url(#load)"/><text x="${px}" y="177" text-anchor="middle" font-size="10" fill="#855b36">${q.label}X ${sgn(q.X)} kN/m</text>`;}
  for(const t of r.torques??[]){const a=X(t.a);loads+=`<path d="M${a-13} 120a16 12 0 1 ${t.m>=0?1:0} 25 7" stroke="#95557b" fill="none" stroke-width="2" marker-end="url(#load)"/><text x="${a}" y="109" text-anchor="middle" font-size="10" fill="#95557b">T ${sgn(t.m)} kNm</text>`;}
- let drawings='';r.reactions.forEach(v=>{const px=X(v.a),hold=v.restraints[k],rotation=v.restraints[k==='Z'?'RY':'RZ'];
-  if(rotation){drawings+=`<path d="M${px} 120V181 M${px-8} 122l8 8 M${px-8} 134l8 8 M${px-8} 146l8 8 M${px-8} 158l8 8 M${px-8} 170l8 8" stroke="#21475a" stroke-width="2"/>`;}
-  else if(hold){drawings+=`<path d="M${px} 148l-14 24h28Z" fill="white" stroke="#21475a" stroke-width="2"/>`;if(v.restraints.X)drawings+=`<path d="M${px-19} 177h38" stroke="#21475a" stroke-width="2"/>`;else drawings+=`<circle cx="${px-8}" cy="177" r="3" fill="white" stroke="#21475a"/><circle cx="${px+8}" cy="177" r="3" fill="white" stroke="#21475a"/><path d="M${px-20} 184h40" stroke="#21475a"/>`;}
-  else drawings+=`<circle cx="${px}" cy="141" r="8" fill="white" stroke="#8ca1a7" stroke-dasharray="3 2"/>`;
+ let drawings='';r.reactions.forEach(v=>{const px=X(v.a);
+  drawings+=restraintSymbol(px,141,locksFromBeam(v.restraints),{scale:2,label:v.label});
   if(v[k])drawings+=`<path d="M${px} ${v[k]>0?228:194}V${v[k]>0?194:228}" stroke="#087e80" stroke-width="2" marker-end="url(#reaction)"/>`;
   const moment=k==='Z'?v.MY:v.MZ;if(Math.abs(moment)>1e-9)drawings+=`<path d="M${px-23} 133a25 25 0 1 ${moment>0?1:0} 15 -19" fill="none" stroke="#087e80" stroke-width="1.6" marker-end="url(#reaction)"/>`;
   drawings+=`<text x="${px+9}" y="211" fill="#087e80" font-size="11">${v.label}</text><text x="${px}" y="244" text-anchor="middle" fill="#607782" font-size="10">${fmt(v.a,3)} m</text>`;

@@ -1,3 +1,4 @@
+import {restraintSymbol} from './restraint-symbol.mjs';
 import {sectionOutline,sectionFaceWidth} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
 import {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
@@ -14,30 +15,6 @@ const supportTypes={
 };
 const supportType=a=>a.type??(a.carries===false?'guide':'fixed');
 export const supportLocks=a=>a.locks??supportTypes[supportType(a)]?.[1]??[];
-
-export function supportSymbol(type,x,y,locks=supportTypes[type]?.[1]??[]){
- const preset=Object.keys(supportTypes).find(key=>key!=='custom'&&locks.length===supportTypes[key][1].length&&locks.every(d=>supportTypes[key][1].includes(d)));
- const kind=preset??'custom';
- const triangle='<path d="M0 0L-8 12H8Z"/>';
- const ground='<path d="M-10 12H10m-17 0-4 4m8-4-4 4m8-4-4 4m8-4-4 4m8-4-4 4"/>';
- const rollers='<circle cx="-4.5" cy="14.5" r="2.2"/><circle cx="4.5" cy="14.5" r="2.2"/><path d="M-10 17H10"/>';
- const longitudinal=kind==='custom'&&!locks.includes('uy')&&locks.includes('uz');
- const shapes={
-  fixed:triangle+ground,
-  roller:triangle+rollers,
-  slidingY:triangle+rollers+'<path d="M-13 21H13m-13 0 3-2m-3 2 3 2m23-2-3-2m3 2-3 2"/>',
-  fork:triangle+'<path d="M-10 4V-3H10V4"/>',
-  clamp:ground+'<path d="M0 0V12"/>',
-  guide:'<g transform="rotate(-90)">'+triangle+rollers+'</g>',
-  custom:longitudinal?triangle+rollers+'<path d="M-13 21H13m-13 0 3-2m-3 2 3 2m23-2-3-2m3 2-3 2"/>':'<path d="M0 -5L5 0L0 5L-5 0Z"/>'
- };
- const labels=['ux','uy','uz','θx','θy','θz'];
- const blocked=supportDofs.map((d,i)=>locks.includes(d)?labels[i]:'').filter(Boolean);
- const free=supportDofs.slice(0,3).filter(d=>!locks.includes(d)).map(d=>d[1].toUpperCase());
- const note=kind==='custom'?(blocked.join(' · ')||'Libre'):kind==='roller'||kind==='guide'||kind==='slidingY'?'Libre '+free.join(', '):'';
- const title=supportTypes[kind][0]+' · Blocages : '+(blocked.join(', ')||'aucun');
- return '<g transform="translate('+x+' '+y+')" fill="white" stroke="#007f84" stroke-width="1.35"><title>'+title+'</title>'+shapes[kind]+(note?'<text x="11" y="'+(kind==='guide'?'-5':'24')+'" fill="#006c73" stroke="none" font-size="8">'+note+'</text>':'')+'</g>';
-}
 
 function supportControls(a,attr){
  const options=Object.entries(supportTypes).map(([key,[label]])=>
@@ -320,7 +297,7 @@ function facadeDiagram(model){
  svg+=positionsX.map(x=>`<text x="${xx(x)}" y="${oy-15}" text-anchor="middle" font-size="10" fill="#344e42">y ${mm(x)}</text>`).join('');
  for(const a of f.supports||[])if(Number.isFinite(a.x)&&Number.isFinite(a.y)){
  const {cx,cy}=facadeSupportSvgPoint(a,f),label=esc(a.id.toUpperCase()),overlaps=(f.supports||[]).filter(b=>b.id!==a.id&&Math.abs(b.x-a.x)<.0005&&Math.abs(b.y-a.y)<.0005),offset=(f.supports||[]).filter(b=>b.x===a.x&&b.y===a.y).findIndex(b=>b.id===a.id)*15;
- svg+=`<g class="support-marker" data-support-marker="${esc(a.id)}" data-y-mm="${a.x*1000}" data-z-mm="${a.y*1000}"><title>${label} : y = ${fmt(a.x*perMetre,6)} ${unit??'mm'} ; z = ${fmt(a.y*perMetre,6)} ${unit??'mm'}${overlaps.length?' · superposé à '+overlaps.map(b=>esc(b.id.toUpperCase())).join(', '):''}</title><path d="M${cx} ${yy(0)}V${cy}H${xx(0)}" stroke="#dc653e" stroke-width=".7" stroke-dasharray="3 3" opacity=".65" fill="none" pointer-events="none"/>${supportSymbol(supportType(a),cx,cy,supportLocks(a))}<text x="${cx+(a.x>f.width/2?-10:10)}" y="${cy-11-offset}" text-anchor="${a.x>f.width/2?'end':'start'}" font-size="10" fill="#b54b2b">${label}</text></g>`;
+ svg+=`<g class="support-marker" data-support-marker="${esc(a.id)}" data-y-mm="${a.x*1000}" data-z-mm="${a.y*1000}"><title>${label} : y = ${fmt(a.x*perMetre,6)} ${unit??'mm'} ; z = ${fmt(a.y*perMetre,6)} ${unit??'mm'}${overlaps.length?' · superposé à '+overlaps.map(b=>esc(b.id.toUpperCase())).join(', '):''}</title><path d="M${cx} ${yy(0)}V${cy}H${xx(0)}" stroke="#dc653e" stroke-width=".7" stroke-dasharray="3 3" opacity=".65" fill="none" pointer-events="none"/>${restraintSymbol(cx,cy,supportLocks(a))}<text x="${cx+(a.x>f.width/2?-10:10)}" y="${cy-11-offset}" text-anchor="${a.x>f.width/2?'end':'start'}" font-size="10" fill="#b54b2b">${label}</text></g>`;
  }
  const line=(x1,y1,x2,y2)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#81978b" stroke-width=".8"/>`;
  const bottom=yy(0)+35;

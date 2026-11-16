@@ -1,14 +1,19 @@
+import {restraintSymbol} from './restraint-symbol.mjs';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const path=(d,color,width=1)=>'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
 const text=(x,y,label,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+escape(label)+'</text>';
 
-export function staticScheme({length,stations,loads,formatLength}){
+export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false}){
  if(!(length>0))return '';
- const left=245,right=690,axisY=24,rowHeight=30;
+ const left=245,right=690,rowHeight=30;
+ const topLoads=loadsOnMember?loads.filter(load=>load.sign<0).length:0;
+ const bottomLoads=loadsOnMember?loads.length-topLoads:0;
+ const axisY=24+topLoads*24;
+ const stationStart=axisY+bottomLoads*24;
  const x=value=>left+(right-left)*Math.max(0,Math.min(length,value))/length;
  const positions=[...stations].sort((a,b)=>a.position-b.position);
- const rows=[...positions.map(s=>({...s,row:'station'})),...loads.map(l=>({...l,row:'load'}))];
- const height=76+rowHeight*rows.length,dimY=height-17;
+ const rows=[...positions.map(s=>({...s,row:'station'})),...(loadsOnMember?[]:loads.map(l=>({...l,row:'load'})))];
+ const height=76+(topLoads+bottomLoads)*24+rowHeight*rows.length,dimY=height-17;
  const dimension=(a,b,y)=>path('M'+a+' '+(y-5)+'v10 M'+b+' '+(y-5)+'v10 M'+a+' '+y+'H'+b,'#526673');
  const labels=(a,b,y)=>{
   if(b==null)return text(x(a),y,formatLength(a),'middle');
@@ -17,13 +22,28 @@ export function staticScheme({length,stations,loads,formatLength}){
    text(first,y,formatLength(a),'middle')+text(last,y,formatLength(b),'middle');
  };
  let content=path('M'+left+' '+axisY+'H'+right,'#253b48',3);
+ if(loadsOnMember){
+  const lanes=[0,0], palette=['#096b80','#875012','#a32d43'];
+  for(const load of loads){
+   const from=x(load.position),to=load.end==null?null:x(load.end);
+   const side=load.sign<0?-1:1;
+   const y=axisY+side*(18+24*lanes[Number(side>0)]++);
+   const color=palette[load.axis]??'#a64d34';
+   const points=to==null?[from]:[from,(from+to)/2,to];
+   const labelY=y-3;
+   const limits=formatLength(load.position)+(load.end==null?'':' à '+formatLength(load.end));
+   content+='<g><title>'+escape(load.label+' · '+limits)+'</title>'+
+    '<g fill="'+color+'">'+text(8,labelY,load.label)+text(8,labelY+12,limits)+'</g>'+
+    (to==null?'':path('M'+from+' '+y+'H'+to,color))+
+    points.map(u=>path('M'+u+' '+y+'V'+axisY+' m-3 '+side*5+'l3 '+(-side*5)+' 3 '+side*5,color,1.3)).join('')+'</g>';
+  }
+ }
  for(const station of positions){
   const u=x(station.position);
-  content+=station.kind==='support'?'<path d="M'+u+' '+axisY+'l-6 9h12Z" fill="#fff" stroke="#087e80"/>':
-   '<circle cx="'+u+'" cy="'+axisY+'" r="'+(station.kind==='hinge'?5:3.5)+'" fill="'+(station.kind==='hinge'?'#fff':'#087e80')+'" stroke="#087e80"/>';
+  content+=restraintSymbol(u,axisY,station.locks??[],{scale:.85,joint:station.kind!=='support',label:station.label});
  }
  rows.forEach((row,index)=>{
-  const y=axisY+26+index*rowHeight;
+  const y=stationStart+26+index*rowHeight;
   const from=x(row.position),to=row.end==null?null:x(row.end);
   content+='<g>'+(row.details?'<title>'+escape(row.details)+'</title>':'')+text(8,y-3,row.label);
   if(row.row==='station'){
