@@ -201,3 +201,16 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 .facade-cut-field input.facade-cut-slider-vertical{writing-mode:vertical-lr;direction:rtl;height:2.6rem;margin:0}
 
 .geometry-junction{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}.geometry-junction>.row{grid-column:1/-1;gap:8px 12px}.geometry-junction .field{margin:0}
+
+#editor:has(#insulated-profile-designer){width:min(1410px,calc(100% - 24px))}
+#insulated-profile-designer{padding:16px 0}
+#insulated-profile-designer h3{margin:12px 0}
+.dxf-section-view{display:block;width:100%;height:clamp(300px,53vh,570px);border:1px solid var(--line);border-radius:5px;background:#f5f8f9}
+.dxf-comparison{display:grid;grid-template-columns:repeat(4,minmax(185px,1fr));gap:10px;overflow-x:auto;margin:16px 0}
+.dxf-comparison article{min-width:0;padding:12px;border:1px solid var(--line);border-radius:5px;background:#fff}
+.dxf-comparison h4{margin:0 0 8px}
+.dxf-comparison dl{margin:0;font-variant-numeric:tabular-nums}
+.dxf-comparison dl div{display:flex;justify-content:space-between;gap:4px;padding:3px 0;border-bottom:1px solid var(--line)}
+.dxf-comparison dd{margin:0;text-align:right}
+.dxf-domains label{display:block;margin:8px 0}
+.dxf-domains input{width:auto}

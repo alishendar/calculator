@@ -197,6 +197,7 @@ const libraryTabs=[
  ['tole-pliee','Profilés en tôle pliée','profiles','Tôle pliée'],
  ['isolants-standard','Profilés isolants standard','profiles','À rupture thermique'],
  ['isolants-specifiques','Profilés isolants spécifiques','profiles','À rupture thermique'],
+ ['sottas-50','Profilés SOTTAS 50','profiles'],
  ['anciens-projets','Bibliothèque d’anciens projets'],
  ['vitre','Remplissage vitré','fills','Vitrage isolant'],
  ['tole','Remplissage tôlé','fills','Bardage'],
@@ -214,6 +215,7 @@ function libraryView(p,heading){
  const nav='<nav class="library-nav" aria-label="Profilés et remplissages">'+libraryTabs.map(([k,label])=>'<a href="#profils/'+k+'"'+(k===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</nav>';
  let content;
  if(!p&&id!=='anciens-projets')content='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
+ else if(id==='sottas-50'&&!p.profiles.some(r=>libraryCategory('profiles',r)===id))content='<section class="panel"><h2>Profilés SOTTAS 50</h2><p>Aucun profilé SOTTAS 50 dans la bibliothèque du projet.</p></section>';
  else if(group)content=collection(group,p,p[group].filter(r=>libraryCategory(group,r)===id),title,id);
  else if(id==='resume')content=collection('profiles',p,p.profiles,'Tous les profilés')+collection('fills',p,p.fills,'Tous les remplissages');
  else{
@@ -599,7 +601,8 @@ async function openEditor(group,id,category,mode){
  const sheet=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='tole';
  const specific=group==='profiles'&&profileCategory==='isolants-specifiques';
  const designed=group==='profiles'&&['marchands','tole-pliee'].includes(profileCategory)&&(!old||old.grade);
- let designer, readProfile;
+ let designer, readProfile, readInsulated;
+ const insulatedEditor=specific?await import('./profile-dxf/insulated-editor.mjs'):null;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
  const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
@@ -609,24 +612,15 @@ async function openEditor(group,id,category,mode){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<label class="field">Dessin DXF de la section<input type="file" accept=".dxf" id="profile-dxf"></label><p id="dxf-status" role="status"></p>':'')+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<section id="insulated-profile-designer"></section>':'')+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
+ if(insulatedEditor)readInsulated=insulatedEditor.mountInsulatedProfile($('insulated-profile-designer'),old);
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readGlass=glazed?mountGlazing(form,old??{}):null;
  const readSheet=sheet?sheetEditor(form,old??{}):null;
- let dxfPreview=old?.dxfPreview,dxfSection=old?.dxfSection;
- const dxf=specific?$('profile-dxf'):null;
- let reading=false, dxfError=false;
- if(dxf)dxf.onchange=async()=>{
-  const file=dxf.files[0];if(!file)return;
-  const output=$('dxf-status');reading=true;dxfError=false;output.textContent='Lecture du DXF…';
-  try{if(file.size>4000000)throw Error('Le DXF dépasse 4 Mo.');const parser=await import('./profile-dxf/preview.mjs');const source=await file.text();const section=parser.dxfSectionFromText(source);dxfPreview=parser.previewFromDxf(source,section);dxfSection=section;output.innerHTML=parser.thumbnail(dxfPreview);}
-  catch(error){dxfError=true;output.textContent=error.message;}
-  finally{reading=false;}
- };
  const closeEditor=()=>{if(elementType){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
- const message=text=>{form.querySelector('[role=status]').textContent=text};
+ const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
  form.querySelector('[data-close]').onclick=()=>closeEditor();
  const printGeometryButton=form.querySelector('[data-print-geometry]');
  if(printGeometryButton)printGeometryButton.onclick=()=>import('./facade-report.mjs').then(({printGeometry})=>printGeometry(p,original)).catch(error=>message(error.message));
@@ -650,14 +644,12 @@ async function openEditor(group,id,category,mode){
   if(mode==='duplicate')delete record.history;
   if(mode==='version')record.history=[...(original.history??[]),elementSnapshot(original)];
   if(elementType)record.kind=elementType;
-  if(reading||dxfError){message('Attendez la lecture ou sélectionnez un DXF valide.');return;}
-  if(dxfPreview)record.dxfPreview=dxfPreview;
-  if(dxfSection)record.dxfSection=dxfSection;
   if(category&&group!=='elements')record.category=category;
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}
   if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}
+  if(readInsulated){try{Object.assign(record,readInsulated())}catch(error){message(error.message);return}}
   if(readProfile){try{Object.assign(record,readProfile())}catch(error){message(error.message);return}}
   if(group==='actions'&&old?.zone)record.zone=old.zone;
   if(group==='combos'){
