@@ -115,7 +115,10 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
   return segment([100,y],[100+l.width*scale,y],palette[0],3);
  }).join('');
  const markers=seismicPoints.map(p=>'<circle cx="'+(100+p.y*scale)+'" cy="'+(405-p.z*scale)+'" r="5" fill="#bc1327"><title>Point sismique</title></circle>').join('');
+ const labelBoxes=[];
  const arrows=lines.map(l=>{
+  const color=l.weightGroup==='fills'?'#935018':palette[l.axis];
+  const intensity=fmt(Math.abs(l.value))+(l.point?' kN':' kN/m');
   const m=members.find(m=>m.id===l.member);
   const d=vector[l.axis].map(v=>v*Math.sign(l.value));
   const count=l.point?1:Math.min(9,Math.max(2,Math.ceil((l.end-l.start)*scale/35)));
@@ -124,7 +127,16 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
     const p=at(m,l.start+(l.end-l.start)*(i+.5)/count);
     const a=p.map((v,i)=>v-d[i]*27),b=p;
     const head=[-1,1].map(sign=>[b[0]-7*d[0]+sign*3*d[1],b[1]-7*d[1]-sign*3*d[0]]);
-    return segment(a,b,palette[l.axis],1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+palette[l.axis]+'"/>';
+    let label='';
+    if(l.point||i===Math.floor(count/2)){
+     const width=intensity.length*4.3;
+     const x=Math.max(50,Math.min(453-width,a[0]+5));
+     let y=Math.max(42,Math.min(429,a[1]));
+     for(let j=0;j<12&&labelBoxes.some(box=>Math.abs(box.y-y)<10&&x<box.x+box.width+3&&x+width+3>box.x);j++)y=y<410?y+10:y-120;
+     labelBoxes.push({x,y,width});
+     label='<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="8.5" stroke="#f6f9fa" stroke-width="2" paint-order="stroke">'+esc(intensity)+'</text>';
+    }
+    return segment(a,b,color,1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+color+'"/>'+label;
    }).join('')+'</g>';
  }).join('');
  return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+railingLines+arrows+markers+'</svg>'+
@@ -308,13 +320,15 @@ export function mountCalculation(host,project,availableActions,save){
    columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+(factorFor(action,c)==null?'':button('Utiliser '+fmt(factorFor(action,c),4),'class="facade-factor-preset" data-factor-preset="'+esc(action.id)+'"')):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
    '<td>'+button('×','data-delete-case="'+esc(c.id)+'" aria-label="Supprimer '+esc(c.name)+'" title="Supprimer le cas"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();
  }
+ const weightDisplay=[{id:'G-profiles',name:'Poids propre · profilés'},{id:'G-fills',name:'Poids propre · remplissages'}];
+ const displayActions=()=>actionRows().flatMap(a=>a.id==='G'?weightDisplay:[a]);
  function distribution(basis,printing=false){
   const cases=study().cases;
   const shown=id=>printing||!visibleActions||visibleActions.has(id);
-  const picker=printing?'':'<fieldset class="facade-visible-actions"><legend>Charges à afficher</legend>'+actionRows().map(a=>'<label><input type="checkbox" data-show-action="'+esc(a.id)+'" '+(shown(a.id)?'checked':'')+'> '+esc(a.name)+'</label>').join('')+'</fieldset>';
+  const picker=printing?'':'<fieldset class="facade-visible-actions"><legend>Charges à afficher</legend>'+displayActions().map(a=>'<label><input type="checkbox" data-show-action="'+esc(a.id)+'" '+(shown(a.id)?'checked':'')+'> '+esc(a.name)+'</label>').join('')+'</fieldset>';
   function view(c){
    const omitted=actionRows().filter(a=>shown(a.id)&&(!c||c.terms[a.id])&&!supported(a)&&!assigned(a));
-   const lines=basis.lines.filter(l=>shown(l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const lines=basis.lines.filter(l=>shown(l.weightGroup==='profiles'?'G-profiles':l.weightGroup==='fills'?'G-fills':l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const fullWidth=(basis.fullWidthLoads??[]).filter(l=>shown(l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const summary=(omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
     (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>shown(p.id)&&(!c||c.terms[p.id]))):'<p>Aucune charge appliquée pour cette sélection.</p>')+
@@ -494,7 +508,7 @@ export function mountCalculation(host,project,availableActions,save){
    return;
   }
   if(t.dataset.showAction){
-   visibleActions??=new Set(actionRows().map(a=>a.id));
+   visibleActions??=new Set(displayActions().map(a=>a.id));
    if(t.checked)visibleActions.add(t.dataset.showAction);else visibleActions.delete(t.dataset.showAction);
    render();
    [...host.querySelectorAll('[data-show-action]')].find(el=>el.dataset.showAction===t.dataset.showAction)?.focus();

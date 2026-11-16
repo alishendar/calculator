@@ -106,11 +106,11 @@ export function facadeLoads(f, actions){
  function center([a,b]){return (a+b)/2}
  function postAxis(id){const p=model.postMap[id];return (model.leftEdge(p)+model.rightEdge(p))/2}
  const lines=[],fullWidthLoads=[],seismicPoints=[];
- function add(id,member,start,end,axis,value,source){
+ function add(id,member,start,end,axis,value,source,weightGroup){
   const m=members.find(m=>m.id===member);
   if(!m||!Number.isFinite(value)||start<m.start-tolerance||end>m.end+tolerance||end<=start)
    throw Error('Charge sans parcours valide · '+source);
-  lines.push({id,member,start,end,axis,value,source});
+  lines.push({id,member,start,end,axis,value,source,weightGroup});
  }
  const extra=1+(f.extraPercent??0)/100;
  if(actions.some(a=>a.id==='G')){
@@ -120,7 +120,7 @@ export function facadeLoads(f, actions){
    for(const s of intervals){
     const a=m.post?s.y:s.x,b=a+(m.post?s.height:s.width);
     const start=Math.max(a,m.start),end=Math.min(b,m.end);
-    if(end>start)add('G',m.id,start,end,2,-weight*extra*component.kgM*(b-a)/(end-start),component.tag);
+    if(end>start)add('G',m.id,start,end,2,-weight*extra*component.kgM*(b-a)/(end-start),component.tag,'profiles');
    }
   }
   for(const c of model.cells){
@@ -132,12 +132,12 @@ export function facadeLoads(f, actions){
     const cg=model.components.find(x=>x.id===c.id).x;
     const ratio=(cg-a.x)/(b.x-a.x);
     if(ratio<0||ratio>1)throw Error('R'+c.index+' · centre de gravité hors des axes des cales.');
-    [a,b].forEach((s,i)=>add('G',owner,s.x-s.length/2,s.x+s.length/2,2,-force*(i?ratio:1-ratio)/s.length,'R'+c.index+' · cale '+(i+1)));
+    [a,b].forEach((s,i)=>add('G',owner,s.x-s.length/2,s.x+s.length/2,2,-force*(i?ratio:1-ratio)/s.length,'R'+c.index+' · cale '+(i+1),'fills'));
    }else{
     const cg=model.components.find(x=>x.id===c.id).x;
     const {x,width}=c.bearingSegment;
     const half=Math.min(cg-x,x+width-cg);
-    add('G',owner,cg-half,cg+half,2,-force/(2*half),'R'+c.index+' · appui linéaire');
+    add('G',owner,cg-half,cg+half,2,-force/(2*half),'R'+c.index+' · appui linéaire','fills');
    }
   }
  }
