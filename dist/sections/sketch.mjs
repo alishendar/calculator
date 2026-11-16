@@ -51,7 +51,7 @@ export function sectionFaceWidth(record, rotation=0){
   return (b-2*r)*Math.abs(c)+(h-2*r)*Math.abs(s)+2*r;
  }
  const points=section?.boundary??record.dxfSection?.flat();
- if(!points?.length)return null;
+ if(!points?.length)return Number.isFinite(record.faceWidth)&&record.faceWidth>0&&Math.abs(s)<1e-8?record.faceWidth:null;
  let min=Infinity,max=-Infinity;
  for(const [y,z] of points){
   const projection=y*c-z*s;

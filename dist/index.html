@@ -300,6 +300,55 @@ $('main').addEventListener('submit',event=>{
   location.hash='#profils/materiaux';
  }catch(error){status.textContent=error.message;}
 });
+const sottas50=[
+ ["06050","Profilé complet 60","88414",37,10.2,25,10.1,765,2.06,0.17,337,276],
+ ["10001","Demi profil 100 G","476013",65,12.4,4,2.89,632,1.71,0.12,317,197],
+ ["10002","Demi profil 100 D","476014",109.8,18.9,11.3,4.3,823,2.22,0.14,417,251],
+ ["10003","Profilé complet 100","476015",148.3,26.5,38.7,15.5,1068,2.88,0.25,417,398],
+ ["10004","Profilé complet 100 - Spécial","",390.9,15.6,156.2,27.12,1104,2.87,0.421,421,411],
+ ["13001","Demi profil 130 G","476002",134.5,20.1,5.3,3.9,764,2.06,0.15,377,257],
+ ["13002","Demi profil 130 D","476003",210.8,28.5,13,4.9,955.4,2.58,0.17,477,311],
+ ["13003","Profilé complet 130","476004",290,41.2,50,20,1273,3.43,0.31,477,463],
+ ["16001","Profilé complet 160","476005",239,29.2,7,4.95,896,2.42,0.18,437,317],
+ ["16002","Demi profil 160 G","476006",354,39.7,14.6,5.4,1087,2.93,0.2,537,371],
+ ["16003","Demi profil 160 D","476007",486,56.2,58,23.4,1423,3.84,0.37,537,518],
+ ["20001","Demi profil 200 G","476017",474,45.9,9.25,7.4,1186,3.2,0.22,517,396],
+ ["20002","Demi profil 200 D","476018",654,59.8,17.2,6.4,1370,3.7,0.24,617,449],
+ ["20003","Profilé complet 200","476019",847,78.9,70,27.9,1623,4.38,0.5,617,598]
+].map(([number,sectionName,secondaryReference,iy,wy,iz,wz,area,mass,treatedSurface,outerPerimeter,innerPerimeter])=>({
+ name:'P. '+number,sectionName,secondaryReference,iy:Math.round(iy*10000),wy:Math.round(wy*1000),
+ iz:Math.round(iz*10000),wz:Math.round(wz*1000),area,mass,treatedSurface,outerPerimeter,innerPerimeter,
+ category:'sottas-50',kind:'Standard',grade:'6060T66',material:'EN AW 6060 T66',E:70000,nu:.3,
+ faceWidth:50,source:'Planches des profilés SOTTAS 50'
+}));
+function sottas50View(p,title){
+ const added=p.profiles.filter(record=>libraryCategory('profiles',record)==='sottas-50');
+ const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
+ return '<section class="panel"><h2>'+esc(title)+'</h2><form id="sottas-50-add" class="row">'+
+  '<label class="field">Profilé du catalogue<select name="reference" required>'+opt('','Choisir un profilé','')+
+  sottas50.map(record=>'<option value="'+esc(record.name)+'"'+(added.some(r=>r.sottas50Ref===record.name)?' disabled':'')+'>'+
+   esc(recordLabel('profiles',record))+'</option>').join('')+'</select></label>'+
+  '<button class="primary compact">Ajouter au projet</button></form>'+
+  '<p class="muted">Largeur de vision 50 mm · EN AW 6060 T66 présumé · Constante de torsion J à renseigner pour le calcul 3D.</p>'+
+  '<div class="dxf-library"><table><thead><tr><th>Profilé</th><th>Réf. secondaire</th><th>Iy (cm⁴)</th><th>Wy (cm³)</th>'+
+  '<th>Iz (cm⁴)</th><th>Wz (cm³)</th><th>A (mm²)</th><th>kg/m</th><th>Surface traitée (m²/m)</th>'+
+  '<th>Périmètre ext. (mm)</th><th>Périmètre int. (mm)</th></tr></thead><tbody>'+
+  sottas50.map(r=>'<tr><td>'+esc(recordLabel('profiles',r))+'</td><td>'+val(r.secondaryReference)+'</td>'+
+   [r.iy/10000,r.wy/1000,r.iz/10000,r.wz/1000,r.area,r.mass,r.treatedSurface,r.outerPerimeter,r.innerPerimeter]
+    .map(value=>'<td>'+fmt.format(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section>'+
+  (added.length?collection('profiles',p,added,'Profilés SOTTAS 50 du projet'):'');
+}
+$('main').addEventListener('submit',event=>{
+ const form=event.target;
+ if(form.id!=='sottas-50-add')return;
+ event.preventDefault();
+ const p=current(),entry=sottas50.find(r=>r.name===form.elements.namedItem('reference').value);
+ if(!p||!entry||p.profiles.some(r=>r.sottas50Ref===entry.name))return;
+ if(changeProject(project=>project.profiles.push({...entry,id:uid(),sottas50Ref:entry.name}))){
+  render();
+  $('sottas-50-add')?.elements.namedItem('reference').focus();
+ }else alert(storageError);
+});
 function oldProfileFilters(sources){
  const labels=['N° chantier','Nom du chantier','N° ou nom du profilé'];
  const columns=sources.map(({x,r})=>[String(x.number??'').trim(),String(x.name??'').trim(),String(r.name??'').trim()]);
@@ -325,7 +374,7 @@ function libraryView(p,heading){
  let content;
  if(id==='materiaux')content=materialLibrary();
  else if(!p&&id!=='anciens-projets')content='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
- else if(id==='sottas-50'&&!p.profiles.some(r=>libraryCategory('profiles',r)===id))content='<section class="panel"><h2>Profilés SOTTAS 50</h2><p>Aucun profilé SOTTAS 50 dans la bibliothèque du projet.</p></section>';
+ else if(id==='sottas-50')content=sottas50View(p,title);
  else if(group)content=collection(group,p,p[group].filter(r=>libraryCategory(group,r)===id),title,id);
  else if(id==='resume')content=collection('profiles',p,p.profiles,'Tous les profilés')+collection('fills',p,p.fills,'Tous les remplissages');
  else{
