@@ -190,6 +190,10 @@ export function facadeLoads(f, actions){
   }
   if(a.unit!=='kN/m²'||!Number.isFinite(Number(a.value))||String(a.value).trim()==='')
    throw Error('Action sans pression surfacique valide · '+a.name);
+  const direction=a.windDirection;
+  const axis=Number.isInteger(direction)&&direction>=0&&direction<6?Math.floor(direction/2):0;
+  const pressure=Number.isInteger(direction)&&direction>=0&&direction<6
+   ?Math.abs(Number(a.value))*(direction%2?-1:1):Number(a.value);
   for(const c of model.cells){
    const [left,right,bottom,top]=c.id.split('|');
    if(!model.postMap[left]||!model.postMap[right]||!model.beamMap[bottom]||!model.beamMap[top])
@@ -197,8 +201,8 @@ export function facadeLoads(f, actions){
    const h=c.height,w=c.width;
    // Uniform equivalents preserve the resultant of the 45° tributary areas on each edge.
    const narrow=Math.min(h,w), side=h*narrow/2-narrow**2/4, rail=w*narrow/2-narrow**2/4;
-   for(const id of [left,right])add(a.id,id,c.y,c.y+h,0,Number(a.value)*side/h,'R'+c.index);
-   for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,0,Number(a.value)*rail/w,'R'+c.index);
+   for(const id of [left,right])add(a.id,id,c.y,c.y+h,axis,pressure*side/h,'R'+c.index);
+   for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,axis,pressure*rail/w,'R'+c.index);
   }
  }
  return {model,members,lines,fullWidthLoads,seismicPoints};
