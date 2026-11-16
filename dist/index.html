@@ -178,7 +178,7 @@ function showElementHistory(id){
  form.querySelector('[data-close]').onclick=()=>dialog.close();
  form.querySelector('[data-restore]').onclick=()=>{
   const before=elementSnapshot(versions[Number(select.value)]);
-  if(current().elements.some(r=>r.id!==record.id&&r.name.toLowerCase()===before.name.toLowerCase())){alert('Ce numéro est déjà utilisé.');return;}
+  if(current().elements.some(r=>r.id!==id&&r.name.toLowerCase()===before.name.toLowerCase())){alert('Ce numéro est déjà utilisé.');return;}
   if(changeProject(p=>{p.elements[p.elements.findIndex(r=>r.id===id)]={...before,id,history:versions}})){dialog.close();render()}else alert(storageError);
  };
  dialog.showModal();
