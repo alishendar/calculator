@@ -18,7 +18,7 @@ export function restraintSymbol(x,y,locks,{scale=1,label='',joint=false}={}){
  else if(!translations.length)shape='<path d="M5 2A5 5 0 1 1 0-5m0 0-2-2m2 2-2 2"/>';
  else if(translations.length===3)shape=pin+hatch+(fixed.length>3?'<path d="M-8 0v-4H8V0"/>':'');
  else shape=pin+'<path d="M-8 12H8"/>'+(fixed.length>translations.length?'<path d="M-8 0v-4H8V0"/>':'');
- const slide=!joint&&translations.length>0&&translations.length<3?free.filter(d=>d.startsWith('u')).map(d=>d.at(-1)).join(''):'';
+ const slide=!joint&&translations.length>0&&translations.length<3?free.filter(d=>d.startsWith('u')).map(d=>d.at(-1)).join(' / '):'';
  return '<g transform="translate('+x+' '+y+') scale('+scale+')" stroke="#2c7039" stroke-width="1.35" fill="none">'+
-  '<title>'+escape(title)+'</title>'+shape+(slide?'<text x="8" y="2" stroke="none" fill="#265d31" font-size="7">'+slide+'</text>':'')+'</g>';
+  '<title>'+escape(title)+'</title>'+shape+(slide?'<text x="0" y="22" text-anchor="middle" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke" fill="#265d31" font-size="9" font-weight="700">'+slide+'</text>':'')+'</g>';
 }

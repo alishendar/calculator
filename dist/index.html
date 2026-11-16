@@ -349,7 +349,7 @@ function sottas50View(p,title){
   '<th>Périmètre ext. (mm)</th><th>Périmètre int. (mm)</th></tr></thead><tbody>'+
   sottas50.map(r=>{
    const used=added.some(row=>row.sottas50Ref===r.name);
-   return '<tr><td><label><input type="radio" name="reference" required value="'+esc(r.name)+'"'+(used?' disabled':'')+'>'+
+   return '<tr><td><label><input type="checkbox" name="reference" value="'+esc(r.name)+'"'+(used?' disabled':'')+'>'+
     esc(recordLabel('profiles',r))+(used?' · Ajouté':'')+'</label></td><td>'+val(r.secondaryReference)+'</td>'+
    [r.iy/10000,r.wy/1000,r.iz/10000,r.wz/1000,r.area,r.mass,r.treatedSurface,r.outerPerimeter,r.innerPerimeter]
     .map(value=>'<td>'+fmt.format(value)+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div></form></section>'+
@@ -359,9 +359,13 @@ $('main').addEventListener('submit',event=>{
  const form=event.target;
  if(form.id!=='sottas-50-add')return;
  event.preventDefault();
- const p=current(),entry=sottas50.find(r=>r.name===form.elements.namedItem('reference').value);
- if(!p||!entry||p.profiles.some(r=>r.sottas50Ref===entry.name))return;
- if(changeProject(project=>project.profiles.push({...entry,id:uid(),sottas50Ref:entry.name}))){
+ const p=current();
+ if(!p)return;
+ const selected=new Set(new FormData(form).getAll('reference'));
+ const added=new Set(p.profiles.map(r=>r.sottas50Ref));
+ const entries=sottas50.filter(r=>selected.has(r.name)&&!added.has(r.name));
+ if(!entries.length)return;
+ if(changeProject(project=>project.profiles.push(...entries.map(entry=>({...entry,id:uid(),sottas50Ref:entry.name}))))){
   render();
   $('sottas-50-add')?.querySelector('input:enabled')?.focus();
  }else alert(storageError);
@@ -911,22 +915,42 @@ function fillThumbnail(record){
  const total=slices.reduce((sum,l)=>sum+l.mm,0), fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
  const left=16,right=234,top=16,bottom=77;
  let x=left;
+ const dimensions=[];
  const parts=slices.map(l=>{
   const start=x,w=(right-left)*l.mm/total;
   x+=w;
   const mid=start+w/2;
+  dimensions.push({mid,text:fmt.format(l.mm)});
+  const waves=l.wool?Math.max(1,Math.round(w/16)):0;
+  const hatch=waves?Array.from({length:waves},(_,i)=>{
+   const pitch=w/waves,center=start+(i+.5)*pitch,amplitude=pitch*.5;
+   return 'M'+center+' '+top+' Q'+(center-amplitude)+' 24 '+center+' 31 T'+center+' 46 T'+center+' 61 T'+center+' '+bottom;
+  }).join(' '):'';
   return '<g><title>'+esc(l.name)+' · '+fmt.format(l.mm)+' mm</title>'+
    '<rect x="'+start+'" y="'+top+'" width="'+w+'" height="'+(bottom-top)+'" fill="'+l.color+'" stroke="#60747c" stroke-width=".65"/>'+
    (l.gas&&w>7?'<rect x="'+(start+1.5)+'" y="65" width="'+(w-3)+'" height="8" rx="1.5" fill="#a4b4ba" stroke="#60747c"/>':'')+
-   (l.wool&&w>10?'<path d="M'+mid+' 16 Q'+(start+w*.18)+' 26 '+mid+' 36 T'+mid+' 56 T'+mid+' 76" fill="none" stroke="#8b8751"/>':'')+
+   (hatch?'<path d="'+hatch+'" fill="none" stroke="#8b8751" stroke-width=".7"/>':'')+
    '<path d="M'+start+' 78v13m0-3h'+w+'" stroke="#70838a" stroke-width=".65"/>'+
-   (w>=23?'<text x="'+mid+'" y="86" text-anchor="middle">'+fmt.format(l.mm)+'</text>':'')+'</g>';
+   '</g>';
  }).join('');
  const caption=slices.map(l=>l.name+' '+fmt.format(l.mm)).join(' / ');
- return '<figure class="fill-section-thumb"><svg viewBox="0 0 250 110" role="img" aria-label="'+esc(caption)+'">'+parts+
+ let previous=0;
+ for(const dim of dimensions){
+  dim.half=dim.text.length*2.5+2;
+  dim.x=Math.max(dim.mid,previous+dim.half);
+  previous=dim.x+dim.half;
+ }
+ let next=250;
+ for(const dim of dimensions.slice().reverse()){
+  dim.x=Math.min(dim.x,next-dim.half);
+  next=dim.x-dim.half;
+ }
+ const labels=dimensions.map(dim=>'<path d="M'+dim.mid+' 88L'+dim.x+' 96" stroke="#70838a" stroke-width=".65"/>'+
+  '<text x="'+dim.x+'" y="105" text-anchor="middle">'+dim.text+'</text>').join('');
+ return '<figure class="fill-section-thumb"><svg viewBox="0 0 250 128" role="img" aria-label="'+esc(caption)+'">'+parts+labels+
   '<text x="16" y="11">Extérieur</text><text x="234" y="11" text-anchor="end">Intérieur</text>'+
-  '<path d="M234 78v13 M16 94v8 M234 94v8 M16 98H234" stroke="#70838a" stroke-width=".65"/>'+
-  '<text x="125" y="108" text-anchor="middle">'+fmt.format(total)+' mm</text></svg>'+
+  '<path d="M234 78v13 M16 110v8 M234 110v8 M16 114H234" stroke="#70838a" stroke-width=".65"/>'+
+  '<text x="125" y="125" text-anchor="middle">'+fmt.format(total)+' mm</text></svg>'+
   '<figcaption>'+esc(caption)+' mm</figcaption></figure>';
 }
 function mountGlazing(form,old){
@@ -1156,7 +1180,7 @@ $('main').addEventListener('click',e=>{
 });
 $('main').addEventListener('change',e=>{
  if(e.target.matches('[data-tool-element]'))location.hash=route()+'/'+e.target.value;
- if(e.target.matches('#sottas-50-add input[name=reference]'))e.target.form.querySelector('button').disabled=false;
+ if(e.target.matches('#sottas-50-add input[name=reference]'))e.target.form.querySelector('button').disabled=!e.target.form.querySelector('input[name=reference]:checked:not(:disabled)');
 });
 $('main').addEventListener('submit',e=>{
  if(e.target.id!=='project-form')return;
