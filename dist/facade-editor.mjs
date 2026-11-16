@@ -132,6 +132,8 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
  function memberJunctionFields(m,member,kind){
   if(!m||m.issues.length)return '<p>Complétez la géométrie pour afficher les blocages en début et en fin.</p>';
   const post=kind==='post';
+  member=(post?m.postMap:m.beamMap)[member.id];
+  if(!member)return '';
   const ends=post
    ?(member.spanMode==='between'?[member.startBeam??'bottom',member.endBeam??'top']:['bottom','top'])
    :[member.start,member.end];
