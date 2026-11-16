@@ -264,16 +264,16 @@ export function mountCalculation(host,project,availableActions,save){
  }
  function factorReference(){
   const number=v=>fmt(v,4);
-  return '<details class="facade-sia-reference"><summary>Tableaux de référence · SIA 260:2013</summary>'+
+  return '<section class="facade-sia-reference" aria-labelledby="facade-sia-heading"><h2 id="facade-sia-heading">Tableaux de référence · SIA 260:2013</h2><div class="facade-sia-tables"><div>'+
    '<h3>Tableau 1 · Facteurs partiels pour les actions courantes</h3>'+
    table(['Effet ou action','Type 1','Type 2','Type 3'],['G défavorable','G favorable','Q variable dominante'].map((n,i)=>[n,...Object.values(partialFactors).map(v=>number(v[i]))]))+
    '<p>Types 1 à 3 · équilibre, résistance de la structure, résistance du terrain. Pour l’ELU durable ou transitoire, les actions variables concomitantes utilisent ψ₀ selon la relation (16).</p>'+
-   '<h3>Tableau 2 · Bâtiments · coefficients de réduction</h3>'+
+   '</div><div><h3>Tableau 2 · Bâtiments · coefficients de réduction</h3>'+
    table(['Action ou catégorie','ψ₀','ψ₁','ψ₂'],[...Object.entries(categories).map(([n,v])=>[n,...v.map(number)]),['Neige · h₀ en m','1 − 60/h₀','1 − 250/h₀','1 − 1000/h₀']])+
-   '<h3>Combinaisons ELS · § 4.4.4.4</h3>'+table(['Cas','G','Variable dominante','Variables concomitantes'],[['Rare','1','1','ψ₀'],['Fréquent','1','ψ₁','ψ₂'],['Quasi permanent','1','ψ₂','ψ₂']])+
-   '<h3>Autres tableaux de l’annexe A</h3><p>Le tableau 3 concerne les flèches, le tableau 4 les déplacements horizontaux et le tableau 5 les fréquences propres. Ces critères ELS ne sont pas des coefficients de combinaison.</p>'+
+   '</div><div><h3>Combinaisons ELS · § 4.4.4.4</h3>'+table(['Cas','G','Variable dominante','Variables concomitantes'],[['Rare','1','1','ψ₀'],['Fréquent','1','ψ₁','ψ₂'],['Quasi permanent','1','ψ₂','ψ₂']])+
+   '</div></div><h3>Autres tableaux de l’annexe A</h3><p>Le tableau 3 concerne les flèches, le tableau 4 les déplacements horizontaux et le tableau 5 les fréquences propres. Ces critères ELS ne sont pas des coefficients de combinaison.</p>'+
    '<p>Les situations accidentelles, sismiques et de fatigue nécessitent des coefficients définis pour l’étude.</p>'+
-   '<p><a href="https://shop.sia.ch/collection%20des%20normes/architecte/260_2013_f/F/Product" target="_blank" rel="noopener">Consulter la référence SIA 260:2013</a></p></details>';
+   '<p><a href="https://shop.sia.ch/collection%20des%20normes/architecte/260_2013_f/F/Product" target="_blank" rel="noopener">Consulter la référence SIA 260:2013</a></p></section>';
  }
  function cases(){
   const rows=actionRows();
@@ -289,10 +289,10 @@ export function mountCalculation(host,project,availableActions,save){
    '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
    columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    study().cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
-   '<td><select aria-label="État limite" data-case-state>'+['ELU','ELS'].map(k=>option(k,k,c.state)).join('')+'</select><select aria-label="Situation SIA 260" data-sia-mode>'+validModes(c.state).map(k=>option(k,modes[k],c.siaMode??'manual')).join('')+'</select>'+(c.siaMode?.startsWith('elu')?'<label class="facade-favourable"><input type="checkbox" data-sia-favourable '+(c.favourable?'checked':'')+'> G favorable</label>':'')+'</td>'+
+   '<td><div class="facade-case-state"><select aria-label="État limite" data-case-state>'+['ELU','ELS'].map(k=>option(k,k,c.state)).join('')+'</select><select aria-label="Situation SIA 260" data-sia-mode>'+validModes(c.state).map(k=>option(k,modes[k],c.siaMode??'manual')).join('')+'</select>'+(c.siaMode?.startsWith('elu')?'<label class="facade-favourable"><input type="checkbox" data-sia-favourable '+(c.favourable?'checked':'')+'> G favorable</label>':'')+'</div></td>'+
    '<td><select aria-label="Action dominante" data-case-leading>'+option('','Non renseignée',c.leading??'')+rows.filter(a=>a.id!=='G').map(a=>option(a.id,a.name,c.leading)).join('')+'</select></td>'+
    columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+(factorFor(action,c)==null?'':button('Utiliser '+fmt(factorFor(action,c),4),'class="facade-factor-preset" data-factor-preset="'+esc(action.id)+'"')):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
-   '<td>'+button('Supprimer','data-delete-case="'+esc(c.id)+'"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();
+   '<td>'+button('×','data-delete-case="'+esc(c.id)+'" aria-label="Supprimer '+esc(c.name)+'" title="Supprimer le cas"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();
  }
  function distribution(basis,printing=false){
   const cases=study().cases;
