@@ -151,7 +151,7 @@ function summary(group,r,p){
   const surfaceMass=Number.isFinite(mass)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(mass)+' kg/m²':'';
   return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass].filter(Boolean).join(' · ');
  }
- if(r.kind==='Poutre')return [r.kind,r.height?displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'):'',ref('profiles',r.profile),r.orientation,r.definedAt].filter(Boolean).join(' · ');
+ if(['Poutre','Façade ventilée'].includes(r.kind))return [r.kind,r.orientation,r.definedAt].filter(Boolean).join(' · ');
  if(r.grid)return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
  return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
@@ -314,7 +314,7 @@ const embeddedTools={
 function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
  const selected=records.find(e=>e.id===location.hash.split('/')[1])??records[0];
- const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,lengthMm:selected.height}:{}).toString();
+ const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
  return '<h1>'+tool.title+'</h1>'+(p?'<section class="panel row between"><div class="row">'+
   (records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
@@ -580,7 +580,7 @@ async function openEditor(group,id,category,mode){
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
  const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
- const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['secondary','fill'].includes(f.key))&&(elementType!=='Poutre'||f.key!=='width')&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
+ const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');

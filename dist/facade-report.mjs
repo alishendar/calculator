@@ -33,12 +33,12 @@ export function geometryReport(project,element,view){
    return ['R'+c.index,r.name,length(project,c.fabricationWidth)+' × '+length(project,c.fabricationHeight),['left','right','bottom','top'].map(s=>length(project,(r.customRebate?r.rebateSides?.[s]??r.rebateMm??0:r.rebateMm??0)/1000)).join(' / '),r.bearingMode==='blocks'?'Deux cales':'Linéaire',
    c.bearingBlocks?[c.bearingOffsetsMm.leftFillBlockMm,c.bearingOffsetsMm.rightFillBlockMm,c.bearingBlocks[0].length*1000].map(v=>length(project,v/1000)).join(' / '):'—',fmt(c.mass)];
   }))+'<h3>Attaches</h3>'+table(['Attache','Y / Z ('+u+')','Blocages','Rigidité relative'],f.supports.map(a=>[a.name,length(project,a.x)+' / '+length(project,a.y),supportLocks(a).join(', '),fmt(a.stiffness)]));
- }else{
+ }else if(!['Poutre','Façade ventilée'].includes(element.kind)){
   details=table(['Affectation','Référence'],[['Profilé principal',project.profiles.find(p=>p.id===element.profile)?.name],['Profilé secondaire',project.profiles.find(p=>p.id===element.secondary)?.name],['Remplissage',project.fills.find(p=>p.id===element.fill)?.name]]);
  }
  return '<h2>Géométrie de l’élément</h2>'+table(['Champ','Valeur'],[
   ['Numéro et nom',label(element)],['Type',element.kind],['Date de définition',element.definedAt],['Version géométrique','V'+((element.history?.length??0)+1)],
-  ['Façade / niveau',element.facade],['Orientations',element.orientation],['Dimensions ('+u+')',length(project,Number(element.width)/1000)+' × '+length(project,Number(element.height)/1000)],
+  ['Façade / niveau',element.facade],['Orientations',element.orientation],...(['Poutre','Façade ventilée'].includes(element.kind)?[]:[['Dimensions ('+u+')',length(project,Number(element.width)/1000)+' × '+length(project,Number(element.height)/1000)]]),
   ...(element.kind==='Verrière'?[['Inclinaison',fmt(element.grid?.slope??0)+'°']]:[]),['Commentaires',element.notes]])+(drawing?.innerHTML??'')+details;
 }
 

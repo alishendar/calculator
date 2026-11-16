@@ -19,7 +19,9 @@ installStability(()=>recalculate(),(pos,sd)=>{$('cut-choice').value='manual';x=p
 installExtensions(()=>recalculate(),p=>{invalidateStability();state.section=p;state.profile='custom';$('family').value='Tôle pliée';fillProfiles();$('profile').value='custom';sectionKeys.forEach(k=>$(k).value=p[k]??0);$('shape').value='FOLD';applyMaterial(false);recalculate();});
 installCases(()=>recalculate(),()=>state);
 installTransparency();
-try{const raw=localStorage.getItem(saveKey)||(!elementKey&&localStorage.getItem('atelier-poutres-v1'));if(raw){const s=migrate(JSON.parse(raw));if(!validate(s).length){state=s;x=s.L/2;}}else if(elementKey){const L=Number(params.get('lengthMm'))/1000;if(L>0){Object.assign(state,{L,xC:L,C:0,points:[],distributed:[]});x=L/2;}}}catch{}
+try{const raw=localStorage.getItem(saveKey)||(!elementKey&&localStorage.getItem('atelier-poutres-v1'));if(raw){const s=migrate(JSON.parse(raw));if(!validate(s).length){state=s;x=s.L/2;}}else if(elementKey){const length=Number(params.get('lengthMm'))/1000;
+ const L=length>0?length:state.L;
+ Object.assign(state,{L,xC:L,C:0,points:[],distributed:[]});x=L/2;}}catch{}
 function fillProfiles(){
  const family=$('family').value,tokens=$('profile-filter').value.trim().replaceAll(',','.').toLowerCase().split(/\s+/).filter(Boolean),previous=$('profile').value||state.profile;
  const fold=document.querySelector('.fold-panel');
