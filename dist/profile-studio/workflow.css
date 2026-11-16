@@ -37,3 +37,13 @@ body.sottas-embedded.studio-layout{padding-left:0;margin-left:0}
 @media(max-width:700px){.sottas-embedded.studio-layout>main{grid-template-columns:minmax(0,1fr)}}
 
 .sottas-embedded.studio-layout .left{order:0}.sottas-embedded.studio-layout .workspace{order:1}
+
+.sottas-comparison-grid article>dl{display:block}
+.sottas-comparison-grid article>dl>div{display:flex;gap:8px}
+.sottas-comparison-grid article dt{flex:none}
+.sottas-comparison-grid article dd{text-align:right;overflow-wrap:anywhere}
+.sottas-parameters article>label{display:block;margin:8px 0}
+.sottas-parameters article .validation{display:flex;align-items:flex-start;gap:6px}
+
+.sottas-embedded .mechanics>details{display:none}
+.sottas-parameters [data-mbu-extra] details,.sottas-comparison>details{margin-top:12px}

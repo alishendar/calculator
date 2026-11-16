@@ -1,6 +1,6 @@
 import {manualSectionProperties} from './engineering-model.js';
 import {profileStatics} from './statics.js';
-import {materialGrade} from './material-grades.js';
+import {materialGrade,MATERIAL_GRADES} from './material-grades.js';
 export function mbuConnection(Il,Ir,d,{c20,E,L}){
  if(![Il,Ir,E,L].every(v=>Number.isFinite(v)&&v>0)||Ir<Il-1e-7||!Number.isFinite(c20)||c20<0)throw Error('Paramètres MBU invalides.');
  const nu=Math.max(0,1-Il/Ir);if(nu<1e-12||Math.abs(d)<1e-9)return {Il,Ir,nu,lambda:0,C:0,I:Il};
@@ -13,7 +13,7 @@ export function mbuWorksheet({I1,I2,A1,A2,zoo,zou,zuo,zuu,hIsol,c20,E,L,fy=null,
  return {...p,I1,I2,A1,A2,zoo,zou,zuo,zuu,hIsol,c20,E,L,fy,gammaM,d,ao,au,hTotal:zoo+zou+hIsol+zuo+zuu,Wo,Wu,Wy:Wo!==null&&Wu!==null?Math.min(Math.abs(Wo),Math.abs(Wu)):null,Mo:fy>0&&Wo!==null?Wo*fy/gammaM/1e6:null,Mu:fy>0&&Wu!==null?Wu*fy/gammaM/1e6:null};
 }
 export function connectedSection(section,L=section.mechanics?.L){if(!section.zones.length&&section.manual){const r=manualSectionProperties(section);return {...r,issues:r.errors,mode:'provided',fibresKnown:false};}
- const grades=section.zones.filter(z=>!z.hole&&z.materialSpec).map(z=>materialGrade(z.materialSpec.grade,z.materialSpec));if(grades.some(g=>!g.valid))return {issues:grades.flatMap(g=>g.issues)};if(grades.some(g=>g.E!==grades[0].E))return {issues:['Les coques de modules E différents nécessitent une section homogénéisée ; ce modèle exige le même E.']};
+ const grades=section.zones.filter(z=>!z.hole&&z.materialSpec).map(z=>MATERIAL_GRADES[z.materialSpec.grade]);if(grades.some(g=>!g))return {issues:['Alliage de coque inconnu.']};if(grades.some(g=>g.E!==grades[0].E))return {issues:['Les coques de modules E différents nécessitent une section homogénéisée ; ce modèle exige le même E.']};
  const model=section.connectionModel||{mode:'rigid',eta:1},s={...section,mechanics:{...section.mechanics,L}},r=profileStatics(s);if(r.errors.length)return {issues:r.errors};const t=r.total;
  if(model.mode==='rigid')return {issues:[],mode:'rigid',...t,fibresKnown:true};
  const a=r.groups.inner,b=r.groups.outer;if(a.errors.length||b.errors.length||section.zones.some(z=>!z.hole&&!['inner','outer'].includes(z.shell)))return {issues:['Affectez les deux coques avant de calculer leur liaison.']};

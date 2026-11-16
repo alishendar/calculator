@@ -11,24 +11,90 @@ const top=document.createElement('div');top.className='section-studio-top';top.i
 const shells=document.createElement('section');shells.id='studioShells';shells.className='studio-shells';q('.canvas-footer').after(shells);
 
 const comparison=document.createElement('section');comparison.className='sottas-comparison';
-if(document.body.classList.contains('sottas-embedded'))shells.before(comparison);
+const parameters=document.createElement('section');parameters.className='sottas-comparison sottas-parameters';
+let keepParameters=false;
 const technical=document.createElement('details');technical.className='studio-technical';technical.innerHTML='<summary>Isolateur et paramètres de la liaison</summary>';workspace.append(technical);technical.append(q('.right'));
 const gap=document.createElement('p');gap.className='studio-gap';technical.before(gap);
 const table=document.createElement('section');table.className='studio-section-values';workspace.append(table);
+if(sottas){technical.after(parameters,comparison);top.querySelector('label').hidden=true;technical.querySelector('summary').textContent='Géométrie détaillée et exports';}
 const coords=document.createElement('details');coords.className='studio-coordinates';coords.innerHTML='<summary>Modifier le contour sélectionné · sommets et coordonnées</summary>';coords.append(q('.editor-bottom'));workspace.append(coords);
 const values=r=>r.errors?.length?'<p class="notice">'+r.errors.map(e).join('<br>')+'</p>':`<table class="verification-table"><tr>${['A (mm²)','Iy (mm⁴)','Iz (mm⁴)','Wy (mm³)','Wz (mm³)','Masse (kg/m)'].map(v=>'<th>'+v+'</th>').join('')}</tr><tr>${['A','Iy','Iz','Wy','Wz','mass'].map(k=>'<td>'+f(r[k])+'</td>').join('')}</tr></table>`;
-function render(){const s=api.getSection(),dimensions=sectionDimensions(s);gap.textContent=dimensions.bounds?`Encombrement global : ${f(dimensions.width)} × ${f(dimensions.height)} mm · Espace entre coques : ${dimensions.gap?f(dimensions.gap.value)+' mm (axe '+dimensions.gap.axis+')':'à définir par les contours et leur affectation'}`:'';q('#studioMethod').value=s.connectionModel?.mode||'rigid';const solids=s.zones.filter(z=>!z.hole);shells.innerHTML=solids.length?solids.map((z,i)=>{const spec=z.materialSpec||(!sottas?s.materialSpec:null)||{grade:sottas?'':'6060T6',form:'EP',thickness:2},r=geometricSection(s.zones.filter(v=>v.id===z.id||v.parent===z.id),s.materials);return `<article class="studio-shell" data-studio-shell="${e(z.id)}"><h2>Coque ${i+1} · ${e(z.name)}</h2><div class="frame-fields"><label>Matière<select data-shell-grade>${sottas?'<option value="">Choisir un alliage</option>':''}${grades.map(([k,g])=>`<option value="${k}" ${k===spec.grade?'selected':''}>${e(g.name)}</option>`).join('')}</select></label><label>Coque<select data-shell-role><option value="unassigned">À affecter</option><option value="inner" ${z.shell==='inner'?'selected':''}>Intérieure</option><option value="outer" ${z.shell==='outer'?'selected':''}>Extérieure</option></select></label><label>Forme de produit<input data-shell-form value="${e(spec.form)}" placeholder="EP, ET, DT, rolled, hollow"></label><label>Épaisseur (mm)<input data-shell-thickness type="number" step="any" value="${spec.thickness}"></label></div><h3>Valeurs calculées · cavités déduites</h3>${values(r)}</article>`;}).join(''):`<article class="studio-shell"><h2>Section sans contours</h2><p>Importez les coques DXF ou renseignez les propriétés d’un profilé de bibliothèque.</p>${s.manual?values(connectedSection(s)):''}</article>`;
-for(const card of shells.querySelectorAll('[data-studio-shell]')){const id=card.dataset.studioShell;card.querySelector('[data-shell-role]').onchange=ev=>api.update(state=>{state.zones.find(z=>z.id===id).shell=ev.target.value;});const apply=event=>{const spec={grade:card.querySelector('[data-shell-grade]').value,form:card.querySelector('[data-shell-form]').value,thickness:+card.querySelector('[data-shell-thickness]').value};const base=MATERIAL_GRADES[spec.grade];if(sottas&&base&&event.target.matches('[data-shell-grade]')&&!base.forms.includes(spec.form))spec.form=base.forms[0];const g=materialGrade(spec.grade,spec);if(!g.valid){api.toast(g.issues.join(' '));return;}api.update(state=>{const z=state.zones.find(v=>v.id===id);z.materialSpec=spec;z.material='coque-'+id;state.materials[z.material]={name:spec.grade,density:g.density,color:'#8faab7'};state.materialSpec=spec;state.materialFamily=g.family;state.alpha=g.alpha;state.mechanics??={};state.mechanics.E=g.E;});};for(const control of card.querySelectorAll('[data-shell-grade],[data-shell-form],[data-shell-thickness]'))control.onchange=apply;}
+function render(){const s=api.getSection(),dimensions=sectionDimensions(s);gap.textContent=dimensions.bounds?`Encombrement global : ${f(dimensions.width)} × ${f(dimensions.height)} mm · Espace entre coques : ${dimensions.gap?f(dimensions.gap.value)+' mm (axe '+dimensions.gap.axis+')':'à définir par les contours et leur affectation'}`:'';q('#studioMethod').value=s.connectionModel?.mode||'rigid';const solids=s.zones.filter(z=>!z.hole);shells.innerHTML=solids.length?solids.map((z,i)=>{const spec=z.materialSpec||(!sottas?s.materialSpec:null)||{grade:sottas?'':'6060T6',form:'EP',thickness:2},r=geometricSection(s.zones.filter(v=>v.id===z.id||v.parent===z.id),s.materials);return `<article class="studio-shell" data-studio-shell="${e(z.id)}"><h2>Coque ${i+1} · ${e(z.name)}</h2><div class="frame-fields"><label>Matière<select data-shell-grade>${sottas?'<option value="">Choisir un alliage</option>':''}${grades.map(([k,g])=>`<option value="${k}" ${k===spec.grade?'selected':''}>${e(g.name)}</option>`).join('')}</select></label><label>Coque<select data-shell-role><option value="unassigned">À affecter</option><option value="inner" ${z.shell==='inner'?'selected':''}>Intérieure</option><option value="outer" ${z.shell==='outer'?'selected':''}>Extérieure</option></select></label>${sottas?'':`<label>Forme de produit<input data-shell-form value="${e(spec.form)}" placeholder="EP, ET, DT, rolled, hollow"></label><label>Épaisseur (mm)<input data-shell-thickness type="number" step="any" value="${spec.thickness}"></label>`}</div><h3>Valeurs calculées · cavités déduites</h3>${values(r)}</article>`;}).join(''):`<article class="studio-shell"><h2>Section sans contours</h2><p>Importez les coques DXF ou renseignez les propriétés d’un profilé de bibliothèque.</p>${s.manual?values(connectedSection(s)):''}</article>`;
+for(const card of shells.querySelectorAll('[data-studio-shell]')){const id=card.dataset.studioShell;card.querySelector('[data-shell-role]').onchange=ev=>api.update(state=>{state.zones.find(z=>z.id===id).shell=ev.target.value;});const apply=()=>{
+ const grade=card.querySelector('[data-shell-grade]').value;
+ if(sottas){
+  const base=MATERIAL_GRADES[grade];
+  api.update(state=>{
+   const z=state.zones.find(v=>v.id===id);
+   if(!base){delete z.materialSpec;z.material='al';return;}
+   z.materialSpec=z.materialSpec?.grade===grade?z.materialSpec:{grade};
+   z.material='coque-'+id;
+   state.materials[z.material]={name:base.name,density:base.density,color:'#8faab7'};
+   delete state.materialSpec;
+   state.materialFamily=base.family;state.alpha=base.alpha;
+   state.mechanics??={};state.mechanics.E??=base.E;
+  });
+  return;
+ }
+ const spec={grade,form:card.querySelector('[data-shell-form]').value,thickness:+card.querySelector('[data-shell-thickness]').value};
+ const g=materialGrade(grade,spec);
+ if(!g.valid){api.toast(g.issues.join(' '));return;}
+ api.update(state=>{
+  const z=state.zones.find(v=>v.id===id);
+  z.materialSpec=spec;z.material='coque-'+id;
+  state.materials[z.material]={name:grade,density:g.density,color:'#8faab7'};
+  state.materialSpec=spec;state.materialFamily=g.family;state.alpha=g.alpha;
+  state.mechanics??={};state.mechanics.E=g.E;
+ });
+};for(const control of card.querySelectorAll('[data-shell-grade],[data-shell-form],[data-shell-thickness]'))control.onchange=apply;}
 
 if(comparison.isConnected){
+ const worksheetOpen=parameters.querySelector('[data-mbu-extra] details')?.open;
+ const m=s.mechanics??{},model=s.connectionModel??{};
+ const numeric=(group,key,label,value,min=0,max)=>'<label>'+label+'<input type="number" data-group="'+group+'" data-param="'+key+'" min="'+min+'" '+(max==null?'':'max="'+max+'"')+' step="any" '+(['E','L'].includes(key)?'required ':'')+'value="'+e(value??'')+'"></label>';
+ const confirmation=(group,key,label,value)=>'<label class="validation"><input type="checkbox" data-group="'+group+'" data-param="'+key+'" '+(value?'checked':'')+'><span>'+label+'</span></label>';
+ if(!keepParameters){
+ parameters.innerHTML='<h2>Paramètres de calcul</h2><div class="frame-fields">'+
+  numeric('mechanics','E','Module E commun (MPa)',m.E??70000,1)+
+  numeric('mechanics','L','Portée de calcul (mm) · EN 14024 et MBU',m.L??3000,1)+'</div>'+
+  '<div class="sottas-comparison-grid"><article><h3>Rigide</h3><p>Liaison complète. Le calcul utilise la géométrie des coques.</p></article>'+
+  '<article><h3>Rigidité à choix</h3>'+numeric('connectionModel','eta','Taux de rigidité (0 à 1)',model.eta,0,1)+'</article>'+
+  '<article><h3>EN 14024</h3><label>Type de liaison<select data-group="mechanics" data-param="type">'+
+  [['','Choisir'],['A','Type A'],['B','Type B']].map(([value,label])=>'<option value="'+value+'" '+(m.type===value?'selected':'')+'>'+label+'</option>').join('')+
+  '</select></label>'+numeric('mechanics','c','Constante d’essai c (N/mm²)',m.c)+
+  confirmation('mechanics','scopeConfirmed','Deux coques de même E, une couche de liaison, appuis simples et charge uniforme.',m.scopeConfirmed)+'</article>'+
+  '<article><h3>MBU</h3>'+numeric('connectionModel','c20','Constante c₂₀ (N/mm²)',model.c20)+
+  confirmation('connectionModel','confirmed','Deux coques séparées suivant z, même E, appuis simples et charge sinusoïdale.',model.confirmed)+'</article></div><div data-mbu-extra></div>';
+ const mbuSection={...s,connectionModel:{...model,mode:'mbu'}};
+ const worksheet=parameters.querySelector('[data-mbu-extra]');
+ bindMbuWorksheetControls(worksheet,api,mbuSection);
+ worksheet.querySelector('details').open=!!worksheetOpen;
+ parameters.onchange=event=>{
+  const control=event.target,{group,param}=control.dataset;
+  if(!group)return;
+  if(!control.validity.valid){control.reportValidity();return;}
+  const value=control.type==='checkbox'?control.checked:control.type==='number'?(control.value===''?null:control.valueAsNumber):control.value;
+  keepParameters=true;
+  try{api.update(state=>{state[group]={...(group==='connectionModel'?{mode:'rigid'}:{}),...state[group],[param]:value};});}
+  finally{keepParameters=false;}
+ };
+ }
  const modes=[['rigid','Rigide'],['rate','Rigidité à choix'],['en','EN 14024'],['mbu','MBU']];
  const props=[['A','A (mm²)'],['mass','kg/m'],['Iy','Iy (mm⁴)'],['Iz','Iz (mm⁴)'],['Iyz','Iyz (mm⁴)'],['Wy','Wy (mm³)'],['Wz','Wz (mm³)']];
  comparison.innerHTML='<h2>Comparaison des valeurs statiques · L = '+f(s.mechanics?.L)+' mm</h2><div class="sottas-comparison-grid">'+modes.map(([mode,title])=>{
   let r;
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
   return '<article><h3>'+title+'</h3>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>'<div><dt>'+label+'</dt><dd>'+((mode==='rate'&&r.eta!==1&&['Wy','Wz'].includes(key))?'—':f(r[key]))+'</dd></div>').join('')+'</dl>')+'</article>';
- }).join('')+'</div><label><input type="checkbox" data-sottas-use '+(s.sottasUseConnection?'checked':'')+'> Reporter les propriétés du modèle sélectionné dans la fiche SOTTAS (rigide ou taux choisi)</label>';
- comparison.querySelector('[data-sottas-use]').onchange=ev=>api.update(state=>{state.sottasUseConnection=ev.target.checked;});
+ }).join('')+'</div>';
+ const selected=s.sottasReportMode??(s.sottasUseConnection&&['rigid','rate'].includes(model.mode)?model.mode:'');
+ comparison.insertAdjacentHTML('beforeend','<label>Modèle à reporter dans la fiche SOTTAS<select data-sottas-report>'+
+  [['','Choisir plus tard'],['rigid','Rigide'],['rate','Rigidité à choix']].map(([mode,label])=>'<option value="'+mode+'" '+(selected===mode?'selected':'')+'>'+label+'</option>').join('')+
+  '</select></label><p class="muted">Les résultats EN 14024 et MBU restent associés à la portée de calcul.</p>');
+ comparison.querySelector('[data-sottas-report]').onchange=ev=>api.update(state=>{state.sottasReportMode=ev.target.value;});
+ const mbuDetails=document.createElement('details');
+ mbuDetails.innerHTML='<summary>Détail du calcul MBU</summary>'+mbuCalculationHtml(mbuSection);
+ comparison.append(mbuDetails);
+ table.hidden=true;
 }
 const mode=s.connectionModel?.mode||'rigid',explain={rigid:'I = Σ (Ii + Ai di²). W = I / distance à la fibre extrême.',rate:'Ieff = Ilibre + η (Irigide − Ilibre). Le taux η est défini dans les paramètres de liaison.',mbu:'ν = 1 − Ilibre/Irigide ; λ² = c20 d² L² / [E Irigide ν(1 − ν)] ; C = λ² / (π² + λ²) ; Ieff = Ilibre/(1 − ν C). Wy,o et Wy,u suivent les expressions signées de votre feuille ; Iz est la somme des inerties propres.',en:'λ² = L² c Irigide d²/[E Ilibre(Irigide − Ilibre)] ; Aq = 1 − 8 tanh(λ/2)tanh(λ/4)/λ² ; Cq = 1 − 48 Aq/(5λ²) ; Ieff = 1/[Cq/Irigide + (1 − Cq)/Ilibre]. Wq provient des contraintes des fibres.'};table.innerHTML=`<h2>Valeurs de la section assemblée · ${e(q('#studioMethod').selectedOptions[0].textContent)}</h2><p>${e(explain[mode])}</p><p>E : ${f(s.mechanics?.E||70000)} N/mm² · ${mode==='mbu'?'c20 : '+f(s.connectionModel?.c20)+' N/mm²':mode==='en'?'c : '+f(s.mechanics?.c)+' N/mm²':mode==='rate'?'η : '+f(s.connectionModel?.eta):'Liaison complète'}</p><div class="verification-table-wrap"><table class="verification-table"><tr><th>L (mm)</th><th>Iy (mm⁴)</th><th>Iz (mm⁴)</th><th>Wy (mm³)</th><th>Wz (mm³)</th><th>État</th></tr>${Array.from({length:8},(_,i)=>{const L=(i+1)*500,r=connectedSection(s,L);return `<tr><td>${L}</td>${['Iy','Iz','Wy','Wz'].map(k=>'<td>'+f(r[k])+'</td>').join('')}<td>${(r.issues||[]).map(e).join('; ')||(r.couplingIgnored?'Calcul scalaire · couplage non résolu':'Calculé')}</td></tr>`;}).join('')}</table></div><p>Pour les contrôles des barres, la longueur exacte du modèle est utilisée.</p>`;
 if(mode==='en'){const diagnostic=connectedSection(s,s.mechanics?.L||3000);if(diagnostic.couplingIgnored)table.insertAdjacentHTML('afterbegin','<p class="notice">EN 14024 : calcul séparé par axe. Iyz géométrique = '+f(diagnostic.geometricIyz)+' mm⁴. Le tableau fournit les valeurs scalaires ; la flexion couplée y/z reste à traiter séparément. Le portique équivalent nécessite une confirmation explicite.</p>');}if(mode==='mbu'){table.insertAdjacentHTML('beforeend',mbuCalculationHtml(s));bindMbuWorksheetControls(table,api);}

@@ -40,11 +40,11 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
     const geometry=section.zones.length?geometricSection(section.zones,section.materials):null;
     if(geometry?.errors.length)throw Error(section.name+' · '+geometry.errors.join(' '));
     let properties=null;
-    if(section.sottasUseConnection){
+    const mode=section.sottasReportMode??(section.sottasUseConnection?section.connectionModel?.mode:'');
+    if(mode){
      if(!geometry)throw Error(section.name+' · importez ou dessinez une section.');
-     const mode=section.connectionModel?.mode??'rigid';
      if(!['rigid','rate'].includes(mode))throw Error(section.name+' · les résultats EN 14024 et MBU dépendent de la portée. Choisissez un modèle de fiche rigide ou à taux choisi.');
-     const r=connectedSection(section);
+     const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}});
      if(r.issues.length)throw Error(section.name+' · '+r.issues.join(' '));
      properties={E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:mode==='rate'&&r.eta!==1?null:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
     }
