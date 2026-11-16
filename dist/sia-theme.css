@@ -202,15 +202,13 @@ body.printing-summary #app .summary-wind-group svg,body.printing-summary #app .s
 
 .geometry-junction{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}.geometry-junction>.row{grid-column:1/-1;gap:8px 12px}.geometry-junction .field{margin:0}
 
-#editor:has(#insulated-profile-designer){width:min(1410px,calc(100% - 24px))}
-#insulated-profile-designer{padding:16px 0}
-#insulated-profile-designer h3{margin:12px 0}
-.dxf-section-view{display:block;width:100%;height:clamp(300px,53vh,570px);border:1px solid var(--line);border-radius:5px;background:#f5f8f9}
-.dxf-comparison{display:grid;grid-template-columns:repeat(4,minmax(185px,1fr));gap:10px;overflow-x:auto;margin:16px 0}
-.dxf-comparison article{min-width:0;padding:12px;border:1px solid var(--line);border-radius:5px;background:#fff}
-.dxf-comparison h4{margin:0 0 8px}
-.dxf-comparison dl{margin:0;font-variant-numeric:tabular-nums}
-.dxf-comparison dl div{display:flex;justify-content:space-between;gap:4px;padding:3px 0;border-bottom:1px solid var(--line)}
-.dxf-comparison dd{margin:0;text-align:right}
-.dxf-domains label{display:block;margin:8px 0}
-.dxf-domains input{width:auto}
+
+#main.profile-studio-page{width:100%;max-width:none;margin:0;padding:0}
+.profile-studio-bar{padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
+#sottas-profile-studio{display:block;border:0;width:100%;min-height:600px}
+
+.profile-input-choice{margin:20px auto;max-width:900px}
+.profile-input-choice .row{margin-top:16px;gap:12px;flex-wrap:wrap}
+.profile-calc-link{display:inline-block;background:var(--red);color:white;border-radius:4px;padding:10px 14px;text-decoration:none;font-weight:bold}
+
+.profile-studio-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}

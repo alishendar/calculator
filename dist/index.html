@@ -212,6 +212,14 @@ function libraryCategory(group,r){
 function libraryView(p,heading){
  const selected=libraryTabs.find(t=>t[0]===location.hash.split('/')[1])??libraryTabs[0];
  const [id,title,group]=selected;
+ const target=id==='isolants-specifiques'?location.hash.split('/')[2]:null;
+ if(p&&target){
+  const profile=p.profiles.find(r=>encodeURIComponent(r.id)===target&&libraryCategory('profiles',r)===id);
+  if(target==='new')return '<div class="profile-studio-bar"><a href="#profils/isolants-specifiques">Tous les profilés isolants spécifiques</a></div>'+
+   '<section class="panel profile-input-choice"><h1>Nouveau profilé isolant spécifique</h1><p>Comment veux-tu définir le profilé ?</p><div class="row">'+
+   '<a class="profile-calc-link" href="#profils/isolants-specifiques/calcul">Dessiner et calculer</a><button type="button" data-profile-manual>Saisir des valeurs connues</button></div></section>';
+  if(target==='calcul'||profile)return '<div class="profile-studio-bar"><a href="#profils/isolants-specifiques">Tous les profilés isolants spécifiques</a>'+(profile?'<button type="button" data-profile-studio-remove>Supprimer le profilé</button>':'')+'</div><iframe id="sottas-profile-studio" title="Atelier Profilés · section à rupture thermique" data-profile="'+esc(profile?.id??'new')+'" src="./profile-studio/index.html?sottas"></iframe>';
+ }
  const nav='<nav class="library-nav" aria-label="Profilés et remplissages">'+libraryTabs.map(([k,label])=>'<a href="#profils/'+k+'"'+(k===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</nav>';
  let content;
  if(!p&&id!=='anciens-projets')content='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
@@ -224,6 +232,33 @@ function libraryView(p,heading){
  }
  return '<div class="library-layout site-library">'+nav+'<div class="library-content">'+heading+content+'</div></div>';
 }
+window.addEventListener('message',async event=>{
+ const frame=$('sottas-profile-studio'),project=current();
+ if(!frame||!project||event.origin!==location.origin||event.source!==frame.contentWindow)return;
+ const message=event.data;
+ if(message?.type==='sottas-profiles-height'&&Number.isFinite(message.height)){
+  frame.style.height=Math.max(600,Math.min(30000,message.height))+'px';return;
+ }
+ if(!['sottas-profiles-ready','sottas-profiles-save'].includes(message?.type))return;
+ const adapter=await import('./profile-dxf/studio-record.mjs');
+ if(frame!==$('sottas-profile-studio')||project.id!==current()?.id)return;
+ const old=current().profiles.find(r=>r.id===frame.dataset.profile);
+ if(message.type==='sottas-profiles-ready'){
+  event.source.postMessage({type:'sottas-profiles-load',profiles:old?[{id:old.id,section:adapter.sectionForStudio(old)}]:[],activeId:old?.id},location.origin);
+  return;
+ }
+ let error;
+ try{
+  const payload=message.profiles?.[0];
+  if(message.profiles?.length!==1||!payload?.section?.name?.trim()||(old&&payload.id!==old.id))throw Error('Profilé invalide.');
+  if(!old&&current().profiles.some(r=>r.id===payload.id))throw Error('Ce repère existe déjà dans le projet.');
+  const record=adapter.profileFromStudio(payload,old);
+  if(!changeProject(p=>{if(old)p.profiles[p.profiles.findIndex(r=>r.id===old.id)]=record;else p.profiles.push(record);}))throw Error(storageError);
+  frame.dataset.profile=record.id;
+  history.replaceState(null,'','#profils/isolants-specifiques/'+encodeURIComponent(record.id));
+ }catch(e){error=e.message;}
+ event.source.postMessage({type:'sottas-profiles-saved',error},location.origin);
+});
 function copyLibraryRecord(button){
  const {importProject,importGroup,importId}=button.dataset;
  const source=state.projects.find(p=>p.id===importProject)?.[importGroup]?.find(r=>r.id===importId);
@@ -347,6 +382,7 @@ function embeddedTool(page,p){
 }
  function render(){
  const p=current(), page=route();
+ $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
  $('main').classList.toggle('ventile-page',(page==='atelier-ventile'||page==='atelier-poutres'&&Boolean(location.hash.split('/')[1])));
  $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
@@ -593,27 +629,30 @@ function mountGlazing(form,old){
 async function openEditor(group,id,category,mode){
  const p=current();
  const original=id?p[group].find(x=>x.id===id):null;
+ const specificProfile=group==='profiles'&&(category??(original&&libraryCategory(group,original)))==='isolants-specifiques';
+ const manualProfile=specificProfile&&(mode==='manual-profile'||original?.insulatedInput==='manual');
+ const alloyCatalog=manualProfile?Object.fromEntries(Object.entries((await import('./profile-studio/material-grades.js')).MATERIAL_GRADES).filter(([,grade])=>grade.family==='aluminium')):null;
+ if(specificProfile&&!manualProfile){
+  location.hash='#profils/isolants-specifiques/'+(id?encodeURIComponent(id):'new');return;
+ }
  const old=mode==='duplicate'?{...original,name:'',definedAt:''}:original;
  const s=schemas[group],form=$('edit-form');
  const defaultKind=group==='elements'?category:libraryTabs.find(t=>t[0]===category)?.[3];
  const profileCategory=category??(old&&libraryCategory(group,old));
  const glazed=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='vitre';
  const sheet=group==='fills'&&(category??(old&&libraryCategory(group,old)))==='tole';
- const specific=group==='profiles'&&profileCategory==='isolants-specifiques';
  const designed=group==='profiles'&&['marchands','tole-pliee'].includes(profileCategory)&&(!old||old.grade);
- let designer, readProfile, readInsulated;
- const insulatedEditor=specific?await import('./profile-dxf/insulated-editor.mjs'):null;
+ let designer, readProfile;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
  const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
- const editorFields=group==='new'?[projectFields[0],projectFields[1]]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
+ const editorFields=group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(specific?'<section id="insulated-profile-designer"></section>':'')+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
- if(insulatedEditor)readInsulated=insulatedEditor.mountInsulatedProfile($('insulated-profile-designer'),old);
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
@@ -645,11 +684,17 @@ async function openEditor(group,id,category,mode){
   if(mode==='version')record.history=[...(original.history??[]),elementSnapshot(original)];
   if(elementType)record.kind=elementType;
   if(category&&group!=='elements')record.category=category;
+  if(manualProfile)record.insulatedInput='manual';
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}
   if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}
-  if(readInsulated){try{Object.assign(record,readInsulated())}catch(error){message(error.message);return}}
+  if(manualProfile){
+   const alloy=alloyCatalog[record.grade];
+   if(!alloy){message('Choisissez un alliage d’aluminium.');return;}
+   record.material=alloy.name;
+   if(!record.E)record.E=String(alloy.E);
+  }
   if(readProfile){try{Object.assign(record,readProfile())}catch(error){message(error.message);return}}
   if(group==='actions'&&old?.zone)record.zone=old.zone;
   if(group==='combos'){
@@ -663,6 +708,7 @@ async function openEditor(group,id,category,mode){
   if(!saved){message(storageError);return}
   closeEditor();
   if(group==='elements'&&embeddedTools[route()]?.kind===record.kind){if(route()!=='atelier-poutres')location.hash=route()+'/'+record.id;return;}
+  if(manualProfile&&!original&&location.hash.endsWith('/new')){location.hash='#profils/isolants-specifiques';return;}
   if(group==='new'&&route()!=='projet')location.hash='projet';
   render();
  };
@@ -685,6 +731,18 @@ $('project').addEventListener('change',e=>{persist({...state,active:e.target.val
 $('main').addEventListener('click',e=>{
  const button=e.target.closest('button');
  if(!button)return;
+ if(button.hasAttribute('data-profile-studio-remove')){
+  const p=current(),id=$('sottas-profile-studio')?.dataset.profile,profile=p?.profiles.find(r=>r.id===id);
+  if(!profile)return;
+  const linked=p.elements.flatMap(e=>[e,...(e.history??[])]).some(e=>e.profile===id||e.secondary===id||e.grid?.posts.some(m=>m.ref===id)||e.grid?.rails.some(m=>m.ref===id));
+  if(linked){alert('Ce profilé est utilisé. Retirez ses affectations avant de le supprimer.');return;}
+  if(confirm('Supprimer « '+profile.name+' » ?')){
+   if(changeProject(x=>{x.profiles=x.profiles.filter(r=>r.id!==id)}))location.hash='#profils/isolants-specifiques';
+   else alert(storageError);
+  }
+  return;
+ }
+ if(button.hasAttribute('data-profile-manual')){openEditor('profiles',null,'isolants-specifiques','manual-profile');return;}
  if(button.hasAttribute('data-print-beam')){
   const print=$('sottas-beam-frame')?.contentDocument?.getElementById('print');
   if(print)print.click();
