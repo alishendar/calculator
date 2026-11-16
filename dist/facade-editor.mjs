@@ -137,9 +137,9 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
    return (b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id);
   }).map(p=>{
    const key=p.id+'|'+b.id;
-   return '<tr><th scope="row">'+esc(p.name+' / '+b.name)+'</th>'+supportDofs.map((d,i)=>'<td><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" aria-label="'+esc(p.name+' / '+b.name+' · '+['uX','uY','uZ','θX','θY','θZ'][i]+' libre')+'" '+(f.junctions?.[key]?.includes(d)?'checked':'')+'></td>').join('')+'</tr>';
+   return '<tr><th scope="row">'+esc(p.name+' / '+b.name)+'</th>'+supportDofs.map((d,i)=>'<td><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" aria-label="'+esc(p.name+' / '+b.name+' · '+['uX','uY','uZ','θX','θY','θZ'][i]+' bloqué')+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'></td>').join('')+'</tr>';
   }));
-  return '<p>Coche les degrés de liberté à libérer dans le repère global de l’élément. Les autres restent liés. Chaque profilé reste continu de part et d’autre de la jonction.</p><div style="overflow:auto"><table><thead><tr><th>Jonction</th><th>uX</th><th>uY</th><th>uZ</th><th>θX</th><th>θY</th><th>θZ</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+  return '<p>Coche les mouvements relatifs à bloquer dans le repère global. Les cases décochées libèrent le mouvement. Chaque profilé reste continu de part et d’autre de la jonction.</p><div style="overflow:auto"><table><thead><tr><th>Jonction</th><th>uX</th><th>uY</th><th>uZ</th><th>θX</th><th>θY</th><th>θZ</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
@@ -162,7 +162,7 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   host.querySelectorAll('[data-junction]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.junction;
    f.junctions??={};
-   const free=[...host.querySelectorAll('[data-junction]:checked')].filter(el=>el.dataset.junction===key).map(el=>el.value);
+   const free=[...host.querySelectorAll('[data-junction]:not(:checked)')].filter(el=>el.dataset.junction===key).map(el=>el.value);
    if(free.length)f.junctions[key]=free;else delete f.junctions[key];
   });
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});

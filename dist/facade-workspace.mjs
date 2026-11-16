@@ -165,14 +165,13 @@ export function mountCalculation(host,project,availableActions,save){
  const facades=project.elements.filter(e=>e.kind==='Panneau de façade');
  const data=structuredClone(project.facadeStudies??{});
  let id=facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
- let selectedMember="";
  const selectedCases={ELU:'',ELS:''};
- let distributionCase='';
+ let visibleActions=null;
  let step=0,angle=35,effort='4',message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const windPressure=a=>a.family==='Vent'&&a.unit==='kN/m²'&&hasValue(a);
- const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(windPressure(a)&&Number.isInteger(study().windDirections?.[a.id])||(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family))));
+ const supported=a=>a.id==='G'||(hasValue(a)&&a.unit==='kN/m²'&&(windPressure(a)&&!a.exteriorOnly||(a.normal??!['Neige','Exploitation','Permanente'].includes(a.family))));
  const placeable=a=>a.id!=='G'&&hasValue(a)&&['kN','kN/m'].includes(a.unit);
  const placements=()=>study().placements??={};
  const railing=a=>a.family==='Garde-corps'&&a.unit==='kN/m';
@@ -197,16 +196,15 @@ export function mountCalculation(host,project,availableActions,save){
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null,effortFrame:'local'};
- const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';distributionCase='';};
+ const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';visibleActions=null;};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
  const count=(key)=>study().cases.filter(c=>c.state===key).length;
- const windDirections=['+X','−X','+Y','−Y','+Z','−Z'];
  function results(){
   const f=geometry.read().facade;
   const included=actionRows();
   if(study().actions.some(id=>!included.some(a=>a.id===id)))throw Error('Une action sélectionnée a disparu des Actions SIA. Vérifier la sélection et les coefficients.');
-  const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:railing(a)?railingPlacement(a):seismic(a)?seismicPlacement(a):placements()[a.id]}:{...a,windDirection:study().windDirections?.[a.id]}));
+  const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:railing(a)?railingPlacement(a):seismic(a)?seismicPlacement(a):placements()[a.id]}:a));
   return {f,basis};
  }
  function run(c,prepared){
@@ -238,9 +236,7 @@ export function mountCalculation(host,project,availableActions,save){
     return '<tr><th scope="row">'+esc(first.zone)+'<small>'+(first.exteriorOnly?'Extérieur seul':'Pression nette')+(first.local?' · local':'')+'</small></th><td>'+cell(high.value>0?high:null)+'</td><td>'+cell(low.value<0?low:null)+'</td><td>'+cell(worst)+'</td></tr>';
    }).join('')+'</tbody></table></div><p>Les valeurs sélectionnées sont des cas de vent alternatifs. Utilise un seul cas de vent calculé par combinaison.</p>':'')+
    rows.filter(a=>!a.zone).map(a=>'<p><button type="button" class="facade-wind-value" data-wind="'+esc(a.id)+'" aria-pressed="'+selected.includes(a.id)+'">'+esc(a.name)+' · '+fmt(Number(a.value))+' '+esc(a.unit)+'</button></p>').join('')+
-   net.filter(a=>selected.includes(a.id)&&!displayed.has(a.id)).map(a=>'<span class="facade-wind-selection">'+cell(a)+'</span>').join('')+
-   rows.filter(a=>selected.includes(a.id)&&windPressure(a)).map(a=>'<label class="field facade-wind-direction">'+esc(a.name)+' · Sens global<select data-wind-direction="'+esc(a.id)+'">'+
-    (!a.normal?option('','Choisir le sens',String(study().windDirections?.[a.id]??'')):'')+windDirections.map((direction,i)=>option(String(i),direction,String(study().windDirections?.[a.id]??(a.normal?(a.value<0?1:0):'')))).join('')+'</select></label>').join('');
+   net.filter(a=>selected.includes(a.id)&&!displayed.has(a.id)).map(a=>'<span class="facade-wind-selection">'+cell(a)+'</span>').join('');
  }
  function actions(){
   const missing=study().actions.filter(id=>!candidates.some(a=>a.id===id));
@@ -274,7 +270,7 @@ export function mountCalculation(host,project,availableActions,save){
   };
   const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':(hasValue(a)?fmt(Number(a.value))+' '+a.unit:'Valeur à renseigner')+' · '+a.source)+
    '</small>'+(supported(a)||assigned(a)?'':'<small>Application sur la façade à définir</small>')+'</span></label>'+placement(a);
-  return '<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS. Le sens global des pressions de façade se règle sous le tableau du vent.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
+  return '<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS. Le vent agit suivant X. Une pression positive agit vers +X et une pression négative vers −X.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
    groups.map(group=>{
     const rows=candidates.filter(a=>(a.group??a.family)===group);
     return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+(rows.length?(group==='Vent'?windTable(rows):rows.map(row).join('')):'<p class="muted">Aucune valeur disponible dans Actions SIA.</p>')+'</section>';
@@ -314,13 +310,14 @@ export function mountCalculation(host,project,availableActions,save){
  }
  function distribution(basis,printing=false){
   const cases=study().cases;
-  const picker=printing?'':'<label class="field">Cas de charge<select data-distribution-case>'+option('','Actions caractéristiques',distributionCase)+cases.map(c=>option(c.id,c.state+' · '+c.name,distributionCase)).join('')+'</select></label>';
+  const shown=id=>printing||!visibleActions||visibleActions.has(id);
+  const picker=printing?'':'<fieldset class="facade-visible-actions"><legend>Charges à afficher</legend>'+actionRows().map(a=>'<label><input type="checkbox" data-show-action="'+esc(a.id)+'" '+(shown(a.id)?'checked':'')+'> '+esc(a.name)+'</label>').join('')+'</fieldset>';
   function view(c){
-   const omitted=c?actionRows().filter(a=>c.terms[a.id]&&!supported(a)&&!assigned(a)):[];
-   const lines=basis.lines.map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
-   const fullWidth=(basis.fullWidthLoads??[]).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const omitted=actionRows().filter(a=>shown(a.id)&&(!c||c.terms[a.id])&&!supported(a)&&!assigned(a));
+   const lines=basis.lines.filter(l=>shown(l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const fullWidth=(basis.fullWidthLoads??[]).filter(l=>shown(l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const summary=(omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
-    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>!c||c.terms[p.id])):'<p>Aucune charge appliquée pour cette sélection.</p>')+
+    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>shown(p.id)&&(!c||c.terms[p.id]))):'<p>Aucune charge appliquée pour cette sélection.</p>')+
     fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('');
    if(!printing)return summary;
    const resultant=l=>l.point?l.value:l.value*(l.end-l.start);
@@ -333,7 +330,7 @@ export function mountCalculation(host,project,availableActions,save){
     }));
   }
   return picker+'<details><summary>Surfaces tributaires à 45°</summary>'+tributaryDiagram(basis.model)+'</details>'+
-   (printing&&cases.length?cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+view(c)).join(''):view(cases.find(c=>c.id===distributionCase)));
+   (printing&&cases.length?cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+view(c)).join(''):view());
  }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
@@ -473,7 +470,6 @@ export function mountCalculation(host,project,availableActions,save){
   if(t.hasAttribute('data-facade')){
    id=t.value;changeElement();persist();render();return;
   }
-  if(t.hasAttribute('data-check-member')){selectedMember=t.value;render();return;}
   if(t.hasAttribute('data-effort-frame')){viewOptions.effortFrame=t.value;render();return;}
   if(t.dataset.axis||t.hasAttribute('data-amplification')){
    if(t.dataset.axis)viewOptions[t.dataset.axis]=t.checked;
@@ -484,10 +480,6 @@ export function mountCalculation(host,project,availableActions,save){
    if(t.hasAttribute('data-result-case'))selectedCases[resultState()]=t.value;
    else effort=t.value;
    render();return;
-  }
-  if(t.dataset.windDirection){
-   (study().windDirections??={})[t.dataset.windDirection]=Number(t.value);
-   persist();return;
   }
   if(t.dataset.placement){
    const id=t.closest('[data-placement-action]').dataset.placementAction;
@@ -501,7 +493,13 @@ export function mountCalculation(host,project,availableActions,save){
    if(seismic(a)||railing(a))t.closest('[data-placement-action]').querySelector('[data-action-preview]').innerHTML=actionPreview(geometry.read.snapshot().facade,p,Number(a.value));
    return;
   }
-  if(t.hasAttribute('data-distribution-case')){distributionCase=t.value;render();return;}
+  if(t.dataset.showAction){
+   visibleActions??=new Set(actionRows().map(a=>a.id));
+   if(t.checked)visibleActions.add(t.dataset.showAction);else visibleActions.delete(t.dataset.showAction);
+   render();
+   [...host.querySelectorAll('[data-show-action]')].find(el=>el.dataset.showAction===t.dataset.showAction)?.focus();
+   return;
+  }
   if(t.dataset.action){
    s.actions=t.checked?[...new Set([...s.actions,t.dataset.action])]:s.actions.filter(id=>id!==t.dataset.action);
    if(!t.checked)for(const c of s.cases)delete c.terms[t.dataset.action];

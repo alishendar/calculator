@@ -52,15 +52,18 @@ function localAxes(post,angle){
  return [x,y.map((v,i)=>c*v+s*z[i]),z.map((v,i)=>c*v-s*y[i])];
 }
 
-function solve(K,F,free){
+function solve(K,F,free,describe){
  const n=free.length;
  const scale=free.map(i=>Math.sqrt(K[i][i]));
- if(scale.some(v=>!positive(v)))throw Error('Ossature instable ou degré de liberté non lié.');
+ const unlinked=scale.findIndex(v=>!positive(v));
+ if(unlinked>=0)throw Error('Ossature instable : aucune rigidité sur '+describe(free[unlinked])+'. Vérifier les attaches et les jonctions de cette zone.');
  const A=free.map((i,r)=>[...free.map((j,c)=>K[i][j]/scale[r]/scale[c]),F[i]/scale[r]]);
  for(let i=0;i<n;i++){
   let pivot=i;
   for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[pivot][i]))pivot=j;
-  if(Math.abs(A[pivot][i])<1e-10)throw Error('Ossature instable. Vérifier les attaches et les degrés de liberté bloqués.');
+  if(Math.abs(A[pivot][i])<1e-10){
+   throw Error('Ossature instable ou quasi instable : le solveur détecte un mouvement non retenu impliquant '+describe(free[i])+'. Vérifier les blocages des attaches et les degrés libérés aux jonctions. Le mouvement peut concerner plusieurs barres.');
+  }
   [A[i],A[pivot]]=[A[pivot],A[i]];
   for(let j=i+1;j<n;j++){
    const ratio=A[j][i]/A[i][i];
@@ -190,10 +193,7 @@ export function facadeLoads(f, actions){
   }
   if(a.unit!=='kN/m²'||!Number.isFinite(Number(a.value))||String(a.value).trim()==='')
    throw Error('Action sans pression surfacique valide · '+a.name);
-  const direction=a.windDirection;
-  const axis=Number.isInteger(direction)&&direction>=0&&direction<6?Math.floor(direction/2):0;
-  const pressure=Number.isInteger(direction)&&direction>=0&&direction<6
-   ?Math.abs(Number(a.value))*(direction%2?-1:1):Number(a.value);
+  const pressure=Number(a.value);
   for(const c of model.cells){
    const [left,right,bottom,top]=c.id.split('|');
    if(!model.postMap[left]||!model.postMap[right]||!model.beamMap[bottom]||!model.beamMap[top])
@@ -201,8 +201,8 @@ export function facadeLoads(f, actions){
    const h=c.height,w=c.width;
    // Uniform equivalents preserve the resultant of the 45° tributary areas on each edge.
    const narrow=Math.min(h,w), side=h*narrow/2-narrow**2/4, rail=w*narrow/2-narrow**2/4;
-   for(const id of [left,right])add(a.id,id,c.y,c.y+h,axis,pressure*side/h,'R'+c.index);
-   for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,axis,pressure*rail/w,'R'+c.index);
+   for(const id of [left,right])add(a.id,id,c.y,c.y+h,0,pressure*side/h,'R'+c.index);
+   for(const id of [bottom,top])add(a.id,id,c.x,c.x+w,0,pressure*rail/w,'R'+c.index);
   }
  }
  return {model,members,lines,fullWidthLoads,seismicPoints};
@@ -294,7 +294,19 @@ export function analyseFacade(f,basis,profiles,terms){
   blocked.forEach(i=>restrained.add(dofs[i]));
   supports.push({name:a.name,n,blocked,dofs});
  }
- const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)));
+ const descriptions=['translation X','translation Y','translation Z','rotation X','rotation Y','rotation Z'];
+ const describe=dof=>{
+  if(dof>=base){
+   const [key]=[...released].find(([,value])=>value===dof-base)??[''];
+   const [post,rail,i]=key.split('|');
+   return descriptions[i]+' à la jonction '+[post,rail].map(id=>members.find(m=>m.id===id)?.name??id).join(' / ');
+  }
+  const [,y,z]=nodes[Math.floor(dof/6)];
+  const names=[...new Set(pieces.filter(p=>p.ends.includes(Math.floor(dof/6))).map(p=>members.find(m=>m.id===p.member)?.name??p.member))];
+  const metres=v=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:4}).format(v);
+  return descriptions[dof%6]+' au nœud Y = '+metres(y)+' m, Z = '+metres(z)+' m'+(names.length?' ('+names.join(' / ')+')':'');
+ };
+ const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)),describe);
  const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.dofs[i]],u)-F[a.dofs[i]]:0)}));
  for(const p of pieces){
   const d=p.T.map(row=>dot(row,p.dofs.map(i=>u[i])));
