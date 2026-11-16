@@ -1,3 +1,4 @@
+import{staticScheme}from'../static-scheme.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
 import{installCases,populateCases,readCases,renderCases,actionFields,readAction,syncAction,prepareActions}from'./load-cases-ui.mjs';
@@ -161,7 +162,16 @@ function recalculate(){
  const maxResidual=Math.max(...Object.values(r.residual).map(Math.abs));put('balance',maxResidual<1e-6?'Équilibre vérifié':'Résidu à examiner');put('residual',`Max. |ΣF| = ${fmt(Math.max(...['X','Y','Z'].map(k=>Math.abs(r.residual[k]))),8)} kN ; |ΣM| = ${fmt(Math.max(Math.abs(r.residual.Mx),Math.abs(r.residual.My),Math.abs(r.residual.Mz)),8)} kNm`);
  const e=r.extrema,es=r.service.extrema;$('maxM').innerHTML=`My ${fmt(Math.abs(e.My.My))}<br>Mz ${fmt(Math.abs(e.Mz.Mz))} <small>kNm</small>`;put('maxM-x',`x = ${fmt(e.My.x,3)} / ${fmt(e.Mz.x,3)} m`);$('maxD').innerHTML=`${fmt(es.deflection.deflection)} <em>mm</em>`;put('maxD-x',`ELS · √(uy² + uz²) · x = ${fmt(es.deflection.x,3)} m`);$('maxS').innerHTML=`${fromProject?'—':fmt(e.normal.normal.abs)} <em>MPa</em>`;put('maxS-x',`Recherche numérique · x = ${fmt(e.normal.x,3)} m`);
  put('conversions',`A = ${fmt(p.A*100)} mm² ; Iy = ${fmt(p.Iy*1e4)} mm⁴ ; Iz = ${fmt(p.Iz*1e4)} mm⁴ ; Wy = ${fmt(p.Wy*1000)} mm³ ; Wz = ${fmt(p.Wz*1000)} mm³.`);put('shear-properties',`Inerties géométriques utilisées pour Jourawski : Iy,géom ≈ ${fmt(kit?.Z.inertia/1e4)} cm⁴ ; Iz,géom ≈ ${fmt(kit?.Y.inertia/1e4)} cm⁴.`);put('axial-displacement',`Déplacement axial ELS à l’extrémité x=L : ux(L) = ${sgn(r.service.axialDisplacement,4)} mm ; positif : vers +X.`);
- renderCases(s,r);renderExtensions(s,r);if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
+ renderCases(s,r);renderExtensions(s,r);
+ const formatted=value=>fmt(value,4)+' m';
+ const loads=[
+  ...r.pts.map(p=>({label:p.label,position:p.a,sign:Math.sign(p.Z||p.Y||p.X)})),
+  ...r.qs.map(q=>({label:q.label,position:q.a,end:q.b,sign:Math.sign(q.Z||q.Y||q.X)})),
+  ...((r.axialValue)?[{label:'Fx',position:s.xC,sign:Math.sign(r.axialValue)}]:[]),
+  ...(r.torques??[]).map((t,i)=>({label:'Couple T'+(i+1),position:t.a,sign:Math.sign(t.m)})),
+  ...(r.torqueQs??[]).map((t,i)=>({label:'Torsion répartie '+(i+1),position:t.a,end:t.b,sign:Math.sign(t.m)}))
+ ];
+ $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support'})),loads,formatLength:formatted});if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
  try{localStorage.setItem(saveKey,JSON.stringify(s));put('saved-status','Calcul enregistré dans ce navigateur.');}catch{put('saved-status','Calcul actif ; enregistrement local indisponible.');}
 }
 function renderSIA(){

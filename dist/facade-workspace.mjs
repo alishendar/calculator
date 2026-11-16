@@ -1,3 +1,4 @@
+import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {categories,partialFactors,modes,validModes,factorFor} from './sia260-factors.mjs';
 import {elasticSteelResistance} from './sections/resistance.mjs';
@@ -14,7 +15,8 @@ const option=(value,text,selected)=>'<option value="'+esc(value)+'" '+(value===s
 const button=(text,attr)=>'<button type="button" '+attr+'>'+text+'</button>';
 const section=(title,html)=>'<h2>'+title+'</h2>'+html;
 
-function diagram(result,kind,view,project,{global=true,local=true,amplification=null,effortFrame='local'}={}){
+const diagramLegend='<p class="muted">X, Y, Z en noir · repère global. x, y, z en rouge · repères locaux. x suit la barre, y et z tournent avec le profilé.</p>';
+function diagram(result,kind,view,project,{global=true,local=true,amplification=null,effortFrame='local',showLegend=true}={}){
  const {nodes,pieces,reactions}=result;
  const size=Math.max(...nodes.map(p=>p[1]),...nodes.map(p=>p[2]),.01);
  const peak=maxAbs(pieces.flatMap(p=>p.displacements.flat()));
@@ -49,7 +51,7 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=p.ends.map(i=>nodes[i]);
   return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327');
  }).join(''):'';
- return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+axes+localAxes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+(Number(kind)<3?' kN':' kN·m')+(globalEfforts?' · repère global':' · repère local des barres'))+'</p><p class="muted">X, Y, Z en noir · repère global. x, y, z en rouge · repères locaux. x suit la barre, y et z tournent avec le profilé.</p>';
+ return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+axes+localAxes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+(Number(kind)<3?' kN':' kN·m')+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
 }
 
 function tributaryDiagram(model){
@@ -158,6 +160,23 @@ function memberSituation(member,members,project){
   '<p>'+ (member.post?'Y':'Z')+' = '+length(project,member.at)+' '+unit(project)+' · '+(member.post?'Z':'Y')+' de '+length(project,member.start)+' à '+length(project,member.end)+' '+unit(project)+'</p>';
 }
 
+function memberStaticScheme(member,basis,result,terms,project){
+ const L=member.end-member.start,tolerance=1e-7,inside=position=>position>=member.start-tolerance&&position<=member.end+tolerance;
+ const stations=result.reactions.flatMap(reaction=>{
+  const [,y,z]=result.nodes[reaction.n],at=member.post?y:z,pos=member.post?z:y;
+  return Math.abs(at-member.at)<tolerance&&inside(pos)?[{label:'Attache '+reaction.name,position:pos-member.start,kind:'support'}]:[];
+ });
+ for(const other of basis.members){
+  if(other.post===member.post||!inside(other.at)||member.at<other.start-tolerance||member.at>other.end+tolerance)continue;
+  stations.push({label:'Jonction · '+other.name,position:other.at-member.start,kind:'junction'});
+ }
+ const loads=basis.lines.filter(line=>line.member===member.id&&terms[line.id]).map(line=>{
+  const value=line.value*terms[line.id];
+  return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),
+   label:(value<0?'−':'+')+['X','Y','Z'][line.axis]+' · '+fmt(Math.abs(value))+(line.point?' kN':' kN/m')};
+ });
+ return staticScheme({length:L,stations,loads,formatLength:value=>length(project,value)+' '+unit(project)});
+}
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
  const L=member.end-member.start;
@@ -344,15 +363,7 @@ export function mountCalculation(host,project,availableActions,save){
    const summary=(omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
     (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>shown(p.id)&&(!c||c.terms[p.id]))):'<p>Aucune charge appliquée pour cette sélection.</p>')+
     fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('');
-   if(!printing)return summary;
-   const resultant=l=>l.point?l.value:l.value*(l.end-l.start);
-   const totals=basis.members.map(m=>[m.name,...[0,1,2].map(axis=>fmt(lines.filter(l=>l.member===m.id&&l.axis===axis).reduce((v,l)=>v+resultant(l),0)))]);
-   return summary+
-    table(['Profilé','Fx (kN)','Fy (kN)','Fz (kN)'],totals)+
-    table(['Action','Profilé','Position ou intervalle ('+unit(project)+')','Sens global','Intensité','Résultante (kN)'],lines.map(l=>{
-     const m=basis.members.find(m=>m.id===l.member);
-     return [actionRows().find(a=>a.id===l.id)?.name,m?.name,length(project,l.start-m.start)+(l.point?'':' / '+length(project,l.end-m.start)),(l.value<0?'−':'+')+['X','Y','Z'][l.axis],fmt(Math.abs(l.value))+(l.point?' kN':' kN/m'),fmt(resultant(l))];
-    }));
+   return summary;
   }
   return picker+'<details><summary>Surfaces tributaires à 45°</summary>'+tributaryDiagram(basis.model)+'</details>'+
    (printing&&cases.length?cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+view(c)).join(''):view());
@@ -376,9 +387,12 @@ export function mountCalculation(host,project,availableActions,save){
   });
   const mode=els?'ELS':effort;
   const view=angle;
+  const figures=printing&&!els?diagramLegend+[0,2,4].map(first=>'<div class="report-effort-row">'+
+   [first,first+1].map(component=>'<div>'+diagram(value,String(component),view,project,{...viewOptions,showLegend:false})+'</div>').join('')+'</div>').join(''):
+   '<div data-facade-3d>'+diagram(value,mode,view,project,viewOptions)+'</div>';
   return (printing?'':'<div class="row"><label class="field">Angle de vue<input type="range" min="-180" max="180" value="'+angle+'" data-angle></label><label><input type="checkbox" data-axis="global" '+(viewOptions.global?'checked':'')+'> Repère global</label><label><input type="checkbox" data-axis="local" '+(viewOptions.local?'checked':'')+'> Repères locaux</label>'+(els?'<label class="field">Amplification ELS'+num(viewOptions.amplification,'data-amplification min="0" placeholder="Auto"')+'</label>':'')+
    (els?'':'<label class="field">Repère des efforts<select data-effort-frame>'+option('local','Local des barres',viewOptions.effortFrame)+option('global','Global X, Y, Z',viewOptions.effortFrame)+'</select></label><label class="field">Diagramme<select data-effort>'+names.map((e,i)=>option(String(i),e,effort)).join('')+'</select></label>')+'</div>')+
-   '<div data-facade-3d>'+diagram(value,mode,view,project,viewOptions)+'</div>'+
+   figures+
    '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['L ('+u+')','uX ('+u+')','Rapport X','uY ('+u+')','Rapport Y','uZ ('+u+')','Rapport Z']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
    (els?'<p class="muted">L est la longueur de calcul du profilé. Chaque rapport L/n utilise le déplacement maximal absolu dans la direction indiquée, avec n arrondi à l’entier. Un tiret indique un déplacement nul ou négligeable.</p>':
     '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+',d'+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))])));
@@ -404,9 +418,9 @@ export function mountCalculation(host,project,availableActions,save){
     const title='<article class="facade-member-recap"><h3>'+esc(m.name)+'</h3><h4>Situation de la barre</h4>'+
      memberSituation(m,members,project)+
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
-     rigidity+'<h4>Diagrammes des efforts</h4>';
+     rigidity;
 
-    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+memberPlots(m,r.value,project)).join('');
+    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+(printing?'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Le sens de chaque charge est indiqué dans le repère global.</p>'+memberStaticScheme(m,basis.basis,r.value,c.terms,project):'')+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
     if(!capacity)return title+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));

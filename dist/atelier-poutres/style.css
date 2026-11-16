@@ -81,3 +81,5 @@
 }
 
 .beam-project-properties :is(.sia-panel,.stress-panel,.classification-report,.classification-input,.stability-input,.stability-panel,.design-input,.coefficients-report,.methodology,.inspection-input,.metric:has(#maxS),label:has(#fy),#shear-properties){display:none!important}
+
+.beam-dimensions{padding:12px 24px}.beam-dimensions h3{margin:0 0 8px}.beam-dimensions svg{display:block;width:100%;max-width:1000px}
