@@ -1,3 +1,4 @@
+import {sectionAxes} from '../sections/axes.mjs';
 import {readDXF,importDXF} from './dxf.js';
 export function dxfSectionFromText(text){
  const doc=readDXF(text);
@@ -15,5 +16,5 @@ export function previewFromDxf(text,section=dxfSectionFromText(text)){
 export function thumbnail(loops){
  if(!Array.isArray(loops))return '';
  const path=loops.filter(loop=>Array.isArray(loop)&&loop.length>2&&loop.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))).map(loop=>'M'+loop.map(p=>p.join(',')).join('L')+'Z').join(' ');
- return path?'<svg class="dxf-thumbnail" viewBox="0 0 120 120" role="img" aria-label="Aperçu DXF"><path d="'+path+'" fill="#e9ecef" stroke="#272a2e" stroke-width="1.3" fill-rule="evenodd"/></svg>':'';
+ return path?'<svg class="dxf-thumbnail" viewBox="0 0 120 120" role="img" aria-label="Aperçu DXF"><path d="'+path+'" fill="#e9ecef" stroke="#272a2e" stroke-width="1.3" fill-rule="evenodd"/>'+sectionAxes(14,102,35,80,5)+'</svg>':'';
 }

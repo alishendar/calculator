@@ -149,19 +149,23 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   const frameFor=connection=>f.junctionFrames?.[connection.key]??'global';
   const frames=new Set(connections.filter(Boolean).map(frameFor));
   const frame=frames.size===1?[...frames][0]:'';
-  const choices=[['global','Global'],['post','Local du montant'],['rail','Local de la traverse']];
+  const localFrame=post?'post':'rail';
+  const frameNames={global:'Global',post:'Local du montant',rail:'Local de la traverse'};
+  const choices=['global',localFrame];
+  const foreignFrame=frame&&!choices.includes(frame);
   const frameField=frames.size?'<label class="field">Repère commun aux deux extrémités<select data-member-junction-frame aria-label="'+esc('Repère · '+member.name)+'">'+
-   (!frame?'<option value="" disabled selected>Repères différents · choisir un repère commun</option>':'')+
-   choices.map(([id,label])=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+label+'</option>').join('')+'</select></label>':'';
-  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' Changer de repère réoriente les blocages cochés.</p>'+
+   (!frame||foreignFrame?'<option value="" disabled selected>'+(foreignFrame?'Repère enregistré depuis l’autre barre':'Repères différents aux deux extrémités')+'</option>':'')+
+   choices.map(id=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+frameNames[id]+'</option>').join('')+'</select></label>':'';
+  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit la barre et y/z suivent sa section. Changer de repère réoriente les blocages cochés.</p>'+
    '<div data-member-junctions>'+frameField+['Début','Fin'].map((position,index)=>{
     const connection=connections[index];
     if(!connection)return '<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
     const {key,name}=connection,rowFrame=frameFor(connection);
     const labels=rowFrame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
-    const currentFrame=frame?'':' · '+choices.find(([id])=>id===rowFrame)[1];
+    const foreign=!choices.includes(rowFrame);
+    const currentFrame=frame&&!foreign?'':' · '+frameNames[rowFrame];
     return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong><div class="row">'+
-     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
+     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
    }).join('')+'</div>';
  }
  function render(){
