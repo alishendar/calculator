@@ -1,3 +1,4 @@
+import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,facadeValidationContext} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
@@ -8,7 +9,7 @@ import {elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
-const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Contrôle de plausibilité'];
+const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Contrôle de plausibilité','Plans et annexes'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
 const globalEffortNames=['FX','FY','FZ','MX','MY','MZ'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
@@ -425,7 +426,7 @@ export function mountCalculation(host,project,availableActions,save){
     review:'J’ai vérifié sur le schéma quels appuis reprennent cette direction et où s’appliquent les charges.'};
   }catch{return null;}
  }
- function report(){
+ async function report(){
   const validated=validationFor(plausibility());
   if(!validated){step=7;render();return;}
   let out=geometryReport(project,element(),geometry)+section('Contrôle de plausibilité','<p>Validé le '+esc(new Date(validated.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>');
@@ -444,7 +445,8 @@ export function mountCalculation(host,project,availableActions,save){
    out+=section(tabs[5],checks(current,true));
    out+=section(tabs[6],resultReport('ELS'));
   }catch(error){out+='<h2>Calcul incomplet</h2><p>'+esc(error.message)+'</p>';}
-  printReport(project,'Rapport de calcul · '+label(element()),out);
+  const selected=element();
+  printReport(project,'Rapport de calcul · '+label(selected),out+await annexMarkup(project.id,selected.id));
  }
  function render(){
   const content=()=>{
@@ -456,12 +458,17 @@ export function mountCalculation(host,project,availableActions,save){
     case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 7:return plausibilityMarkup(plausibility());
+    case 8:return '<div data-facade-annexes></div>';
    }
   };
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
    '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span>'+button('Imprimer le rapport de calcul','data-print-calculation')+'</div>'+
    '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
   if(step===0)host.querySelector('.panel').append(geometry.form);
+  const annexHost=host.querySelector('[data-facade-annexes]');
+  if(annexHost)mountAnnexes(annexHost,project.id,id).catch(error=>{
+   if(annexHost.isConnected)annexHost.textContent='Impossible de charger les annexes. '+error.message;
+  });
   const tabsNav=host.querySelector('nav');
   tabsNav.onclick=e=>{const t=e.target.closest('[data-step]');if(t){step=Number(t.dataset.step);render();host.querySelector('[data-step="'+step+'"]').focus();}};
  }
@@ -478,7 +485,10 @@ export function mountCalculation(host,project,availableActions,save){
  host.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
-  if(b.hasAttribute('data-print-calculation'))report();
+  if(b.hasAttribute('data-print-calculation')){
+   b.disabled=true;
+   report().catch(error=>{message=error.message;render();}).finally(()=>{b.disabled=false;});
+  }
   if(b.dataset.factorPreset){
    const c=study().cases.find(c=>c.id===b.closest('[data-case]').dataset.case);
    const a=actionRows().find(a=>a.id===b.dataset.factorPreset);

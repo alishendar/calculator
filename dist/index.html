@@ -1151,6 +1151,31 @@ async function openEditor(group,id,category,mode){
  };
  $('editor').setAttribute('aria-labelledby','editor-title');
  if(fullPage){$('geometry-page').append(form);$('geometry-page').hidden=false;$('main').hidden=true;window.scrollTo(0,0)}else $('editor').showModal();
+ if(group==='elements'&&original&&!mode){
+  const content=document.createElement('div');
+  content.append(...form.childNodes);
+  const layout=document.createElement('div');
+  layout.className='technical-workspace';
+  layout.innerHTML='<nav aria-label="Fiche élément"><button type="button" data-element-main aria-current="page">Fiche élément</button>'+
+   '<button type="button" data-element-annex>Plans et annexes</button></nav><div data-element-body></div>';
+  const body=layout.querySelector('[data-element-body]');
+  const annex=document.createElement('section');annex.className='panel';annex.hidden=true;
+  body.append(content,annex);
+  form.append(layout);
+  const tabs=layout.querySelectorAll('nav button');
+  const selectTab=showAnnex=>{
+   content.hidden=showAnnex;annex.hidden=!showAnnex;
+   tabs[Number(showAnnex)].setAttribute('aria-current','page');
+   tabs[Number(!showAnnex)].removeAttribute('aria-current');
+  };
+  tabs[0].onclick=()=>selectTab(false);
+  tabs[1].onclick=async()=>{
+   selectTab(true);
+   try{const {mountAnnexes}=await import('./plan-annexes.mjs');if(annex.isConnected)await mountAnnexes(annex,p.id,original.id);}
+   catch(error){annex.textContent='Impossible de charger les annexes. '+error.message;}
+  };
+ }
+
 }
 $('project-settings-button').addEventListener('click',async()=>{
  if(!current()){location.hash='projet';openEditor('new');return}

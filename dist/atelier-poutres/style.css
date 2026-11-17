@@ -94,3 +94,9 @@
  body.beam-plausibility-validated #beam-print-validation{display:block}
  body.beam-plausibility-validated .workspace{display:block!important}
 }
+
+.beam-layout[data-active-pane=annexes] .workspace,
+.beam-layout:not([data-active-pane=annexes]) #beam-annexes,
+#beam-print-annexes{display:none}
+#beam-annexes textarea{display:block;width:100%;font:inherit}
+@media print{#beam-annexes{display:none!important}body.beam-plausibility-validated #beam-print-annexes{display:block}}

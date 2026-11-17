@@ -1,3 +1,4 @@
+import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
 import {materialForms,materialReference,aluminium} from './sections/materials.mjs';
@@ -192,7 +193,7 @@ async function printStudy(project,study){
   chapter(5,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
   (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
    (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- printReport(project,titles[study.kind]+' · '+study.name,out);
+ printReport(project,titles[study.kind]+' · '+study.name,out+await annexMarkup(project.id,study.id));
 }
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){
@@ -202,7 +203,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats','Conclusion',...(acro?['Consignes au dessin']:[])];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats','Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes'];
  const gallery=key=>key==='conclusion'?(draft.conclusionImages??=[]):draft.results.find(r=>r.id===key)?.images;
  const imageCount=key=>{
   const result=draft.results.find(r=>r.id===key);
@@ -292,13 +293,18 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     '<label class="field">Type de sous-construction<select data-value="fixing">'+options([['','Choisir'],...fixings.map(v=>[v,v])],draft.fixing)+'</select></label></div>'+
     field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')]:[]),
    actionPane,casesPane,resultsPane,conclusionPane,
-   ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[])
+   ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
+   ()=>'<div data-technical-annexes></div>'
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+
    '<section class="panel"><div class="row between"><button type="button" data-back>Retour à la liste</button><strong>'+esc(draft.name||'Nouvelle fiche')+'</strong>'+
    '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button><button type="button" data-print>Imprimer le rapport</button></div></div>'+
    '<p role="status"></p>'+content[pane]()+'</section></div>';
+  const annexHost=host.querySelector('[data-technical-annexes]');
+  if(annexHost)mountAnnexes(annexHost,project.id,draft.id).catch(error=>{
+   if(annexHost.isConnected)annexHost.textContent='Impossible de charger les annexes. '+error.message;
+  });
   for(const img of host.querySelectorAll('[data-preview]')){
    readImage(draft.plan).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
   }

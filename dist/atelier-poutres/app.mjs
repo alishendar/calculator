@@ -1,3 +1,4 @@
+import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,beamSignature,beamValidationContext} from '../plausibility.mjs';
 import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
 import{staticScheme}from'../static-scheme.mjs';
@@ -53,9 +54,13 @@ weight.innerHTML='<div class="section-heading"><h2>Poids propre</h2></div>';
 weight.append($('weight-fields'));
 $('parameters').prepend(weight);
 document.querySelector('.els-metrics').append($('maxD').closest('.metric'));
+const [annexProject,annexElement]=elementKey?.split(':')??['local','atelier-poutres'];
 const beamTabs=[...document.querySelectorAll('[data-beam-tab]')];
 for(const button of beamTabs)button.onclick=()=>{
  beamLayout.dataset.activePane=button.dataset.beamTab;
+ if(button.dataset.beamTab==='annexes')mountAnnexes($('beam-annexes'),annexProject,annexElement).catch(error=>{
+  $('beam-annexes').textContent='Impossible de charger les annexes. '+error.message;
+ });
  for(const tab of beamTabs){if(tab===button)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');}
  if(window.parent!==window)window.parent.postMessage({type:'sottas-beam-height',height:beamLayout.getBoundingClientRect().bottom+window.scrollY},location.origin);
 };
@@ -322,7 +327,23 @@ $('export').addEventListener('click',()=>{
  for(const pos of [...positions].sort((a,b)=>a-b))for(const sd of r.breaks.includes(pos)&&pos>0&&pos<s.L?['left','right']:['right']){const f=r.at(pos,sd),fs=r.service.at(pos,sd),inside=!!kit&&contains(s.section,selected.y,selected.z),v=inside?kit.stress(f,selected.y,selected.z):{};lines.push([pos,f.side,...['N','Vy','Vz','My','Mz','uy','uz','deflection','T','phi'].map(k=>(['uy','uz','deflection','phi'].includes(k)?fs:f)[k]),f.normal.min,f.normal.max,inside,...['N','My','Mz','sigma','shearY','shearZ','vm'].map(k=>v[k]??'')].join(';'));}
  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='atelier-poutres-biaxial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('CSV préparé : paramètres, composantes, efforts, flèches et contraintes au point sondé.');
 });
-$('print').addEventListener('click',()=>{if(!validationFor(beamCheck)){document.querySelector('[data-beam-tab=plausibility]').click();return;}const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);sections.forEach(d=>d.open=true);const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);window.removeEventListener('afterprint',restore);};window.addEventListener('afterprint',restore);window.print();});
+$('print').addEventListener('click',async ()=>{
+ if(!validationFor(beamCheck)){document.querySelector('[data-beam-tab=plausibility]').click();return;}
+ const control=$('print');
+ if(control.dataset.printing)return;
+ control.dataset.printing='true';
+ try{
+  $('beam-print-annexes').innerHTML=await annexMarkup(annexProject,annexElement);
+  await Promise.all([...$('beam-print-annexes').querySelectorAll('img')].map(image=>image.decode()));
+  if(!validationFor(beamCheck))return;
+  const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);
+  sections.forEach(d=>d.open=true);
+  const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
+  window.addEventListener('afterprint',restore,{once:true});
+  window.print();
+ }catch(error){toast('Impression interrompue. '+error.message);}
+ finally{delete control.dataset.printing;}
+});
 put('catalog-count',`${Object.keys(profiles).length} sections proposées : ${Object.keys(profiles).filter(n=>n.startsWith('HEB')).length} HEB, ${Object.keys(profiles).filter(n=>n.startsWith('IPE')).length} IPE, ${Object.keys(profiles).filter(n=>n.startsWith('ROR')).length} ROR , ${Object.keys(profiles).filter(n=>n.startsWith('RRW')).length} RRW et ${Object.keys(profiles).filter(n=>n.startsWith('FLA')).length} FLA.`);
 const checks=referenceChecks();put('validation-summary',`${checks.filter(c=>c.pass).length}/${checks.length} contrôles de référence exécutés à l’ouverture : cas du cours, charge centrale, charge répartie, charges partielles C4 p.170, poutre continue, flexion Y, angles, contraintes et vérifications SIA EE. ${checks.every(c=>c.pass)?'Tous concordent avec les solutions de référence.':'Échec de contrôle : résultats à examiner.'}`);
 if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);

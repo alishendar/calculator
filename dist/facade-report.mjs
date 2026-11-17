@@ -1,3 +1,4 @@
+import {annexMarkup} from './plan-annexes.mjs';
 import {mountFacade,supportLocks} from './facade-editor.mjs';
 import {facadeModel} from './facade-model.mjs';
 
@@ -58,7 +59,7 @@ export function printReport(project,title,markup){
  document.body.append(frame);
 }
 
-export function printGeometry(project,element){
+export async function printGeometry(project,element){
  const view=['Panneau de façade','Verrière'].includes(element.kind)?geometryView(project,element):null;
- printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view));
+ printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view)+await annexMarkup(project.id,element.id));
 }
