@@ -1,6 +1,7 @@
-import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames} from './corner-model.mjs';
+import {mountFacade} from './facade-editor.mjs';
+import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
-import {esc,fmt,label,printReport,table} from './facade-report.mjs';
+import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
 import {cornerSignature,reactionExercise,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 const options=(entries,current)=>entries.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(current)?' selected':'')+'>'+esc(name)+'</option>').join('');
 const xyz=['X','Y','Z'],axes=[...xyz,...xyz.map(a=>'M'+a)],dimensions=[['widthA','Largeur face A (mm)'],['widthB','Largeur face B (mm)'],['height','Hauteur (mm)'],['angle','Angle en plan (°)']];
@@ -10,7 +11,7 @@ function diagram(g,displacements,angle=38){
  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
  const view=([x,y,z])=>[c*x-s*y,.55*(s*x+c*y)-z];
  const initial=g.nodes.map(view);
- const extent=Math.max(...initial.flatMap((p,i)=>initial.slice(i).map(q=>Math.hypot(p[0]-q[0],p[1]-q[1]))),1);
+ const extent=displacements?Math.max(...initial.flatMap((p,i)=>initial.slice(i).map(q=>Math.hypot(p[0]-q[0],p[1]-q[1]))),1):1;
  const peak=Math.max(0,...(displacements??[]).map(v=>Math.hypot(...v)));
  const gain=peak?extent*.12*1000/peak:0;
  const moved=gain?g.nodes.map((p,i)=>view(p.map((v,j)=>v+gain*displacements[i][j]/1000))):[];
@@ -22,51 +23,97 @@ function diagram(g,displacements,angle=38){
   return '<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+c[0]+'" y2="'+c[1]+'" stroke="'+color+'" stroke-width="'+(overlay?1.6:3)+'"><title>'+esc(b.name)+'</title></line>';
  }).join('');
  return '<svg viewBox="0 0 660 300" role="img" aria-label="Ossature à deux faces en trois dimensions" style="display:block;width:100%;max-height:420px;background:#f3f6f7">'+
-  lines(initial,'#516777',false)+(moved.length?lines(moved,'#c64b2c',true):'')+initial.map((p,i)=>{
+  lines(initial,'#516777',false)+(moved.length?lines(moved,'#c64b2c',true):'')+(g.showNodeNames===false?[]:initial).map((p,i)=>{
    const [x,y]=point(p);
    return '<circle cx="'+x+'" cy="'+y+'" r="4" fill="#173942"/><text x="'+(x+8)+'" y="'+(y-8)+'" font-size="11">'+esc(nodesNames[i])+'</text>';
   }).join('')+'</svg><p>Repère global · X le long de la face A · Y horizontal perpendiculaire à X · Z vertical.'+
   (moved.length?' Déformée nodale en orange, amplification × '+fmt(gain,1)+'.':'')+'</p>';
 }
-export function cornerGeometryReport(element,project){
- const c=element.corner,g=cornerGeometry(c);
- return '<h2>Géométrie de l’angle</h2>'+table(['Paramètre','Valeur'],dimensions.map(([key,title])=>[title,fmt(c[key])]))+diagram(g)+
-  '<h3>Profilés</h3>'+table(['Barre','Profilé','Longueur (mm)','Rotation (°)'],g.bars.map((b,i)=>[
-   b.name,project?.profiles.find(p=>p.id===b.profile)?.name??'—',fmt(b.L*1000),fmt(c.rotations?.[i]??0)]))+
-  '<h3>Appuis</h3>'+table(['Nœud','Degrés bloqués'],nodesNames.flatMap((name,i)=>c.supports[i]?.length?
-   [[name,c.supports[i].map(j=>dofs[j]).join(', ')]]:[]));
+const faces=['A','B'];
+const faceKind='Panneau de façade';
+const faceName=face=>'Face '+face+' · depuis l’angle';
+const faceElement=(element,face)=>({
+ ...element,kind:faceKind,name:faceName(face),elementName:'',width:element.corner['width'+face],
+ height:element.corner.height,facade:cornerFace(element.corner,face),grid:null
+});
+
+function weightSummary(config,project){
+ const heading='<h3>Poids propre de l’angle</h3>';
+ try{
+  const {rows,total,weight}=cornerWeight(config,project);
+  return heading+table(['Face','Ossature (kg)','Remplissages (kg)','Accessoires (kg)','Masse (kg)'],rows.map((r,i)=>[
+   faces[i],fmt(r.frame,2),fmt(r.fills,2),fmt(r.accessories,2),fmt(r.mass,2)
+  ]))+'<p><strong>Total · '+fmt(total,2)+' kg · '+fmt(weight,3)+' kN</strong><br>Le montant d’angle commun est compté sur la face A.</p>';
+ }catch(error){return heading+'<p>'+esc(error.message)+'</p>';}
 }
+
+export function cornerGeometryReport(element,project){
+ const c=element.corner,g=cornerPreview(c);
+ return '<h2>Géométrie de l’angle</h2>'+table(['Paramètre','Valeur'],dimensions.map(([key,title])=>[title,fmt(c[key])]))+diagram(g)+weightSummary(c,project)+
+  faces.map(face=>{
+   const side=faceElement(element,face);
+   return '<section aria-label="'+faceName(face)+'">'+geometryReport(project,side,geometryView(project,side),{heading:faceName(face),metadata:false})+'</section>';
+  }).join('');
+}
+
 export function mountCornerGeometry(host,project,old){
  const c=old?.corner??{widthA:2000,widthB:1500,height:3000,angle:90,profiles:[],rotations:[],supports:nodesNames.map((_,i)=>i<3?[0,1,2,3,4,5]:[])};
- const factor=lengthFactor(project),unit=project.preferences?.lengthUnit??'mm';
- const choices=[['','Choisir'],...project.profiles.map(p=>[p.id,[p.name,p.sectionName].filter(Boolean).join(' · ')])];
- host.innerHTML='<section class="panel"><h3>Géométrie de l’angle</h3><div class="form-grid">'+dimensions.map(([key,title])=>
-  '<label class="field">'+(key==='angle'?title:title.replace('(mm)','('+unit+')'))+'<input type="number" step="any" data-corner-key="'+key+'" value="'+c[key]/(key==='angle'?1:factor)+'"></label>').join('')+
-  '</div><label class="field">Angle de vue<input type="range" min="-180" max="180" value="38" data-corner-view-angle></label><div data-corner-view></div><p>Les traverses et les montants sont reliés par des nœuds rigides. Les blocages d’appui sont exprimés dans le repère global.</p>'+
-  '<h3>Sections et orientations</h3><div class="row"><select aria-label="Section commune" data-all-sections>'+options(choices,'')+'</select><button type="button" data-assign-all>Appliquer à toutes les barres</button></div>'+
-  '<div class="form-grid">'+barsNames.map((name,i)=>'<fieldset><legend>'+esc(name)+'</legend><label class="field">Profilé<select data-corner-profile>'+options(choices,c.profiles[i]??'')+'</select></label>'+
-   '<label class="field">Rotation de la section (°)<input type="number" step="any" data-corner-roll value="'+esc(c.rotations?.[i]??0)+'"></label></fieldset>').join('')+
-  '</div><h3>Appuis par nœud</h3><div class="form-grid">'+nodesNames.map((name,i)=>'<fieldset data-corner-support><legend>'+name+'</legend>'+
-   dofs.map((d,j)=>'<label><input type="checkbox" data-corner-lock="'+j+'"'+((c.supports[i]??[]).includes(j)?' checked':'')+'> '+d+' </label>').join('')+'</fieldset>').join('')+'</div></section>';
- const read=()=>{
-  const data=Object.fromEntries([...host.querySelectorAll('[data-corner-key]')].map(i=>[i.dataset.cornerKey,i.valueAsNumber*(i.dataset.cornerKey==='angle'?1:factor)]));
-  data.profiles=[...host.querySelectorAll('[data-corner-profile]')].map(i=>i.value);
-  data.rotations=[...host.querySelectorAll('[data-corner-roll]')].map(i=>i.valueAsNumber||0);
-  data.supports=[...host.querySelectorAll('[data-corner-support]')].map(el=>[...el.querySelectorAll(':checked')].map(i=>Number(i.dataset.cornerLock)));
-  cornerGeometry(data);
-  return {corner:data,width:data.widthA,height:data.height,grid:null};
+ const saved=Object.fromEntries(faces.map(face=>[face,cornerFace(c,face)]));
+ const factor=lengthFactor(project);
+ host.innerHTML='<section class="panel"><h3>Géométrie de l’angle</h3><div class="form-grid">'+
+  '<label class="field">Angle en plan (°)<input type="number" step="any" data-corner-angle value="'+c.angle+'"></label>'+
+  '<label class="field">Angle de vue<input type="range" min="-180" max="180" value="38" data-corner-view-angle></label></div>'+
+  '<div data-corner-view></div><div data-corner-weight></div><p>Le montant gauche correspond à l’arête commune. Pour un montant d’angle unique, choisis le même profilé sur les deux faces.</p>'+
+  '<div class="row" aria-label="Faces de l’angle">'+faces.map(face=>'<button type="button" data-corner-face="'+face+'">Face '+face+'</button>').join('')+
+  '</div></section><div data-corner-face-editor></div>';
+ const pane=host.querySelector('[data-corner-face-editor]'),angle=host.querySelector('[data-corner-angle]');
+ let active='A',height=c.height,readFace;
+ const data=()=>({
+  ...c,angle:angle.valueAsNumber,height,widthA:saved.A.width*1000,widthB:saved.B.width*1000,
+  faces:Object.fromEntries(faces.map(face=>[face,{...saved[face],height:height/1000}]))
+ });
+ const capture=()=>{
+  saved[active]=readFace.snapshot().facade;
+  height=saved[active].height*1000;
  };
  const draw=()=>{
   const view=host.querySelector('[data-corner-view]');
-  try{view.innerHTML=diagram(cornerGeometry(read().corner),null,host.querySelector('[data-corner-view-angle]').valueAsNumber);}catch(error){view.textContent=error.message;}
+  try{view.innerHTML=diagram(cornerPreview(data()),null,host.querySelector('[data-corner-view-angle]').valueAsNumber);}catch(error){view.textContent=error.message;}
+  host.querySelector('[data-corner-weight]').innerHTML=weightSummary(data(),project);
  };
- host.addEventListener('input',draw);
- host.querySelector('[data-assign-all]').onclick=()=>{
-  const selected=host.querySelector('[data-all-sections]').value;
-  if(selected)for(const select of host.querySelectorAll('[data-corner-profile]'))select.value=selected;
+ function mount(){
+  const unit=project.preferences?.lengthUnit??'mm';
+  pane.innerHTML='<h3>'+faceName(active)+'</h3><div data-corner-dimensions hidden>'+
+   '<label class="field">Largeur face '+active+' ('+unit+')<input type="number" step="any" min="0" name="width"></label>'+
+   '<label class="field">Hauteur commune ('+unit+')<input type="number" step="any" min="0" name="height"></label></div><div data-facade-grid></div>';
+  const width=pane.querySelector('[name="width"]'),heightInput=pane.querySelector('[name="height"]');
+  width.value=saved[active].width*1000/factor;
+  heightInput.value=height/factor;
+  const form={elements:{width,height:heightInput,kind:{value:faceKind}},querySelector:selector=>pane.querySelector(selector)};
+  readFace=mountFacade(form,project,{facade:saved[active]});
+  host.querySelectorAll('[data-corner-face]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.cornerFace===active)));
+ }
+ host.querySelectorAll('[data-corner-face]').forEach(button=>button.onclick=()=>{
+  if(active===button.dataset.cornerFace)return;
+  capture();
+  active=button.dataset.cornerFace;
+  mount();
+  draw();
+ });
+ pane.onchange=()=>{capture();draw();};
+ pane.onclick=event=>{
+  if(event.target.closest('#post-add,#beam-add,[data-member-remove]')){capture();draw();}
  };
+ angle.oninput=draw;
+ host.querySelector('[data-corner-view-angle]').oninput=draw;
+ mount();
  draw();
- return read;
+ return ()=>{
+  capture();
+  const corner=data();
+  cornerGeometry(corner);
+  return {corner,width:corner.widthA,height:corner.height,grid:null};
+ };
 }
 
 export function mountCornerCalculation(host,project,save){
@@ -80,7 +127,7 @@ export function mountCornerCalculation(host,project,save){
  const state=()=>cases().find(c=>c.id===active)??cases()[0];
  const numeric=(value,data)=>'<input type="number" step="any" value="'+esc(value)+'" '+data+'>';
  const blank=()=>({kind:'node',target:0,values:[0,0,0]});
- const inputCases=()=>'<p>Composantes dans le repère global. Les charges linéiques sont uniformes sur toute la barre. Saisis les valeurs déjà pondérées pour le cas choisi.</p>'+
+ const inputCases=()=>'<p>Le poids des remplissages et de l’ossature doit être saisi dans les cas de charge.</p><p>Composantes dans le repère global. Les charges linéiques sont uniformes sur toute la barre. Saisis les valeurs déjà pondérées pour le cas choisi.</p>'+
   action('+ Cas de charge','data-corner-case-add')+cases().map(c=>'<fieldset data-corner-case="'+esc(c.id)+'"><legend>'+esc(c.name)+'</legend><div class="row">'+
    '<label class="field">Nom du cas<input data-case-name value="'+esc(c.name)+'"></label><label class="field">État<select data-case-state>'+options([['ELU','ELU'],['ELS','ELS']],c.state)+'</select></label>'+
    action('Ajouter une charge','data-corner-load-add')+action('Retirer le cas','data-corner-case-remove')+'</div>'+
@@ -104,7 +151,7 @@ export function mountCornerCalculation(host,project,save){
    l.kind==='node'?'Ponctuelle':'Uniforme',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v)),l.kind==='node'?'kN':'kN/m']))+
    diagram(r,r.displacements)+
    '<h3>Réactions aux appuis (kN / kN·m)</h3>'+table(['Nœud',...axes],r.reactions.flatMap((row,i)=>
-    element.corner.supports[i]?.length?[[nodesNames[i],...row.map(n=>fmt(n))]]:[]))+
+    r.supports[i]?.length?[[nodesNames[i],...row.map(n=>fmt(n))]]:[]))+
    '<h3>Déplacements nodaux (mm)</h3>'+table(['Nœud','uX','uY','uZ'],r.displacements.map((row,i)=>[nodesNames[i],...row.map(n=>fmt(n))]))+
    '<h3>Efforts locaux maximaux absolus (kN / kN·m)</h3>'+table(['Barre','N','Vy','Vz','Mt','My','Mz'],r.bars.map(b=>[b.name,...b.max.map(n=>fmt(n))]));
  }
@@ -118,7 +165,7 @@ export function mountCornerCalculation(host,project,save){
      result.nodes[b.a].map((v,j)=>(v+result.nodes[b.b][j])/2);
     return l.values.map((value,axis)=>({value,axis,center,length:l.kind==='bar'?b.L:null,name:l.kind==='node'?nodesNames[l.target]:b.name}));
    });
-   const exercise=reactionExercise(loads,result.nodes.map((position,i)=>({name:nodesNames[i],locks:element.corner.supports[i]??[],position})));
+   const exercise=reactionExercise(loads,result.nodes.map((position,i)=>({name:nodesNames[i],locks:result.supports[i]??[],position})));
    if(!exercise)return null;
    return {...exercise,project:project.id,id:element.id,tool:'Angle 3D',label:label(element),href:'#calcul-angle/'+encodeURIComponent(element.id),
     contextText:c.name+' · '+exercise.context,signature:cornerSignature(project,element,cases()),review:'J’ai vérifié la direction des charges et l’implantation des appuis sur l’angle.'};

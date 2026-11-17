@@ -19,7 +19,7 @@ export function geometryView(project,element){
  return {form,read:mountFacade(form,project,element,{readOnly:true})};
 }
 
-export function geometryReport(project,element,view){
+export function geometryReport(project,element,view,{heading="Géométrie de l’élément",metadata=true}={}){
  const drawing=view?.form.querySelector('.facade-editor > div:nth-child(2)')?.cloneNode(true);
  drawing?.querySelector('[data-cut]')?.closest('.pad')?.remove();
  drawing?.querySelectorAll('input,select,button,[role="status"]').forEach(c=>c.remove());
@@ -37,10 +37,10 @@ export function geometryReport(project,element,view){
  }else if(!['Poutre','Façade ventilée'].includes(element.kind)){
   details=table(['Affectation','Référence'],[['Profilé principal',project.profiles.find(p=>p.id===element.profile)?.name],['Profilé secondaire',project.profiles.find(p=>p.id===element.secondary)?.name],['Remplissage',project.fills.find(p=>p.id===element.fill)?.name]]);
  }
- return '<h2>Géométrie de l’élément</h2>'+table(['Champ','Valeur'],[
+ return '<h2>'+esc(heading)+'</h2>'+(metadata?table(['Champ','Valeur'],[
   ['Numéro et nom',label(element)],['Type',element.kind],['Date de définition',element.definedAt],['Version géométrique','V'+((element.history?.length??0)+1)],
   ['Façade / niveau',element.facade],['Orientations',element.orientation],...(['Poutre','Façade ventilée'].includes(element.kind)?[]:[['Dimensions ('+u+')',length(project,Number(element.width)/1000)+' × '+length(project,Number(element.height)/1000)]]),
-  ...(element.kind==='Verrière'?[['Inclinaison',fmt(element.grid?.slope??0)+'°']]:[]),['Commentaires',element.notes]])+(drawing?.innerHTML??'')+details;
+  ...(element.kind==='Verrière'?[['Inclinaison',fmt(element.grid?.slope??0)+'°']]:[]),['Commentaires',element.notes]]):'')+(drawing?.innerHTML??'')+details;
 }
 
 export function printReport(project,title,markup,{showMeta=true}={}){

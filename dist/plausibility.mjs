@@ -1,3 +1,4 @@
+import {cornerReferences} from './corner-model.mjs';
 const storageKey='sottas-plausibility-v2';
 const read=()=>{try{return JSON.parse(localStorage.getItem(storageKey))??{}}catch{return {}}};
 const id=c=>JSON.stringify([c.project,c.tool,c.id]);
@@ -58,7 +59,10 @@ export function beamSignature(model){
  return JSON.stringify(inputs);
 }
 export function cornerSignature(project,element,cases){
- return fingerprint([element.corner,cases,element.corner.profiles.map(id=>project.profiles.find(p=>p.id===id))]);
+ const refs=cornerReferences(element.corner);
+ const parts=[element.corner,cases,refs.profiles.map(id=>project.profiles.find(p=>p.id===id))];
+ if(element.corner.faces)parts.push(refs.fills.map(id=>project.fills.find(f=>f.id===id)));
+ return fingerprint(parts);
 }
 export function currentValidations(project,availableActions){
  return validatedCalculations(project.id).filter(record=>{
