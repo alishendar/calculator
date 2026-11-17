@@ -59,7 +59,7 @@
  .facade-check-status.passed{background:#ddf2e3;color:#245c32}
  .facade-check-status.pending{background:#fff0d4;color:#734a13}
  .facade-check-status.failed,.facade-check-failed td{background:#fde3e4;color:#8b1827;font-weight:700;print-color-adjust:exact}
-</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style><link rel="stylesheet" href="./technical-workspace.css"></head>
+</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style><link rel="stylesheet" href="./technical-workspace.css"><style>.project-cover-field{min-width:0}.project-cover-field img:not([hidden]){display:block;width:auto;max-width:100%;max-height:260px;object-fit:contain;margin:12px auto}.project-cover-field [hidden]{display:none!important}</style></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -162,6 +162,14 @@ function compassField(value){
  const saved=String(value).split(/[,;/\s-]+/).filter(Boolean);
  const unknown=saved.some(v=>!directions.includes(v));
  return '<fieldset class="compass-field wide"><legend>Orientations</legend><div>'+directions.map(v=>'<label><input type="checkbox" name="orientation" value="'+v+'"'+(saved.includes(v)?' checked':'')+'>'+v+'</label>').join('')+(unknown?'<label><input type="checkbox" name="orientation" value="'+esc(value)+'" checked>Ancienne orientation · '+esc(value)+'</label>':'')+'</div></fieldset>';
+}
+function projectImageFields(p){
+ const image=p.coverImage??'';
+ return '<fieldset class="wide project-cover-field"><legend>Image du projet</legend>'+
+  '<label class="field">Choisir une image PNG, JPEG ou WebP<input type="file" accept="image/png,image/jpeg,image/webp" data-project-image></label>'+
+  '<input type="hidden" name="coverImage" value="'+esc(image)+'">'+
+  '<img data-project-preview alt="Image du projet"'+(image?' src="'+esc(image)+'"':' hidden')+'>'+
+  '<button type="button" class="compact" data-project-image-remove'+(image?'':' hidden')+'>Retirer l’image</button></fieldset>';
 }
 function projectUseFields(p){
  return '<div class="wide">'+fields([input('buildingType','Type de bâtiment','select',{options:options(...buildingTypes)})],p)+'</div><fieldset class="project-uses wide"><legend>Catégories d’utilisation · SIA 261</legend><div>'+Object.entries(projectUses).map(([key,[label]])=>'<label><input type="checkbox" name="projectUse" value="'+esc(key)+'"'+((p.uses??[]).includes(key)?' checked':'')+'>'+esc(key+' · '+label)+'</label>').join('')+'</div></fieldset>';
@@ -600,7 +608,7 @@ function embeddedTool(page,p){
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
   if(page==='profils')body=libraryView(p,body);
   else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
-  else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+'</div><button class="primary">Enregistrer</button>'+status()+'</form>';
+  else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+projectImageFields(p)+'</div><div class="row"><button class="primary">Enregistrer</button><button type="submit" data-print-project-cover>Imprimer la page de garde</button></div>'+status()+'</form>';
   else if(page==='actions')body='';
   else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière','Poutre','Façade ventilée'].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps')+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière')+collection('elements',p,p.elements.filter(e=>e.kind==='Poutre'),'Poutres','Poutre')+collection('elements',p,p.elements.filter(e=>e.kind==='Façade ventilée'),'Façades ventilées','Façade ventilée');
  }
@@ -1264,13 +1272,49 @@ $('main').addEventListener('change',e=>{
  if(e.target.matches('[data-tool-element]'))location.hash=route()+'/'+e.target.value;
  if(e.target.matches('#sottas-50-add input[name=reference]'))e.target.form.querySelector('button').disabled=!e.target.form.querySelector('input[name=reference]:checked:not(:disabled)');
 });
-$('main').addEventListener('submit',e=>{
+function updateProjectImage(form,image){
+ form.elements.coverImage.value=image;
+ const preview=form.querySelector('[data-project-preview]');
+ if(image)preview.src=image;else preview.removeAttribute('src');
+ preview.hidden=!image;
+ form.querySelector('[data-project-image-remove]').hidden=!image;
+}
+$('main').addEventListener('change',async e=>{
+ const input=e.target;
+ if(!input.matches('[data-project-image]')||!input.files.length)return;
+ const form=input.form,output=form.querySelector('[role=status]');
+ const buttons=[...form.querySelectorAll('button')];
+ const disabled=buttons.map(b=>b.disabled);
+ buttons.forEach(b=>b.disabled=true);
+ input.disabled=true;
+ try{
+  const {prepareCoverImage}=await import('./project-cover.mjs');
+  const image=await prepareCoverImage(input.files[0]);
+  if(form.isConnected){updateProjectImage(form,image);output.textContent='Image prête. Enregistre la fiche pour la conserver.';}
+ }catch(error){output.textContent=error.message;}
+ finally{input.value='';input.disabled=false;buttons.forEach((b,i)=>b.disabled=disabled[i]);}
+});
+$('main').addEventListener('click',e=>{
+ const button=e.target.closest('[data-project-image-remove]');
+ if(!button)return;
+ updateProjectImage(button.form,'');
+ button.form.querySelector('[role=status]').textContent='Enregistre la fiche pour retirer l’image du projet.';
+});
+$('main').addEventListener('submit',async e=>{
  if(e.target.id!=='project-form')return;
  e.preventDefault();
  const data=values(e.target);
  const output=e.target.querySelector('[role=status]');
  if(!data.name){output.textContent='Saisissez le nom de l’affaire.';return}
  data.uses=new FormData(e.target).getAll('projectUse').filter(k=>Object.hasOwn(projectUses,k));delete data.projectUse;
+ if(e.submitter?.hasAttribute('data-print-project-cover')){
+  const project={...current(),...data};
+  try{
+   const {printProjectCover}=await import('./project-cover.mjs');
+   printProjectCover(project,projectFields,projectUses);
+  }catch(error){output.textContent=error.message;}
+  return;
+ }
  if(changeProject(p=>Object.assign(p,data))){render();$('project-form').querySelector('[role=status]').textContent='Fiche enregistrée.'}
  else output.textContent=storageError;
 });
