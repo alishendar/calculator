@@ -59,7 +59,7 @@
  .facade-check-status.passed{background:#ddf2e3;color:#245c32}
  .facade-check-status.pending{background:#fff0d4;color:#734a13}
  .facade-check-status.failed,.facade-check-failed td{background:#fde3e4;color:#8b1827;font-weight:700;print-color-adjust:exact}
-</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style></head>
+</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style><link rel="stylesheet" href="./technical-workspace.css"></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -146,7 +146,7 @@ const current=()=>state.projects.find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -491,7 +491,7 @@ const homeTools=[
  ['Atelier poutres',2,'#atelier-poutres'],
  ['Façade ventilée',4,'#atelier-ventile'],
  ['Contrôle des vitrages',5,'https://atelier-verre-sia-2057.bsp94.chatgpt.site'],
- ['Garde-corps',6],['Sous-constructions',7],['Tolérances et mouvements',8],['Physique du bâtiment',9]
+ ['Garde-corps',6],['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],['Tolérances et mouvements',8],['Physique du bâtiment',9]
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
 function homeCard(name,i,url){
@@ -571,6 +571,10 @@ function embeddedTool(page,p){
    '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section>';
  }else if(embeddedTools[page]){
   body=embeddedTool(page,p);
+ }else if(page==='sous-constructions'||page==='acroteres'){
+  body='<h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1>'+
+   (p?'<div id="technical-workspace"><p>Chargement des fiches.</p></div>':
+    '<section class="panel"><p>Sélectionne un projet pour créer une fiche.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(page==='calcul-facade'){
   body=(p?.elements.some(e=>e.kind==='Panneau de façade')?'':'<h1>Calcul statique des éléments de façade</h1>')+
    (p?facadeCalculationMarkup(p):'<p>Sélectionne un projet actif pour accéder à ses façades.</p><button class="primary" data-new>Nouveau projet</button>');
@@ -633,6 +637,11 @@ function embeddedTool(page,p){
  document.querySelectorAll('#main h1,#main h2,#main h3,#main button,#main .eyebrow,#main .upcoming .muted').forEach(el=>{el.textContent=siteText(el.textContent)});
  toggleAtelier(page==='actions');
  if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
+ const technicalHost=$('technical-workspace');
+ if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
+  if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions]);
+ }).catch(()=>{if(technicalHost.isConnected)technicalHost.textContent='Impossible de charger les fiches dans ce navigateur.';});
+
 }
 function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));}
 
