@@ -533,6 +533,18 @@ window.addEventListener('message',async event=>{
  const frame=$('sottas-ventile-frame');
  if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(embeddedTools['atelier-ventile'].url).origin )return;
  if(event.data?.type==='sottas-ventile-height'&&Number.isFinite(event.data.height)){frame.style.height=Math.max(500,event.data.height)+'px';return;}
+ if(event.data?.type==='sottas-annex-print'&&typeof event.data.request==='string'){
+  const project=current(),element=frame.dataset.annexElement;
+  if(!project||!element)return;
+  let result;
+  try{
+   const {annexMarkup}=await import('./plan-annexes.mjs');
+   result={markup:await annexMarkup(project.id,element)};
+  }catch(error){result={error:error.message};}
+  if(frame===$('sottas-ventile-frame')&&project.id===current()?.id)
+   event.source.postMessage({type:'sottas-annex-print-result',request:event.data.request,...result},event.origin);
+  return;
+ }
  if(event.data?.type!=='sottas-actions-ready')return;
  const project=current();
  await loadAtelier();
@@ -549,12 +561,16 @@ function embeddedTool(page,p){
   return '<h1>'+tool.title+'</h1><section class="panel"><div class="row between"><h2>Poutres du projet</h2><button class="primary" data-group="elements" data-category="Poutre">Nouvelle poutre</button></div>'+
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
- const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{})}:{}).toString();
+ const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{}),...(page==='atelier-ventile'?{sottasAnnexes:'1'}:{})}:{}).toString();
  const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<div class="row between ventile-heading"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
  return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
-  (selected?'<div class="atelier-embed"><iframe '+(page==='atelier-ventile'?'id="sottas-ventile-frame" ':'id="sottas-beam-frame" ')+'title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
+  (selected?(page==='atelier-ventile'?'<div class="technical-workspace atelier-record"><nav aria-label="Façades ventilées">'+
+    '<button type="button" data-ventile-tab="calculation" aria-current="page">Calcul</button><button type="button" data-ventile-tab="annexes">Plans et annexes</button></nav><div style="min-width:0">'+
+    '<div id="ventile-calculation" class="atelier-embed"><iframe id="sottas-ventile-frame" data-annex-element="'+esc(selected.id)+'" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'+
+    '<section id="ventile-annexes" class="panel" hidden></section></div></div>':
+    '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'):'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
   '<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>');
 }
  function render(){
@@ -1212,6 +1228,19 @@ $('main').addEventListener('click',e=>{
   return;
  }
  if(button.hasAttribute('data-profile-manual')){openEditor('profiles',null,'isolants-specifiques','manual-profile');return;}
+ if(button.dataset.ventileTab){
+  const show=button.dataset.ventileTab==='annexes',annex=$('ventile-annexes');
+  const frame=$('sottas-ventile-frame'),project=current();
+  $('ventile-calculation').hidden=show;annex.hidden=!show;
+  for(const tab of button.closest('nav').querySelectorAll('button')){
+   if(tab===button)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
+  }
+  if(show&&!annex.dataset.mounted)import('./plan-annexes.mjs').then(({mountAnnexes})=>
+   mountAnnexes(annex,project.id,frame.dataset.annexElement)).then(()=>{annex.dataset.mounted='true';}).catch(error=>{
+    if(annex.isConnected)annex.textContent='Impossible de charger les annexes. '+error.message;
+   });
+  return;
+ }
  if(button.hasAttribute('data-print-beam')){
   const print=$('sottas-beam-frame')?.contentDocument?.getElementById('print');
   if(print)print.click();

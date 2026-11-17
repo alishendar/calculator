@@ -37,6 +37,16 @@ const dataURL=file=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(reader.error);
  reader.readAsDataURL(file);
 });
+async function pdfPage(pdf,n,pixelLimit,maxScale,intent){
+ const page=await pdf.getPage(n),base=page.getViewport({scale:1});
+ const scale=Math.min(maxScale,pixelLimit/Math.max(base.width,base.height));
+ const viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
+ canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+ try{
+  await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport,intent}).promise;
+  return {src:canvas.toDataURL('image/png'),landscape:base.width>base.height};
+ }finally{canvas.width=canvas.height=0;page.cleanup();}
+}
 export const annexStyle='<style>@page annex-landscape{size:A4 landscape;margin:13mm}@page annex-portrait{size:A4 portrait;margin:13mm}.annex-print-page{break-before:page}.annex-print-page.landscape{page:annex-landscape}.annex-print-page.portrait{page:annex-portrait}.annex-print-page img{display:block;max-width:100%;max-height:230mm;object-fit:contain;margin:auto}.annex-print-page.landscape img{max-height:150mm}.annex-print-page p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3mm 0}</style>';
 export async function annexMarkup(project,id){
  const records=await readAnnexes(project,id);
@@ -58,14 +68,8 @@ export async function annexMarkup(project,id){
   const {pdf,close}=await openPDF(record.file);
   try{
    for(let n=1;n<=pdf.numPages;n++){
-    const page=await pdf.getPage(n),base=page.getViewport({scale:1});
-    const scale=Math.min(3.3,3600/Math.max(base.width,base.height));
-    const viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
-    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-    try{
-     await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport,intent:'print'}).promise;
-     output+=pageMarkup(record,i,n,pdf.numPages,canvas.toDataURL('image/png'),base.width>base.height);
-    }finally{canvas.width=canvas.height=0;page.cleanup();}
+    const {src,landscape}=await pdfPage(pdf,n,3600,3.3,'print');
+    output+=pageMarkup(record,i,n,pdf.numPages,src,landscape);
    }
   }finally{await close();}
  }
@@ -74,6 +78,7 @@ export async function annexMarkup(project,id){
 
 export async function mountAnnexes(host,project,id){
  let records=await readAnnexes(project,id),busy=false;
+ const pages=new Map();
  if(!host.isConnected)return;
  function message(value){host.querySelector('[data-annex-status]').textContent=value;}
  function render(){
@@ -82,9 +87,36 @@ export async function mountAnnexes(host,project,id){
    (records.length?'<ul class="list">'+records.map(record=>'<li data-annex-id="'+esc(record.id)+'"><div class="row between"><strong>'+
     esc(record.file.name)+(record.pages?' · '+record.pages+' p.':'')+'</strong><div class="row"><button type="button" class="compact" data-annex-open>Ouvrir l’original</button>'+
     '<button type="button" class="compact" data-annex-remove>Retirer</button></div></div>'+
+    '<figure style="margin:12px 0;max-width:540px"><img style="display:block;max-width:100%;max-height:390px;object-fit:contain" data-annex-preview alt="'+esc(record.file.name)+'">'+
+    '<figcaption class="row"><span data-annex-preview-caption aria-live="polite"></span>'+
+    (record.pages>1?'<button type="button" class="compact" data-annex-page="-1" aria-label="Page précédente">Précédente</button>'+
+     '<button type="button" class="compact" data-annex-page="1" aria-label="Page suivante">Suivante</button>':'')+'</figcaption></figure>'+
     '<label class="field">Annotation (repère, page ou détail)<input data-annex-field="annotation" value="'+esc(record.annotation)+'"></label>'+
     '<label class="field">Commentaire<textarea data-annex-field="comment" rows="2">'+esc(record.comment)+'</textarea></label></li>').join('')+
     '</ul>':'<p>Aucune annexe enregistrée.</p>');
+  for(const row of host.querySelectorAll('[data-annex-id]')){
+   const record=records.find(r=>r.id===row.dataset.annexId);
+   if(record)preview(row,record);
+  }
+ }
+ async function preview(row,record){
+  const img=row.querySelector('[data-annex-preview]'),caption=row.querySelector('[data-annex-preview-caption]');
+  const n=pages.get(record.id)??1;
+  caption.textContent=record.pages?'Page '+n+' / '+record.pages:'';
+  for(const button of row.querySelectorAll('[data-annex-page]')){
+   const next=n+Number(button.dataset.annexPage);
+   button.disabled=next<1||next>record.pages;
+  }
+  try{
+   let src;
+   if(isPDF(record.file)){
+    const {pdf,close}=await openPDF(record.file);
+    try{({src}=await pdfPage(pdf,n,960,1.6,'display'));}finally{await close();}
+   }else src=await dataURL(record.file);
+   if(row.isConnected&&(pages.get(record.id)??1)===n)img.src=src;
+  }catch{
+   if(row.isConnected&&(pages.get(record.id)??1)===n)caption.textContent='Aperçu indisponible. Ouvre l’original.';
+  }
  }
  async function add(files){
   if(busy)return;
@@ -119,10 +151,16 @@ export async function mountAnnexes(host,project,id){
   catch(error){message('Enregistrement impossible. '+error.message);}
  };
  host.onclick=async event=>{
-  const button=event.target.closest('button[data-annex-open],button[data-annex-remove]');
+  const button=event.target.closest('button[data-annex-open],button[data-annex-remove],button[data-annex-page]');
   if(!button||busy)return;
-  const record=records.find(r=>r.id===button.closest('[data-annex-id]').dataset.annexId);
+  const row=button.closest('[data-annex-id]');
+  const record=records.find(r=>r.id===row.dataset.annexId);
   if(!record)return;
+  if(button.hasAttribute('data-annex-page')){
+   const next=(pages.get(record.id)??1)+Number(button.dataset.annexPage);
+   if(next>=1&&next<=record.pages){pages.set(record.id,next);await preview(row,record);}
+   return;
+  }
   if(button.hasAttribute('data-annex-open')){
    const url=URL.createObjectURL(record.file),link=document.createElement('a');
    link.href=url;link.target='_blank';link.rel='noopener';link.click();
