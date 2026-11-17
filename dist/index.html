@@ -59,7 +59,7 @@
  .facade-check-status.passed{background:#ddf2e3;color:#245c32}
  .facade-check-status.pending{background:#fff0d4;color:#734a13}
  .facade-check-status.failed,.facade-check-failed td{background:#fde3e4;color:#8b1827;font-weight:700;print-color-adjust:exact}
-</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style><link rel="stylesheet" href="./technical-workspace.css"><style>.project-cover-field{min-width:0}.project-cover-field img:not([hidden]){display:block;width:auto;max-width:100%;max-height:260px;object-fit:contain;margin:12px auto}.project-cover-field [hidden]{display:none!important}</style></head>
+</style><style>.list .calculation-validated{background:#e1f3e4}.validation-label{color:#285c37;font-size:.82em;font-weight:600}</style><link rel="stylesheet" href="./technical-workspace.css"><style>.project-cover-field{min-width:0}.project-cover-field img:not([hidden]){display:block;width:auto;max-width:100%;max-height:260px;object-fit:contain;margin:12px auto}.project-cover-field [hidden]{display:none!important}</style><style>[data-corner-geometry] input[type=checkbox]{width:auto;margin:0 3px 0 0}[data-corner-geometry] [data-corner-support] label{display:inline-flex;align-items:center;margin-right:10px}</style></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -146,7 +146,8 @@ const current=()=>state.projects.find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const cornerKind='Élément d’angle 3D';
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -216,6 +217,7 @@ function summary(group,r,p){
   return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass].filter(Boolean).join(' · ');
  }
  if(['Poutre','Façade ventilée'].includes(r.kind))return [r.kind,r.orientation,r.definedAt].filter(Boolean).join(' · ');
+ if(r.corner)return [r.kind,displayMm(r.corner.widthA,p)+' / '+displayMm(r.corner.widthB,p)+' '+(lengthUnit(p)??'mm'),r.corner.angle+'°'].join(' · ');
  if(r.grid)return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
  return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
@@ -236,7 +238,7 @@ function showRecordHistory(group,id){
  const select=form.querySelector('[data-version]');
  const stringify=value=>typeof value==='object'?JSON.stringify(value,null,2):String(value??'');
  function compare(){
-  const before=versions[Number(select.value)], fields=group==='fills'?[['name','Référence'],['kind','Type'],['source','Provenance'],['notes','Notes'],['thickness','Épaisseur (mm)'],['mass','Masse surfacique (kg/m²)'],['glassMass','Masse de verre (kg/m²)'],['fillMode','Mode de définition'],['layers','Couches'],['climate','Conditions aux limites'],['glazing','Composition du vitrage'],['performances','Performances']]:[['name','Numéro'],['elementName','Nom'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches']];
+  const before=versions[Number(select.value)], fields=group==='fills'?[['name','Référence'],['kind','Type'],['source','Provenance'],['notes','Notes'],['thickness','Épaisseur (mm)'],['mass','Masse surfacique (kg/m²)'],['glassMass','Masse de verre (kg/m²)'],['fillMode','Mode de définition'],['layers','Couches'],['climate','Conditions aux limites'],['glazing','Composition du vitrage'],['performances','Performances']]:[['name','Numéro'],['elementName','Nom'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches'],['corner','Géométrie et attaches de l’angle']];
   const rows=fields.filter(([key])=>stringify(before[key])!==stringify(active[key]));
   form.querySelector('[data-comparison]').innerHTML=rows.length?'<div class="element-comparison"><table><thead><tr><th>Champ</th><th>Version '+(Number(select.value)+1)+'</th><th>Version active</th></tr></thead><tbody>'+rows.map(([key,label])=>'<tr><th>'+label+'</th><td><pre>'+esc(stringify(before[key]))+'</pre></td><td><pre>'+esc(stringify(active[key]))+'</pre></td></tr>').join('')+'</tbody></table></div>':'<p>Aucune différence dans les champs comparés.</p>';
  }
@@ -498,8 +500,9 @@ const homeTools=[
  ['Calcul statique des éléments de façade',10,'#calcul-facade'],
  ['Atelier poutres',2,'#atelier-poutres'],
  ['Façade ventilée',4,'#atelier-ventile'],
- ['Contrôle des vitrages',5,'https://atelier-verre-sia-2057.bsp94.chatgpt.site'],
- ['Garde-corps',6],['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],['Tolérances et mouvements',8],['Physique du bâtiment',9]
+ ['Calcul des angles 3D',10,'#calcul-angle'],
+ ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
+ ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8],['Physique du bâtiment',9]
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
 function homeCard(name,i,url){
@@ -586,7 +589,7 @@ function embeddedTool(page,p){
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
  $('main').classList.toggle('ventile-page',(page==='atelier-ventile'||page==='atelier-poutres'&&Boolean(location.hash.split('/')[1])));
  $('main').classList.toggle('technical-page',page==='sous-constructions'||page==='acroteres');
- $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
+ $('main').classList.toggle('facade-page',(page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')))||page==='calcul-angle'&&Boolean(p?.elements.some(e=>e.corner)));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
  $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(siteText(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1]))+'</a>').join('');
  let body='';
@@ -600,6 +603,9 @@ function embeddedTool(page,p){
   body='<h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1>'+
    (p?'<div id="technical-workspace"><p>Chargement des fiches.</p></div>':
     '<section class="panel"><p>Sélectionne un projet pour créer une fiche.</p><button class="primary" data-new>Nouveau projet</button></section>');
+ }else if(page==='calcul-angle'){
+  body=p?.elements.some(e=>e.corner)?'<div id="corner-calculation"><p>Chargement du calcul d’angle.</p></div>':
+   '<section class="panel"><h1>Calcul des angles 3D</h1><p>Définis d’abord un élément d’angle dans la géométrie du projet.</p><a href="#geometrie">Ouvrir Géométrie des éléments</a></section>';
  }else if(page==='calcul-facade'){
   body=(p?.elements.some(e=>e.kind==='Panneau de façade')?'':'<h1>Calcul statique des éléments de façade</h1>')+
    (p?facadeCalculationMarkup(p):'<p>Sélectionne un projet actif pour accéder à ses façades.</p><button class="primary" data-new>Nouveau projet</button>');
@@ -610,7 +616,7 @@ function embeddedTool(page,p){
   else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
   else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+projectImageFields(p)+'</div><div class="row"><button class="primary">Enregistrer</button><button type="submit" data-print-project-cover>Imprimer la page de garde</button></div>'+status()+'</form>';
   else if(page==='actions')body='';
-  else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière','Poutre','Façade ventilée'].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps')+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière')+collection('elements',p,p.elements.filter(e=>e.kind==='Poutre'),'Poutres','Poutre')+collection('elements',p,p.elements.filter(e=>e.kind==='Façade ventilée'),'Façades ventilées','Façade ventilée');
+  else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière','Poutre','Façade ventilée',cornerKind].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps')+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière')+collection('elements',p,p.elements.filter(e=>e.kind==='Poutre'),'Poutres','Poutre')+collection('elements',p,p.elements.filter(e=>e.kind==='Façade ventilée'),'Façades ventilées','Façade ventilée')+collection('elements',p,p.elements.filter(e=>e.kind===cornerKind),'Éléments d’angle 3D',cornerKind);
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
@@ -662,6 +668,11 @@ function embeddedTool(page,p){
  document.querySelectorAll('#main h1,#main h2,#main h3,#main button,#main .eyebrow,#main .upcoming .muted').forEach(el=>{el.textContent=siteText(el.textContent)});
  toggleAtelier(page==='actions');
  if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
+ const cornerHost=$('corner-calculation');
+ if(cornerHost&&p)import('./corner-workspace.mjs').then(({mountCornerCalculation})=>{
+  if(cornerHost.isConnected)mountCornerCalculation(cornerHost,p,studies=>current()?.id===p.id&&changeProject(project=>{project.cornerStudies=structuredClone(studies);}));
+ }).catch(error=>{if(cornerHost.isConnected)cornerHost.textContent=error.message;});
+
  const technicalHost=$('technical-workspace');
  if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
   if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
@@ -1104,19 +1115,21 @@ async function openEditor(group,id,category,mode){
  if(sheet&&!sheetMaterials){try{({sheetMaterials}=await import('./sheet-materials.mjs'));}catch{alert('Impossible de charger les matériaux de remplissage.');return;}}
  let designer, readProfile;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
- const facadeEditor=group==='elements'?await import('./facade-editor.mjs'):null;
- const fullPage=group==='elements'||group==='fills';
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
- const editorFields=group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
+ const cornerEditor=elementType===cornerKind?await import('./corner-workspace.mjs'):null;
+ const facadeEditor=group==='elements'&&!cornerEditor?await import('./facade-editor.mjs'):null;
+ const fullPage=group==='elements'||group==='fills';
+ const editorFields=group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée',cornerKind].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
+ const readCorner=cornerEditor?.mountCornerGeometry(form.querySelector('[data-corner-geometry]'),p,old);
  const readGlass=glazed?mountGlazing(form,old??{}):null;
  const readSheet=sheet?sheetEditor(form,old??{}):null;
  const closeEditor=()=>{if(fullPage){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
@@ -1128,7 +1141,7 @@ async function openEditor(group,id,category,mode){
  if(remove)remove.onclick=()=>{
   const elementVersions=p.elements.flatMap(e=>[e,...(e.history??[])]);
   const linked=(group==='actions'&&(p.combos.some(c=>c.terms.some(t=>t.action===id))||(!p.actions.some(a=>a.id!==id&&a.zone===old.zone)&&p.elements.some(e=>e.zone===old.zone))))||
-   (group==='profiles'&&elementVersions.some(e=>e.profile===id||e.secondary===id||e.grid?.posts.some(m=>m.ref===id)||e.grid?.rails.some(m=>m.ref===id)))||
+   (group==='profiles'&&elementVersions.some(e=>e.profile===id||e.secondary===id||e.corner?.profiles.includes(id)||e.grid?.posts.some(m=>m.ref===id)||e.grid?.rails.some(m=>m.ref===id)))||
    (group==='fills'&&elementVersions.some(e=>e.fill===id||Object.values(e.grid?.fills??{}).includes(id)));
   if(linked){message('Cette donnée est utilisée. Retirez ses affectations avant de la supprimer.');return}
   if(!confirm('Supprimer « '+old.name+' » ?'))return;
@@ -1148,6 +1161,7 @@ async function openEditor(group,id,category,mode){
   if(manualProfile)record.insulatedInput='manual';
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
+  if(readCorner){try{Object.assign(record,readCorner())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}
   if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}
   if(manualProfile){
@@ -1227,7 +1241,7 @@ $('main').addEventListener('click',e=>{
  if(button.hasAttribute('data-profile-studio-remove')){
   const p=current(),id=$('sottas-profile-studio')?.dataset.profile,profile=p?.profiles.find(r=>r.id===id);
   if(!profile)return;
-  const linked=p.elements.flatMap(e=>[e,...(e.history??[])]).some(e=>e.profile===id||e.secondary===id||e.grid?.posts.some(m=>m.ref===id)||e.grid?.rails.some(m=>m.ref===id));
+  const linked=p.elements.flatMap(e=>[e,...(e.history??[])]).some(e=>e.profile===id||e.secondary===id||e.corner?.profiles.includes(id)||e.grid?.posts.some(m=>m.ref===id)||e.grid?.rails.some(m=>m.ref===id));
   if(linked){alert('Ce profilé est utilisé. Retirez ses affectations avant de le supprimer.');return;}
   if(confirm('Supprimer « '+profile.name+' » ?')){
    if(changeProject(x=>{x.profiles=x.profiles.filter(r=>r.id!==id)}))location.hash='#profils/isolants-specifiques';

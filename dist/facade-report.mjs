@@ -62,5 +62,6 @@ export function printReport(project,title,markup,{showMeta=true}={}){
 
 export async function printGeometry(project,element){
  const view=['Panneau de façade','Verrière'].includes(element.kind)?geometryView(project,element):null;
- printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view)+await annexMarkup(project.id,element.id));
+ const angle=element.corner?(await import('./corner-workspace.mjs')).cornerGeometryReport(element,project):'';
+ printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view)+angle+await annexMarkup(project.id,element.id));
 }

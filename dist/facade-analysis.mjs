@@ -23,7 +23,7 @@ const matrix=n=>Array.from({length:n},()=>Array(n).fill(0));
 const locks=['ux','uy','uz','rx','ry','rz'];
 const positive=n=>Number.isFinite(n)&&n>0;
 
-function section(profile){
+export function section(profile){
  const {area,iy,iz,iyz=0,nu}=profile??{};
  const E=Number(profile?.E), J=Number(torsionConstant(profile));
  const v=Number(nu??.3);
@@ -32,7 +32,7 @@ function section(profile){
  return {EA:E*area/1000, EIy:E*iy*1e-9, EIz:E*iz*1e-9, GJ:E*J*1e-9/(2*(1+v))};
 }
 
-function stiffness(L,{EA,EIy,EIz,GJ}){
+export function stiffness(L,{EA,EIy,EIz,GJ}){
  const k=matrix(12);
  for(const [i,v] of [[0,EA/L],[3,GJ/L]]){
   k[i][i]=k[i+6][i+6]=v;
@@ -53,7 +53,7 @@ function localAxes(post,angle){
  return [x,y.map((v,i)=>c*v+s*z[i]),z.map((v,i)=>c*v-s*y[i])];
 }
 
-function solve(K,F,free,describe){
+export function solve(K,F,free,describe){
  const n=free.length;
  const scale=free.map(i=>Math.sqrt(K[i][i]));
  const unlinked=scale.findIndex(v=>!positive(v));
@@ -79,7 +79,7 @@ function solve(K,F,free,describe){
  return u;
 }
 
-function loadVector(axes,L,loads){
+export function loadVector(axes,L,loads){
  const result=Array(12).fill(0);
  for(const {start,end,vector} of loads){
   const [x,y,z]=axes.map(axis=>dot(axis,vector));

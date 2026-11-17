@@ -57,10 +57,14 @@ export function beamSignature(model){
  const {inspection,...inputs}=model;
  return JSON.stringify(inputs);
 }
+export function cornerSignature(project,element,cases){
+ return fingerprint([element.corner,cases,element.corner.profiles.map(id=>project.profiles.find(p=>p.id===id))]);
+}
 export function currentValidations(project,availableActions){
  return validatedCalculations(project.id).filter(record=>{
   const element=project.elements.find(e=>e.id===record.id);
   if(!element)return false;
+  if(record.tool==='Angle 3D')return Boolean(element.corner)&&record.signature===cornerSignature(project,element,project.cornerStudies?.[element.id]??[]);
   if(record.tool==='Façade'){
    const study=project.facadeStudies?.[element.id];
    const actions=[...project.actions,...availableActions].filter(a=>a.id!=='G'&&study?.actions.includes(a.id));
