@@ -15,3 +15,12 @@
 .technical-image img{display:block;max-width:100%;max-height:360px;object-fit:contain}
 .technical-image figcaption{font-size:.85rem}
 @media(max-width:740px){.technical-workspace{grid-template-columns:1fr}.technical-workspace nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#main.technical-page{width:100%;max-width:none;padding-inline:clamp(12px,2vw,32px)}
+.technical-workspace .report-table{overflow:auto}
+.technical-workspace table{width:100%;border-collapse:collapse}
+.technical-workspace :is(th,td){padding:6px;text-align:left;border-bottom:1px solid var(--line)}
+.technical-workspace .facade-case-grid table{width:max-content;min-width:100%}
+.technical-workspace .facade-sia-tables :is(th,td){padding:3px 6px}
+.technical-weight{padding:8px 0}
+.technical-resistance{padding:12px;margin:12px 0;background:#f5f7f8}
+.technical-resistance h3{margin-top:0}

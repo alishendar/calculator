@@ -1,4 +1,7 @@
-import {esc,table,printReport} from './facade-report.mjs';
+import {windTable,combinationGrid} from './charge-tables.mjs';
+import {factorFor,modes,validModes} from './sia260-factors.mjs';
+import {materialForms,materialReference,aluminium} from './sections/materials.mjs';
+import {esc,fmt,table,printReport} from './facade-report.mjs';
 
 const titles={'sous-constructions':'Sous-constructions',acroteres:'Acrotères'};
 const fixings=['U contre U réglable','Oméga posé','Pose sur planche','Autre'];
@@ -56,6 +59,52 @@ function imageInput(file,key){
   (file?'<figure><img data-preview="'+key+'" alt="'+esc(file.name)+'"><figcaption>'+esc(file.name)+'</figcaption></figure>'+
    '<button type="button" class="compact" data-clear-image="'+key+'">Retirer l’image</button>':'')+'</div>';
 }
+const resistanceGrades=[['S235','Acier S235 · EN 10025-2'],['S355','Acier S355 · EN 10025-2'],
+ ['1.4301','Inox 1.4301'],['1.4401','Inox 1.4401'],...Object.entries(aluminium).map(([key,value])=>[key,value.label]),['manual','Valeur selon certificat']];
+const stressKinds=[['mises','Contrainte équivalente de von Mises'],['uniaxial','Contrainte normale uniaxiale']];
+const resistanceForm=key=>materialForms[key]??[];
+const positive=value=>value!=null&&value!==''&&Number.isFinite(Number(value))&&Number(value)>0;
+function limitFor(c){
+ if(c.grade==='manual')return positive(c.characteristic)&&c.source?.trim()?
+  {fk:Number(c.characteristic),source:c.source.trim()}:null;
+ if(!positive(c.thickness))return null;
+ const t=Number(c.thickness);
+ if(c.grade==='S235'||c.grade==='S355')return t<=16?
+  {fk:Number(c.grade.slice(1)),source:'EN 10025-2 · produit laminé à chaud, t ≤ 16 mm'}:null;
+ if(!resistanceForm(c.grade).some(([key])=>key===c.form))return null;
+ const ref=materialReference(c.grade,{t},c.form);
+ return ref?.valid?{fk:ref.fy,source:'Tableau matière SOTTAS · '+ref.label}:null;
+}
+function resistanceSummary(c){
+ if(!c?.grade)return '<p class="muted">Choisis une nuance pour vérifier la contrainte saisie.</p>';
+ const limit=limitFor(c);
+ if(!limit)return '<p>Limite caractéristique indisponible. Vérifie la forme et l’épaisseur, ou saisis une valeur justifiée par un certificat.</p>';
+ const name=resistanceGrades.find(([key])=>key===c.grade)?.[1];
+ const kind=stressKinds.find(([key])=>key===c.kind)?.[1];
+ const design=Number(c.gamma)>=1&&positive(c.gamma)?limit.fk/Number(c.gamma):null;
+ const sigma=c.stress!==''&&c.stress!=null&&Number.isFinite(Number(c.stress))&&Number(c.stress)>=0?Number(c.stress):null;
+ const ratio=design!=null&&sigma!=null&&kind?sigma/design:null;
+ return '<div class="technical-resistance-summary">'+table(['Paramètre','Valeur'],[
+  ['Matériau',name],['Épaisseur',positive(c.thickness)?fmt(Number(c.thickness))+' mm':'—'],
+  ['Limite caractéristique fᵧ / f₀,₂',fmt(limit.fk)+' MPa'],['Référence',limit.source],
+  ['Coefficient partiel γM',design==null?'—':fmt(Number(c.gamma))],
+  ['Résistance de calcul fᵈ',design==null?'—':fmt(design)+' MPa'],
+  ['Contrainte maximale de calcul saisie',sigma==null?'—':fmt(sigma)+' MPa'+(kind?' · '+kind:'')]
+ ])+(ratio==null?'<p>Renseigne γM selon le référentiel du projet ainsi que le type et la valeur de contrainte pour obtenir le contrôle.</p>':
+  '<p><strong class="facade-check-status '+(ratio<=1?'passed':'failed')+'">'+(ratio<=1?'Dans la limite':'Dépassé')+
+  ' · '+fmt(100*ratio,1)+' %</strong></p>')+
+  '<p class="muted">Comparaison σEd ≤ fᵈ, avec fᵈ = fᵧ ou f₀,₂ divisé par γM. Contrôle de la limite élastique du matériau de base. Stabilité, voilement, soudures et assemblages à vérifier séparément.</p></div>';
+}
+function resistanceFields(c={}){
+ const forms=resistanceForm(c.grade);
+ const select=(key,label,choices)=>'<label class="field">'+label+'<select data-resistance="'+key+'">'+options([['','Choisir'],...choices],c[key])+'</select></label>';
+ const input=(key,label,type='number')=>'<label class="field">'+label+'<input data-resistance="'+key+'" type="'+type+'" value="'+esc(c[key])+'"'+(type==='number'?' step="any" min="'+(key==='gamma'?'1':'0')+'"':'')+'></label>';
+ return '<section class="technical-resistance"><h3>Contrôle de la contrainte maximale</h3><div class="form-grid">'+select('grade','Matériau / nuance',resistanceGrades)+
+  (forms.length?select('form','Forme du produit',forms):'')+input('thickness','Épaisseur du produit (mm)')+
+  (c.grade==='manual'?input('characteristic','Limite caractéristique fᵧ ou f₀,₂ (MPa)')+input('source','Certificat / référence','text'):'')+
+  input('gamma','Coefficient partiel γM')+select('kind','Type de contrainte',stressKinds)+input('stress','Contrainte maximale de calcul (MPa)')+
+  '</div><div aria-live="polite" data-resistance-summary>'+resistanceSummary(c)+'</div></section>';
+}
 function referenceOptions(study,current){
  return options([['','Sans association'],...study.actions.map(a=>['action:'+a.id,'Action · '+actionLabel(a)]),
   ...study.cases.map(c=>['case:'+c.id,'Cas · '+(c.name||'Sans nom')+' ('+c.state+')'])],current);
@@ -86,10 +135,10 @@ async function printStudy(project,study){
     const value=a.value!=null&&a.value!==''?Number(a.value)*Number(c.factors[a.id]):NaN;
     return [actionLabel(a),c.factors[a.id],Number.isFinite(value)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:6}).format(value)+' '+(a.unit??''):'—'];
    });
-  return ['<h3>'+esc(c.name)+' · '+esc(c.state)+'</h3>'+table(['Action','Coefficient','Valeur pondérée'],rows)+note(c.notes)];
+  return ['<h3>'+esc(c.name)+' · '+esc(c.state)+' · '+esc(modes[c.siaMode]??modes.manual)+'</h3>'+note(c.leading?'Action dominante : '+actionLabel(study.actions.find(a=>a.id===c.leading)??{}):'')+note(c.favourable&&c.siaMode?.startsWith('elu')?'Poids propre favorable':'')+table(['Action','Coefficient','Valeur pondérée'],rows)+note(c.notes)];
  });
  const results=await Promise.all(study.results.map(async r=>'<h3>'+esc(r.title||'Résultat importé')+'</h3>'+
-  note(resultReference(study,r.reference))+note(r.notes)+await figure(r.image,r.title||'Résultat importé')));
+  note(resultReference(study,r.reference))+note(r.notes)+(!acro&&r.resistance?.grade?resistanceSummary(r.resistance):'')+await figure(r.image,r.title||'Résultat importé')));
  const associated=(study.elements??[]).map(e=>elementLabel(project.elements.find(item=>item.id===e.id)??e));
  const out=header('Situation initiale')+note(study.location)+note(study.situation)+
   (associated.length?'<h3>Éléments associés</h3><ul>'+associated.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':'')+await figure(study.plan,'Plan ou capture de la situation initiale')+
@@ -103,11 +152,12 @@ async function printStudy(project,study){
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){
  const title=titles[kind],acro=kind==='acroteres';
- const available=[...new Map(availableActions.map(a=>[a.id,a])).values()];
+ const available=[...new Map([{id:'G',name:'Poids propre',group:'Poids propre',family:'Permanente',unit:'kN',source:'Saisie de la fiche'},...availableActions].map(a=>[a.id,a])).values()];
+ const sourceById=new Map(available.map(a=>[a.id,a]));
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions','Cas de charge','Analyse et résultats',...(acro?['Consignes au dessin']:[])];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?['Consignes au dessin']:[])];
  const getImage=key=>key==='plan'?draft.plan:draft.results.find(r=>r.id===key)?.image;
  const setImage=(key,value)=>{
   if(key==='plan')draft.plan=value;
@@ -132,20 +182,26 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  }
  function actionPane(){
   const displayed=[...new Map([...available,...draft.actions].map(a=>[a.id,a])).values()];
-  return header('Actions')+(displayed.length?'<div class="technical-actions">'+displayed.map(a=>
-   '<label><input type="checkbox" data-action="'+esc(a.id)+'" '+(draft.actions.some(b=>b.id===a.id)?'checked':'')+
-   '><span><strong>'+esc(actionLabel(a))+'</strong><small>'+esc([actionValue(a),a.source].filter(Boolean).join(' · '))+'</small></span></label>').join('')+'</div>':
-   '<p>Aucune action disponible. Les actions du projet se définissent dans <a href="#actions">Actions SIA</a>.</p>');
+  const selected=draft.actions.map(a=>a.id);
+  const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
+  const groupOf=a=>a.id==='G'?'Poids propre':groups.includes(a.group??a.family)?a.group??a.family:'Valeurs du projet';
+  const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(selected.includes(a.id)?'checked':'')+
+   '><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Valeur caractéristique à renseigner':[actionValue(a),a.source].filter(Boolean).join(' · '))+'</small></span></label>';
+  const weight=draft.actions.find(a=>a.id==='G');
+  return header('Actions SIA')+'<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
+   groups.map(group=>{
+    const rows=displayed.filter(a=>groupOf(a)===group);
+    return '<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+
+     (rows.length?(group==='Vent'?windTable(rows,selected):rows.map(row).join('')):'<p>Aucune valeur disponible dans Actions SIA.</p>')+
+     (group==='Poids propre'&&weight?'<div class="row technical-weight"><label class="field">Valeur caractéristique<input type="number" step="any" data-weight="value" value="'+esc(weight.value)+'"></label>'+
+      '<label class="field">Unité<select data-weight="unit">'+options(['kN','kN/m','kN/m²'].map(v=>[v,v]),weight.unit)+'</select></label></div>':'')+'</section>';
+   }).join('');
  }
+ const caseForFactors=c=>({...c,terms:c.factors});
  function casesPane(){
-  return header('Cas de charge')+draft.cases.map(c=>'<fieldset data-case="'+esc(c.id)+'"><legend>Cas de charge</legend><div class="form-grid">'+
-   '<label class="field">Nom du cas<input data-case-key="name" value="'+esc(c.name)+'"></label>'+
-   '<label class="field">État limite<select data-case-key="state">'+options([['ELU','ELU'],['ELS','ELS'],['Autre','Autre']],c.state)+'</select></label></div>'+
-   '<div class="technical-factors">'+draft.actions.map(a=>'<label class="field">'+esc(actionLabel(a))+
-    '<input type="number" step="any" data-factor="'+esc(a.id)+'" value="'+esc(c.factors[a.id])+'" placeholder="Exclue"></label>').join('')+'</div>'+
-   '<label class="field">Hypothèses de la combinaison<textarea data-case-key="notes">'+esc(c.notes)+'</textarea></label>'+
-   '<button type="button" class="compact" data-remove-case="'+esc(c.id)+'">Retirer le cas</button></fieldset>').join('')+
-   '<button type="button" data-add-case>Ajouter un cas</button>';
+  return header('Cas de charges ELU / ELS')+combinationGrid(draft.actions,draft.cases.map(caseForFactors),{other:true})+
+   (draft.cases.length?'<details><summary>Hypothèses des combinaisons</summary>'+draft.cases.map(c=>'<label class="field" data-case="'+esc(c.id)+'">'+
+    esc(c.name)+'<textarea data-case-key="notes">'+esc(c.notes)+'</textarea></label>').join('')+'</details>':'');
  }
  function resultsPane(){
   return header('Analyse et résultats')+field('parameters','Paramètres de l’analyse, hypothèses, appuis et méthode',draft.parameters,'textarea')+
@@ -153,7 +209,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     '<label class="field">Titre / grandeur représentée<input data-result-key="title" value="'+esc(r.title)+'"></label>'+
     '<label class="field">Action ou cas correspondant<select data-result-key="reference">'+referenceOptions(draft,r.reference)+'</select></label></div>'+
     '<label class="field">Interprétation, unités ou remarques<textarea data-result-key="notes">'+esc(r.notes)+'</textarea></label>'+
-    imageInput(r.image,r.id)+'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button></fieldset>').join('')+
+    (acro?'':resistanceFields(r.resistance))+imageInput(r.image,r.id)+'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button></fieldset>').join('')+
    '<button type="button" data-add-result>Ajouter un résultat</button>'+field('conclusion','Conclusion',draft.conclusion,'textarea');
  }
  function renderEditor(){
@@ -200,29 +256,44 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  host.oninput=event=>{
   const {target}=event,d=target.dataset;
   if(d.value)draft[d.value]=target.value;
-  else if(d.caseKey||d.factor){
+  else if(d.weight)draft.actions.find(a=>a.id==='G')[d.weight]=target.value;
+  else if(d.caseKey||d.factor||d.caseName!=null){
    const c=draft.cases.find(c=>c.id===target.closest('[data-case]').dataset.case);
    if(d.caseKey)c[d.caseKey]=target.value;
+   else if(d.caseName!=null)c.name=target.value;
    else c.factors[d.factor]=target.value;
   }else if(d.resultKey){
    const result=draft.results.find(r=>r.id===target.closest('[data-result]').dataset.result);
    result[d.resultKey]=target.value;
+  }else if(d.resistance){
+   const result=draft.results.find(r=>r.id===target.closest('[data-result]').dataset.result);
+   const check=result.resistance??={};
+   check[d.resistance]=target.value;
+   target.closest('[data-result]').querySelector('[data-resistance-summary]').innerHTML=resistanceSummary(check);
   }
  };
  host.onchange=async event=>{
   const {target}=event,d=target.dataset;
   if(d.action){
-   if(target.checked){
-    const item=available.find(a=>a.id===d.action);
-    if(!item)return;
-    const {id,name,value,unit,zone,context,source}=item;
-    draft.actions.push({id,name,value,unit,zone,context,source});
-   }else{
-    const linked=draft.results.some(r=>r.reference==='action:'+d.action)||draft.cases.some(c=>c.factors[d.action]!=null&&c.factors[d.action]!=='');
-    if(linked){target.checked=true;message('Retire d’abord cette action des cas et des résultats qui la référencent.');return;}
-    draft.actions=draft.actions.filter(a=>a.id!==d.action);
-    for(const c of draft.cases)delete c.factors[d.action];
-   }
+   if(!selectAction(d.action,target.checked)){target.checked=true;return;}
+   if(d.action==='G'){renderEditor();return;}
+  }
+  if(d.caseState!=null||d.siaMode!=null||d.caseLeading!=null||d.siaFavourable!=null){
+   const c=draft.cases.find(c=>c.id===target.closest('[data-case]').dataset.case);
+   if(d.caseState!=null){c.state=target.value;if(!validModes(c.state).includes(c.siaMode)||c.state==='Autre')c.siaMode='manual';}
+   else if(d.siaMode!=null)c.siaMode=target.value;
+   else if(d.caseLeading!=null)c.leading=target.value;
+   else c.favourable=target.checked;
+   renderEditor();
+   return;
+  }
+  if(d.resistance==='grade'){
+   const result=draft.results.find(r=>r.id===target.closest('[data-result]').dataset.result);
+   const check=result.resistance??={};
+   check.grade=target.value;
+   delete check.form;
+   renderEditor();
+   return;
   }
   if(d.elementLink){
    draft.elements=(draft.elements??[]).filter(e=>e.id!==d.elementLink);
@@ -246,6 +317,18 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   }catch(error){message(error.message||'Impossible d’ouvrir l’image.');}
   finally{busy=false;}
  };
+ function selectAction(ref,enabled){
+  if(enabled){
+   const item=sourceById.get(ref);
+   if(item&&!draft.actions.some(a=>a.id===ref))draft.actions.push({...item});
+   return true;
+  }
+  const linked=draft.results.some(r=>r.reference==='action:'+ref)||draft.cases.some(c=>c.factors[ref]!=null&&c.factors[ref]!=='');
+  if(linked){message('Retire d’abord cette action des cas et des résultats qui la référencent.');return false;}
+  draft.actions=draft.actions.filter(a=>a.id!==ref);
+  for(const c of draft.cases){delete c.factors[ref];if(c.leading===ref)c.leading='';}
+  return true;
+ }
  host.onclick=event=>{
   const button=event.target.closest('button');
   if(!button||busy)return;
@@ -253,16 +336,28 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   if(d.newStudy!=null||d.edit){
    const old=studies.find(s=>s.id===d.edit);
    draft=old?structuredClone(old):{id:id(),name:'',kind,projectId:project.id,actions:[],cases:[],results:[]};
+   draft.actions=draft.actions.map(a=>({...sourceById.get(a.id),...a}));
    pane=0;renderEditor();return;
   }
   if(d.back!=null){renderList();return;}
   if(d.save!=null||d.print!=null){save(d.print!=null);return;}
-  if(d.pane!=null)pane=Number(d.pane);
+  if(d.wind){
+   if(!selectAction(d.wind,!draft.actions.some(a=>a.id===d.wind)))return;
+   renderEditor();
+   [...host.querySelectorAll('[data-wind]')].find(el=>el.dataset.wind===d.wind)?.focus();
+   return;
+  }
+  if(d.factorPreset){
+   const c=draft.cases.find(c=>c.id===button.closest('[data-case]').dataset.case);
+   const value=factorFor(draft.actions.find(a=>a.id===d.factorPreset),c);
+   if(value!=null)c.factors[d.factorPreset]=String(value);
+  }
+  else if(d.pane!=null)pane=Number(d.pane);
   else if(d.clearImage)setImage(d.clearImage,null);
   else if(d.addCase!=null)draft.cases.push({id:id(),name:'Cas '+(draft.cases.length+1),state:'ELU',factors:{},notes:''});
-  else if(d.removeCase){
-   if(draft.results.some(r=>r.reference==='case:'+d.removeCase)){message('Retire d’abord l’association à ce cas dans les résultats.');return;}
-   draft.cases=draft.cases.filter(c=>c.id!==d.removeCase);
+  else if(d.deleteCase){
+   if(draft.results.some(r=>r.reference==='case:'+d.deleteCase)){message('Retire d’abord l’association à ce cas dans les résultats.');return;}
+   draft.cases=draft.cases.filter(c=>c.id!==d.deleteCase);
   }
   else if(d.addResult!=null)draft.results.push({id:id(),title:'',notes:'',reference:'',image:null});
   else if(d.removeResult)draft.results=draft.results.filter(r=>r.id!==d.removeResult);

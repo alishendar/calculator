@@ -561,6 +561,7 @@ function embeddedTool(page,p){
  const p=current(), page=route();
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
  $('main').classList.toggle('ventile-page',(page==='atelier-ventile'||page==='atelier-poutres'&&Boolean(location.hash.split('/')[1])));
+ $('main').classList.toggle('technical-page',page==='sous-constructions'||page==='acroteres');
  $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+state.projects.map(x=>opt(x.id,x.name,state.active)).join('');
  $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+t[0]+'"'+(page===t[0]?' aria-current="page"':'')+'>'+esc(siteText(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projet':t[1]))+'</a>').join('');
@@ -639,7 +640,7 @@ function embeddedTool(page,p){
  if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
  const technicalHost=$('technical-workspace');
  if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
-  if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions]);
+  if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
  }).catch(()=>{if(technicalHost.isConnected)technicalHost.textContent='Impossible de charger les fiches dans ce navigateur.';});
 
 }
