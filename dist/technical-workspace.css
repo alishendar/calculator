@@ -24,3 +24,9 @@
 .technical-weight{padding:8px 0}
 .technical-resistance{padding:12px;margin:12px 0;background:#f5f7f8}
 .technical-resistance h3{margin-top:0}
+.technical-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px}
+.technical-gallery figure{border:1px solid var(--line);padding:10px;min-width:0}
+.technical-gallery figcaption{overflow-wrap:anywhere}
+.technical-gallery img{margin:0 auto 6px}
+.technical-gallery textarea{margin-top:4px}
+.technical-workspace [data-case-checks]{margin:12px 0}

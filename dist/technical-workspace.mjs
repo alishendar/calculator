@@ -75,6 +75,33 @@ function limitFor(c){
  const ref=materialReference(c.grade,{t},c.form);
  return ref?.valid?{fk:ref.fy,source:'Tableau matière SOTTAS · '+ref.label}:null;
 }
+function safetyFactor(grade){
+ if(grade==='S235'||grade==='S355')return {value:'1.05',label:'SIA 263 · γM1 = 1,05'};
+ if(Object.hasOwn(aluminium,grade??''))return {value:'1.1',label:'EN 1999-1-1 · γM1 = 1,10 (valeur recommandée)'};
+ return null;
+}
+function resistanceRatio(c){
+ if(!c)return null;
+ const limit=limitFor(c),sigma=Number(c.stress),gamma=Number(c.gamma);
+ return limit&&gamma>=1&&Number.isFinite(gamma)&&c.stress!=null&&c.stress!==''&&Number.isFinite(sigma)&&sigma>=0&&
+  stressKinds.some(([key])=>key===c.kind)?sigma*gamma/limit.fk:null;
+}
+const imagesOf=r=>r.images??(r.image?[{file:r.image}]:[]);
+const resultsFor=(study,caseId)=>study.results.filter(r=>r.reference==='case:'+caseId);
+function caseChecks(study,heading=header){
+ if(!study.cases.length)return '';
+ return heading('Contrôle par cas de charge')+table(['Cas','État limite','Images','Utilisation max.','Contrôle'],study.cases.map(c=>{
+  const results=resultsFor(study,c.id),ratios=results.map(r=>resistanceRatio(r.resistance));
+  const complete=ratios.length>0&&ratios.every(v=>v!=null);
+  const values=ratios.filter(v=>v!=null);
+  const max=values.length?Math.max(...values):null;
+  return [c.name,c.state,results.reduce((n,r)=>n+imagesOf(r).length,0),max==null?'—':fmt(max*100,1)+' %',
+   max>1?'Dépassé':complete?'Dans la limite':'À renseigner'];
+ }),row=>row[4]==='Dépassé');
+}
+async function printGallery(images,title){
+ return (await Promise.all(images.map((item,i)=>figure(item.file,item.comment?.trim()||title+' · '+(i+1))))).join('');
+}
 function resistanceSummary(c){
  if(!c?.grade)return '<p class="muted">Choisis une nuance pour vérifier la contrainte saisie.</p>';
  const limit=limitFor(c);
@@ -83,11 +110,12 @@ function resistanceSummary(c){
  const kind=stressKinds.find(([key])=>key===c.kind)?.[1];
  const design=Number(c.gamma)>=1&&positive(c.gamma)?limit.fk/Number(c.gamma):null;
  const sigma=c.stress!==''&&c.stress!=null&&Number.isFinite(Number(c.stress))&&Number(c.stress)>=0?Number(c.stress):null;
- const ratio=design!=null&&sigma!=null&&kind?sigma/design:null;
+ const ratio=resistanceRatio(c);
  return '<div class="technical-resistance-summary">'+table(['Paramètre','Valeur'],[
   ['Matériau',name],['Épaisseur',positive(c.thickness)?fmt(Number(c.thickness))+' mm':'—'],
   ['Limite caractéristique fᵧ / f₀,₂',fmt(limit.fk)+' MPa'],['Référence',limit.source],
-  ['Coefficient partiel γM',design==null?'—':fmt(Number(c.gamma))],
+  ['Coefficient partiel γM',design==null?'—':Number(safetyFactor(c.grade)?.value)===Number(c.gamma)?
+   safetyFactor(c.grade).label:fmt(Number(c.gamma))],
   ['Résistance de calcul fᵈ',design==null?'—':fmt(design)+' MPa'],
   ['Contrainte maximale de calcul saisie',sigma==null?'—':fmt(sigma)+' MPa'+(kind?' · '+kind:'')]
  ])+(ratio==null?'<p>Renseigne γM selon le référentiel du projet ainsi que le type et la valeur de contrainte pour obtenir le contrôle.</p>':
@@ -102,12 +130,13 @@ function resistanceFields(c={}){
  return '<section class="technical-resistance"><h3>Contrôle de la contrainte maximale</h3><div class="form-grid">'+select('grade','Matériau / nuance',resistanceGrades)+
   (forms.length?select('form','Forme du produit',forms):'')+input('thickness','Épaisseur du produit (mm)')+
   (c.grade==='manual'?input('characteristic','Limite caractéristique fᵧ ou f₀,₂ (MPa)')+input('source','Certificat / référence','text'):'')+
-  input('gamma','Coefficient partiel γM')+select('kind','Type de contrainte',stressKinds)+input('stress','Contrainte maximale de calcul (MPa)')+
+  (safetyFactor(c.grade)?'<label class="field">Coefficient de sécurité de référence<select data-gamma-choice>'+
+   options([[safetyFactor(c.grade).value,safetyFactor(c.grade).label],['manual','Autre coefficient']],Number(c.gamma)===Number(safetyFactor(c.grade).value)?safetyFactor(c.grade).value:'manual')+
+   '</select></label>':'')+input('gamma','Coefficient partiel γM')+select('kind','Type de contrainte',stressKinds)+input('stress','Contrainte maximale de calcul (MPa)')+
   '</div><div aria-live="polite" data-resistance-summary>'+resistanceSummary(c)+'</div></section>';
 }
 function referenceOptions(study,current){
- return options([['','Sans association'],...study.actions.map(a=>['action:'+a.id,'Action · '+actionLabel(a)]),
-  ...study.cases.map(c=>['case:'+c.id,'Cas · '+(c.name||'Sans nom')+' ('+c.state+')'])],current);
+ return options([['','Sans association'],...study.actions.map(a=>['action:'+a.id,'Action · '+actionLabel(a)])],current);
 }
 function resultReference(study,value){
  if(value.startsWith('action:')){
@@ -126,7 +155,8 @@ async function figure(file,caption){
 async function printStudy(project,study){
  const acro=study.kind==='acroteres';
  const specifications=[
-  ...specs.filter(([key])=>study[key]).map(([key,title])=>[title,study[key]]),
+  ...specs.filter(([key])=>study[key]||(key==='sheet'&&study.sheetGrade)).map(([key,title])=>[title,
+   key==='sheet'?[resistanceGrades.find(([grade])=>grade===study.sheetGrade&&grade!=='manual')?.[1],study.sheet].filter(Boolean).join(' · '):study[key]]),
   ...(study.fixing?[['Type de sous-construction',study.fixing]]:[])
  ];
  const cases=study.cases.flatMap(c=>{
@@ -137,16 +167,31 @@ async function printStudy(project,study){
    });
   return ['<h3>'+esc(c.name)+' · '+esc(c.state)+' · '+esc(modes[c.siaMode]??modes.manual)+'</h3>'+note(c.leading?'Action dominante : '+actionLabel(study.actions.find(a=>a.id===c.leading)??{}):'')+note(c.favourable&&c.siaMode?.startsWith('elu')?'Poids propre favorable':'')+table(['Action','Coefficient','Valeur pondérée'],rows)+note(c.notes)];
  });
- const results=await Promise.all(study.results.map(async r=>'<h3>'+esc(r.title||'Résultat importé')+'</h3>'+
-  note(resultReference(study,r.reference))+note(r.notes)+(!acro&&r.resistance?.grade?resistanceSummary(r.resistance):'')+await figure(r.image,r.title||'Résultat importé')));
+ const chapter=(n,title)=>'<h2 style="font-size:17pt;border-left:4px solid #a62035;border-bottom:1px solid #cbd2d5;padding:4px 0 5px 9px">'+n+'. '+esc(title)+'</h2>';
+ const subsection=(n,title)=>'<h3 style="font-size:13pt;color:#173942;margin-top:15px">'+esc(n+' '+title)+'</h3>';
+ const resultMarkup=async r=>(r.title?'<h4>'+esc(r.title)+'</h4>':'')+
+  note(r.notes)+(r.resistance?.grade?resistanceSummary(r.resistance):'')+await printGallery(imagesOf(r),r.title||'Résultat importé');
+ const byCase=await Promise.all(study.cases.map(async(c,i)=>{
+  const results=resultsFor(study,c.id);
+  const details=await Promise.all(results.map(resultMarkup));
+  return subsection('4.'+(i+1),c.name+' · '+c.state)+(details.join('')||'<p>Aucun résultat renseigné.</p>');
+ }));
+ const others=await Promise.all(study.results.filter(r=>!r.reference.startsWith('case:')).map(async r=>
+  note(resultReference(study,r.reference))+await resultMarkup(r)));
  const associated=(study.elements??[]).map(e=>elementLabel(project.elements.find(item=>item.id===e.id)??e));
- const out=header('Situation initiale')+note(study.location)+note(study.situation)+
-  (associated.length?'<h3>Éléments associés</h3><ul>'+associated.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':'')+await figure(study.plan,'Plan ou capture de la situation initiale')+
-  (study.actions.length?header('Actions retenues')+table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),actionValue(a),a.source])):'')+
-  (cases.length?header('Cas de charge')+cases.join(''):'')+
-  header('Paramètres et hypothèses de l’analyse')+note(study.parameters)+
-  (acro?note(study.fixingNotes):'')+header('Résultats importés')+(results.join('')||'<p>Aucun résultat importé.</p>')+note(study.conclusion)+
-  (acro?header('Consignes au dessin')+(specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
+ const out=chapter(1,'Situation initiale')+note(study.location)+note(study.situation)+
+  (associated.length?'<h3>Éléments associés</h3><ul>'+associated.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':'')+
+  await figure(study.plan,'Plan ou capture de la situation initiale')+
+  (acro&&study.fixingNotes?'<h3>Méthode de fixation</h3>'+note(study.fixingNotes):'')+
+  chapter(2,'Actions')+(study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),actionValue(a),a.source])):'<p>Aucune action renseignée.</p>')+
+  chapter(3,'Cas de charge')+(cases.join('')||'<p>Aucun cas de charge renseigné.</p>')+
+  chapter(4,'Résultats')+(study.parameters?'<h3>Paramètres et hypothèses de l’analyse</h3>'+note(study.parameters):'')+
+  caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
+  (others.length?subsection('4.'+(byCase.length+1),'Autres résultats')+others.join(''):'')+
+  (!byCase.length&&!others.length?'<p>Aucun résultat importé.</p>':'')+
+  chapter(5,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
+  (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
+   (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
  printReport(project,titles[study.kind]+' · '+study.name,out);
 }
 
@@ -157,15 +202,28 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?['Consignes au dessin']:[])];
- const getImage=key=>key==='plan'?draft.plan:draft.results.find(r=>r.id===key)?.image;
- const setImage=(key,value)=>{
-  if(key==='plan')draft.plan=value;
-  else{
-   const result=draft.results.find(r=>r.id===key);
-   if(result)result.image=value;
-  }
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats','Conclusion',...(acro?['Consignes au dessin']:[])];
+ const gallery=key=>key==='conclusion'?(draft.conclusionImages??=[]):draft.results.find(r=>r.id===key)?.images;
+ const imageCount=key=>{
+  const result=draft.results.find(r=>r.id===key);
+  return result?.reference.startsWith('case:')?resultsFor(draft,result.reference.slice(5)).reduce((n,r)=>n+imagesOf(r).length,0):
+   gallery(key)?.length??0;
  };
+ const findResult=key=>draft.results.find(r=>r.id===key);
+ const makeResult=(reference='')=>{
+  const grade=acro?draft.sheetGrade:'';
+  return {id:id(),title:'',notes:'',reference,images:[],...(grade&&grade!=='manual'?
+   {resistance:{grade,thickness:draft.sheetThickness,gamma:safetyFactor(grade)?.value??''}}:{})};
+ };
+ function galleryMarkup(key,comments=false){
+  const count=imageCount(key);
+  return '<div class="technical-image"><p>'+count+' / 4 images</p>'+
+   (count<4?'<label class="field">Ajouter des images PNG, JPEG ou WebP<input type="file" multiple accept="'+imageTypes.join(',')+'" data-gallery="'+esc(key)+'"></label>':'')+
+   '<div class="technical-gallery">'+(gallery(key)??[]).map(item=>'<figure><img data-gallery-preview="'+esc(key)+'" data-image-id="'+esc(item.id)+'" alt="'+esc(item.file.name)+'">'+
+    '<figcaption>'+esc(item.file.name)+'</figcaption>'+
+    (comments?'<label class="field">Commentaire<textarea data-image-comment="'+esc(item.id)+'">'+esc(item.comment)+'</textarea></label>':'')+
+    '<button type="button" class="compact" data-gallery-key="'+esc(key)+'" data-remove-image="'+esc(item.id)+'">Retirer l’image</button></figure>').join('')+'</div></div>';
+ }
  function renderList(){
   draft=null;
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+esc(title)+' du projet</h2><button class="primary" type="button" data-new-study>'+
@@ -204,22 +262,36 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     esc(c.name)+'<textarea data-case-key="notes">'+esc(c.notes)+'</textarea></label>').join('')+'</details>':'');
  }
  function resultsPane(){
+  for(const c of draft.cases){
+   if(!resultsFor(draft,c.id).length)draft.results.push(makeResult('case:'+c.id));
+  }
+  const ordered=[...draft.cases.flatMap(c=>resultsFor(draft,c.id)),...draft.results.filter(r=>!r.reference.startsWith('case:'))];
   return header('Analyse et résultats')+field('parameters','Paramètres de l’analyse, hypothèses, appuis et méthode',draft.parameters,'textarea')+
-   draft.results.map(r=>'<fieldset data-result="'+esc(r.id)+'"><legend>Résultat importé</legend><div class="form-grid">'+
+   '<div data-case-checks>'+caseChecks(draft)+'</div>'+
+   ordered.map(r=>'<fieldset data-result="'+esc(r.id)+'"><legend>'+esc(r.reference.startsWith('case:')?resultReference(draft,r.reference):'Résultat importé')+'</legend><div class="form-grid">'+
     '<label class="field">Titre / grandeur représentée<input data-result-key="title" value="'+esc(r.title)+'"></label>'+
-    '<label class="field">Action ou cas correspondant<select data-result-key="reference">'+referenceOptions(draft,r.reference)+'</select></label></div>'+
+    (r.reference.startsWith('case:')?'':'<label class="field">Action correspondante<select data-result-key="reference">'+referenceOptions(draft,r.reference)+'</select></label>')+'</div>'+
     '<label class="field">Interprétation, unités ou remarques<textarea data-result-key="notes">'+esc(r.notes)+'</textarea></label>'+
-    (acro?'':resistanceFields(r.resistance))+imageInput(r.image,r.id)+'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button></fieldset>').join('')+
-   '<button type="button" data-add-result>Ajouter un résultat</button>'+field('conclusion','Conclusion',draft.conclusion,'textarea');
+    resistanceFields(r.resistance)+galleryMarkup(r.id)+
+    (!r.reference.startsWith('case:')||resultsFor(draft,r.reference.slice(5)).length>1?'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button>':'')+'</fieldset>').join('')+
+   '<button type="button" data-add-result>Ajouter un autre résultat</button>';
+ }
+ function conclusionPane(){
+  return header('Conclusion')+field('conclusion','Conclusion et remarques',draft.conclusion,'textarea')+galleryMarkup('conclusion',true);
+ }
+ function sheetFields(){
+  return '<label class="field">Tôle / matériau / nuance<select data-value="sheetGrade">'+
+   options([['','Choisir'],...resistanceGrades.filter(([key])=>key!=='manual'),['manual','Autre matériau / nuance']],draft.sheetGrade)+'</select></label>'+
+   field('sheet',draft.sheetGrade==='manual'||!draft.sheetGrade?'Désignation de la tôle':'Référence ou finition de la tôle',draft.sheet);
  }
  function renderEditor(){
   const content=[
    ()=>header('Situation initiale')+'<div class="form-grid">'+field('name','Référence / nom',draft.name)+field('location','Zone / repère sur plan',draft.location)+'</div>'+
     field('situation','Description de la situation initiale',draft.situation,'textarea')+(acro?'':linkedElements())+imageInput(draft.plan,'plan'),
-   ...(acro?[()=>header('Tôle et fixation')+'<div class="form-grid">'+specs.map(([key,label,type])=>field(key,label,draft[key],type)).join('')+
+   ...(acro?[()=>header('Tôle et fixation')+'<div class="form-grid">'+sheetFields()+specs.filter(([key])=>key!=='sheet').map(([key,label,type])=>field(key,label,draft[key],type)).join('')+
     '<label class="field">Type de sous-construction<select data-value="fixing">'+options([['','Choisir'],...fixings.map(v=>[v,v])],draft.fixing)+'</select></label></div>'+
     field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')]:[]),
-   actionPane,casesPane,resultsPane,
+   actionPane,casesPane,resultsPane,conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[])
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
@@ -228,7 +300,11 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button><button type="button" data-print>Imprimer le rapport</button></div></div>'+
    '<p role="status"></p>'+content[pane]()+'</section></div>';
   for(const img of host.querySelectorAll('[data-preview]')){
-   readImage(getImage(img.dataset.preview)).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
+   readImage(draft.plan).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
+  }
+  for(const img of host.querySelectorAll('[data-gallery-preview]')){
+   const item=gallery(img.dataset.galleryPreview)?.find(item=>item.id===img.dataset.imageId);
+   if(item)readImage(item.file).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
   }
  }
  function message(text){const status=host.querySelector('[role=status]');if(status)status.textContent=text;}
@@ -255,7 +331,10 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  }
  host.oninput=event=>{
   const {target}=event,d=target.dataset;
-  if(d.value)draft[d.value]=target.value;
+  if(d.imageComment){
+   const item=gallery('conclusion').find(item=>item.id===d.imageComment);
+   if(item)item.comment=target.value;
+  }else if(d.value)draft[d.value]=target.value;
   else if(d.weight)draft.actions.find(a=>a.id==='G')[d.weight]=target.value;
   else if(d.caseKey||d.factor||d.caseName!=null){
    const c=draft.cases.find(c=>c.id===target.closest('[data-case]').dataset.case);
@@ -270,6 +349,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    const check=result.resistance??={};
    check[d.resistance]=target.value;
    target.closest('[data-result]').querySelector('[data-resistance-summary]').innerHTML=resistanceSummary(check);
+   host.querySelector('[data-case-checks]').innerHTML=caseChecks(draft);
   }
  };
  host.onchange=async event=>{
@@ -287,11 +367,18 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    renderEditor();
    return;
   }
+  if(d.gammaChoice!=null){
+   const result=findResult(target.closest('[data-result]').dataset.result);
+   result.resistance.gamma=target.value==='manual'?'':target.value;
+   renderEditor();
+   return;
+  }
   if(d.resistance==='grade'){
    const result=draft.results.find(r=>r.id===target.closest('[data-result]').dataset.result);
    const check=result.resistance??={};
    check.grade=target.value;
    delete check.form;
+   check.gamma=safetyFactor(check.grade)?.value??'';
    renderEditor();
    return;
   }
@@ -303,18 +390,22 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     draft.elements.push({id,name,elementName,kind});
    }
   }
-  const file=target.files?.[0];
-  if(!d.image||!file)return;
+  const files=[...(target.files??[])];
+  if((!d.image&&!d.gallery)||!files.length||busy)return;
   const editing=draft;
   busy=true;
   try{
-   if(!imageTypes.includes(file.type))throw Error('Choisis une image PNG, JPEG ou WebP.');
-   const image=await createImageBitmap(file);
-   image.close();
+   if(d.gallery&&imageCount(d.gallery)+files.length>4)throw Error('Quatre images au maximum pour ce cas ou cette section.');
+   for(const file of files){
+    if(!imageTypes.includes(file.type))throw Error('Choisis des images PNG, JPEG ou WebP.');
+    const image=await createImageBitmap(file);
+    image.close();
+   }
    if(!host.isConnected||editing!==draft)return;
-   setImage(d.image,file);
+   if(d.gallery)gallery(d.gallery).push(...files.map(file=>({id:id(),file,comment:''})));
+   else draft.plan=files[0];
    renderEditor();
-  }catch(error){message(error.message||'Impossible d’ouvrir l’image.');}
+  }catch(error){target.value='';message(error.message||'Impossible d’ouvrir l’image.');}
   finally{busy=false;}
  };
  function selectAction(ref,enabled){
@@ -336,6 +427,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   if(d.newStudy!=null||d.edit){
    const old=studies.find(s=>s.id===d.edit);
    draft=old?structuredClone(old):{id:id(),name:'',kind,projectId:project.id,actions:[],cases:[],results:[]};
+   draft.results=draft.results.map(({image,...r})=>({...r,reference:r.reference??'',images:r.images??(image?[{id:id(),file:image,comment:''}]:[])}));
    draft.actions=draft.actions.map(a=>({...sourceById.get(a.id),...a}));
    pane=0;renderEditor();return;
   }
@@ -353,13 +445,21 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    if(value!=null)c.factors[d.factorPreset]=String(value);
   }
   else if(d.pane!=null)pane=Number(d.pane);
-  else if(d.clearImage)setImage(d.clearImage,null);
+  else if(d.clearImage)draft.plan=null;
+  else if(d.removeImage){
+   const images=gallery(d.galleryKey);
+   const index=images.findIndex(item=>item.id===d.removeImage);
+   if(index>=0)images.splice(index,1);
+  }
   else if(d.addCase!=null)draft.cases.push({id:id(),name:'Cas '+(draft.cases.length+1),state:'ELU',factors:{},notes:''});
   else if(d.deleteCase){
-   if(draft.results.some(r=>r.reference==='case:'+d.deleteCase)){message('Retire d’abord l’association à ce cas dans les résultats.');return;}
+   const linked=resultsFor(draft,d.deleteCase);
+   if(linked.some(r=>r.images.length||r.title.trim()||r.notes.trim()||Object.values(r.resistance??{}).some(Boolean))&&
+      !confirm('Supprimer ce cas et les résultats qui lui sont associés ?'))return;
+   draft.results=draft.results.filter(r=>!linked.includes(r));
    draft.cases=draft.cases.filter(c=>c.id!==d.deleteCase);
   }
-  else if(d.addResult!=null)draft.results.push({id:id(),title:'',notes:'',reference:'',image:null});
+  else if(d.addResult!=null)draft.results.push(makeResult());
   else if(d.removeResult)draft.results=draft.results.filter(r=>r.id!==d.removeResult);
   else return;
   renderEditor();
