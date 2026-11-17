@@ -66,7 +66,7 @@ export function mountCornerGeometry(host,project,old){
  }).join('')+'</div><label class="field">Angle de vue<input type="range" min="-180" max="180" value="38" data-corner-view-angle></label>'+
   '<div data-corner-view></div><div data-corner-weight></div>'+
   '<p>Le montant gauche correspond à l’arête commune. Pour un montant d’angle unique, choisis le même profilé sur les deux faces.</p></section>'+
-  '<div class="corner-faces">'+faces.map(face=>'<section class="corner-face" data-corner-face="'+face+'"><h3>'+faceName(face)+'</h3><div data-facade-grid></div></section>').join('')+'</div>';
+  '<div class="corner-faces">'+faces.map(face=>'<section class="corner-face" data-corner-face="'+face+'"><div data-facade-grid></div></section>').join('')+'</div>';
  const field=key=>host.querySelector('[data-corner-key="'+key+'"]');
  const editors=faces.map(face=>{
   const pane=host.querySelector('[data-corner-face="'+face+'"]');
@@ -78,7 +78,7 @@ export function mountCornerGeometry(host,project,old){
   };
   sync();
   const form={elements:{width,height,kind:{value:faceKind}},querySelector:selector=>pane.querySelector(selector)};
-  const read=mountFacade(form,project,{facade:cornerFace(c,face)},{externalDimensions:true,idPrefix:'corner-'+face+'-'});
+  const read=mountFacade(form,project,{facade:cornerFace(c,face)},{externalDimensions:true,idPrefix:'corner-'+face+'-',faceTitle:'Face '+face});
   return {face,pane,read,resize:()=>{sync();width.dispatchEvent(new Event('change'));}};
  });
  const data=()=>({
