@@ -24,7 +24,7 @@ function supportControls(a,attr){
  return '<label class="field">Type d’appui<select '+attr('type')+'>'+options+'</select></label><div style="display:flex;flex-wrap:wrap;gap:8px">'+checks+'</div><p class="help">Cases cochées = déplacements ou rotations bloqués. Le calcul des réactions verticales au poids propre utilise le blocage uz.</p>';
 }
 
-export function mountFacade(form,project,old,{readOnly=false}={}){
+export function mountFacade(form,project,old,{readOnly=false,externalDimensions=false,idPrefix=''}={}){
  const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
  if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
  const unit=['m','cm','mm'].includes(project.preferences?.lengthUnit)?project.preferences.lengthUnit:null;
@@ -38,7 +38,7 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
  let slope=old.grid?.slope??0, migrated=Boolean(old.facade);
  const state={facade:f,tab:'dead',deadMode:'facade'};
  let facadePlacementId='';
- const $=id=>host.querySelector('#'+id);
+ const $=id=>host.querySelector('#'+idPrefix+id);
  const document={querySelectorAll:s=>host.querySelectorAll(s)};
  const fmt=(v,n=3)=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:n}).format(v);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -150,13 +150,14 @@ export function mountFacade(form,project,old,{readOnly=false}={}){
   const valid=f.width>0&&f.height>0, m=valid?model():null;
   const slopeControl=roof?'<label class="field">Inclinaison (°) · 0° = horizontale · 90° = verticale<input id="geometry-slope" type="number" min="0" max="90" step="any" value="'+esc(slope)+'"></label>':'';
   host.innerHTML='<div class="facade-editor"><div>'+
-   card('01','Dimensions','', '<div class="form-grid" id="geometry-dimensions"></div>'+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
+   card('01',externalDimensions?'Accessoires':'Dimensions','', (externalDimensions?'':'<div class="form-grid" id="geometry-dimensions"></div>')+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post',m)).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
    card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam',m)).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
    card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
    '</div><div>'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
-  $('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
+  if(idPrefix)for(const el of host.querySelectorAll('[id]'))el.id=idPrefix+el.id;
+  if(!externalDimensions)$('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
   if(readOnly){
    const inputs=host.querySelector('.facade-editor > div');
    inputs.hidden=true;

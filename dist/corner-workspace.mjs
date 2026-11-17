@@ -58,58 +58,57 @@ export function cornerGeometryReport(element,project){
 
 export function mountCornerGeometry(host,project,old){
  const c=old?.corner??{widthA:2000,widthB:1500,height:3000,angle:90,profiles:[],rotations:[],supports:nodesNames.map((_,i)=>i<3?[0,1,2,3,4,5]:[])};
- const saved=Object.fromEntries(faces.map(face=>[face,cornerFace(c,face)]));
- const factor=lengthFactor(project);
- host.innerHTML='<section class="panel"><h3>Géométrie de l’angle</h3><div class="form-grid">'+
-  '<label class="field">Angle en plan (°)<input type="number" step="any" data-corner-angle value="'+c.angle+'"></label>'+
-  '<label class="field">Angle de vue<input type="range" min="-180" max="180" value="38" data-corner-view-angle></label></div>'+
-  '<div data-corner-view></div><div data-corner-weight></div><p>Le montant gauche correspond à l’arête commune. Pour un montant d’angle unique, choisis le même profilé sur les deux faces.</p>'+
-  '<div class="row" aria-label="Faces de l’angle">'+faces.map(face=>'<button type="button" data-corner-face="'+face+'">Face '+face+'</button>').join('')+
-  '</div></section><div data-corner-face-editor></div>';
- const pane=host.querySelector('[data-corner-face-editor]'),angle=host.querySelector('[data-corner-angle]');
- let active='A',height=c.height,readFace;
+ const factor=lengthFactor(project),unit=project.preferences?.lengthUnit??'mm';
+ host.innerHTML='<section class="panel"><h3>Géométrie de l’angle</h3><div class="corner-dimensions">'+dimensions.map(([key,title])=>{
+  const length=key!=='angle';
+  return '<label class="field">'+(length?title.replace('(mm)','('+unit+')'):title)+
+   '<input type="number" step="any" data-corner-key="'+key+'" value="'+c[key]/(length?factor:1)+'"></label>';
+ }).join('')+'</div><label class="field">Angle de vue<input type="range" min="-180" max="180" value="38" data-corner-view-angle></label>'+
+  '<div data-corner-view></div><div data-corner-weight></div>'+
+  '<p>Le montant gauche correspond à l’arête commune. Pour un montant d’angle unique, choisis le même profilé sur les deux faces.</p></section>'+
+  '<div class="corner-faces">'+faces.map(face=>'<section class="corner-face" data-corner-face="'+face+'"><h3>'+faceName(face)+'</h3><div data-facade-grid></div></section>').join('')+'</div>';
+ const field=key=>host.querySelector('[data-corner-key="'+key+'"]');
+ const editors=faces.map(face=>{
+  const pane=host.querySelector('[data-corner-face="'+face+'"]');
+  const width=document.createElement('input'),height=document.createElement('input');
+  width.type=height.type='number';
+  const sync=()=>{
+   width.value=field('width'+face).value;
+   height.value=field('height').value;
+  };
+  sync();
+  const form={elements:{width,height,kind:{value:faceKind}},querySelector:selector=>pane.querySelector(selector)};
+  const read=mountFacade(form,project,{facade:cornerFace(c,face)},{externalDimensions:true,idPrefix:'corner-'+face+'-'});
+  return {face,pane,read,resize:()=>{sync();width.dispatchEvent(new Event('change'));}};
+ });
  const data=()=>({
-  ...c,angle:angle.valueAsNumber,height,widthA:saved.A.width*1000,widthB:saved.B.width*1000,
-  faces:Object.fromEntries(faces.map(face=>[face,{...saved[face],height:height/1000}]))
+  ...c,angle:field('angle').valueAsNumber,height:field('height').valueAsNumber*factor,
+  widthA:field('widthA').valueAsNumber*factor,widthB:field('widthB').valueAsNumber*factor,
+  faces:Object.fromEntries(editors.map(({face,read})=>[face,read.snapshot().facade]))
  });
- const capture=()=>{
-  saved[active]=readFace.snapshot().facade;
-  height=saved[active].height*1000;
- };
+ const viewAngle=host.querySelector('[data-corner-view-angle]');
  const draw=()=>{
-  const view=host.querySelector('[data-corner-view]');
-  try{view.innerHTML=diagram(cornerPreview(data()),null,host.querySelector('[data-corner-view-angle]').valueAsNumber);}catch(error){view.textContent=error.message;}
-  host.querySelector('[data-corner-weight]').innerHTML=weightSummary(data(),project);
+  const config=data(),view=host.querySelector('[data-corner-view]');
+  try{view.innerHTML=diagram(cornerPreview(config),null,viewAngle.valueAsNumber);}catch(error){view.textContent=error.message;}
+  host.querySelector('[data-corner-weight]').innerHTML=weightSummary(config,project);
  };
- function mount(){
-  const unit=project.preferences?.lengthUnit??'mm';
-  pane.innerHTML='<h3>'+faceName(active)+'</h3><div data-corner-dimensions hidden>'+
-   '<label class="field">Largeur face '+active+' ('+unit+')<input type="number" step="any" min="0" name="width"></label>'+
-   '<label class="field">Hauteur commune ('+unit+')<input type="number" step="any" min="0" name="height"></label></div><div data-facade-grid></div>';
-  const width=pane.querySelector('[name="width"]'),heightInput=pane.querySelector('[name="height"]');
-  width.value=saved[active].width*1000/factor;
-  heightInput.value=height/factor;
-  const form={elements:{width,height:heightInput,kind:{value:faceKind}},querySelector:selector=>pane.querySelector(selector)};
-  readFace=mountFacade(form,project,{facade:saved[active]});
-  host.querySelectorAll('[data-corner-face]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.cornerFace===active)));
+ for(const key of ['widthA','widthB','height']){
+  field(key).onchange=()=>{
+   for(const editor of editors)if(key==='height'||key==='width'+editor.face)editor.resize();
+   draw();
+  };
  }
- host.querySelectorAll('[data-corner-face]').forEach(button=>button.onclick=()=>{
-  if(active===button.dataset.cornerFace)return;
-  capture();
-  active=button.dataset.cornerFace;
-  mount();
-  draw();
- });
- pane.onchange=()=>{capture();draw();};
- pane.onclick=event=>{
-  if(event.target.closest('#post-add,#beam-add,[data-member-remove]')){capture();draw();}
- };
- angle.oninput=draw;
- host.querySelector('[data-corner-view-angle]').oninput=draw;
- mount();
+ for(const {pane} of editors){
+  pane.addEventListener('change',draw);
+  pane.addEventListener('click',event=>{
+   if(event.target.closest('[id$="-post-add"],[id$="-beam-add"],[data-member-remove]'))draw();
+  });
+ }
+ field('angle').oninput=draw;
+ viewAngle.oninput=draw;
  draw();
  return ()=>{
-  capture();
+  for(const editor of editors)editor.resize();
   const corner=data();
   cornerGeometry(corner);
   return {corner,width:corner.widthA,height:corner.height,grid:null};
