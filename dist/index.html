@@ -238,7 +238,7 @@ function cornerUses(corner,group,id){
   [...f.posts,...f.beams].some(m=>m.ref===id):Object.values(f.fills).some(fill=>fill.ref===id));
 }
 const cornerKind='Élément d’angle 3D';
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','physique-batiment','transport','levage'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','assemblages-rives','vis-tole','physique-batiment','transport','levage'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -660,6 +660,8 @@ const homeTools=[
  ['Façade ventilée',4,'#atelier-ventile'],
  ['Calcul des angles 3D',10,'#calcul-angle'],
  ['Assemblages vissés',7,'#assemblages-visses'],
+ ['Assemblages rivés',7,'#assemblages-rives'],
+ ['Vis autoforeuses et vis à tôle',7,'#vis-tole'],
  ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
  ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8]
 ];
@@ -905,7 +907,7 @@ function embeddedTool(page,p){
  function render(){
  const p=current(), page=route();
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
- $('main').classList.toggle('bolt-page',page==='assemblages-visses');
+ $('main').classList.toggle('bolt-page',['assemblages-visses','assemblages-rives','vis-tole'].includes(page));
  $('main').classList.toggle('ventile-page',((page==='atelier-ventile'||page==='atelier-poutres')&&Boolean(location.hash.split('/')[1])));
  $('main').classList.toggle('technical-page',page==='sous-constructions'||page==='acroteres');
  $('main').classList.toggle('facade-page',(page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')))||page==='calcul-angle'&&Boolean(p?.elements.some(e=>e.corner)));
@@ -926,14 +928,14 @@ function embeddedTool(page,p){
   body='<h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1>'+
    (p?'<div id="technical-workspace"><p>Chargement des fiches.</p></div>':
     '<section class="panel"><p>Sélectionne un projet pour créer une fiche.</p><button class="primary" data-new>Nouveau projet</button></section>');
- }else if(page==='assemblages-visses'){
+ }else if(['assemblages-visses','assemblages-rives','vis-tole'].includes(page)){
   body='<div id="bolt-workspace"></div>';
   setTimeout(async()=>{
    const {mountBolts}=await import('./bolt-workspace.mjs');
    const host=$('bolt-workspace');
    if(host){
     if(p)await loadAtelier().catch(()=>{});
-    if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])]);
+    if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])],page);
    }
   });
  }else if(page==='transport'||page==='levage'){
