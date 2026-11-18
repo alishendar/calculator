@@ -1,3 +1,4 @@
+import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
 import {attestationCheckbox,attestationText} from './plausibility.mjs';
@@ -117,6 +118,10 @@ export function mountBolts(host,project,availableActions=[]){
  for(const c of data.cases){
   c.id??=crypto.randomUUID();c.state??='ELU';c.siaMode??='manual';c.terms??={};
  }
+ const situationFigure=()=>/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(data.situationImage??'')
+  ?'<figure class="bolt-situation-figure"><img src="'+esc(data.situationImage)+'" alt="Situation de l’assemblage" style="display:block;max-width:100%;max-height:105mm;object-fit:contain"><figcaption>'+
+   esc(data.situationCaption?.trim()||'Situation de l’assemblage')+'</figcaption></figure>':'';
+ let readingSituationImage=false;
  const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS','Géométrie et visserie','Contrôle de plausibilité','Plans et annexes'];
  const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
  const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>Assemblages vissés</h1>'+content+'</div></div>';
@@ -266,7 +271,10 @@ export function mountBolts(host,project,availableActions=[]){
   };
   if([0,1,2,4,5].includes(tab)){
    const panes={
-    0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>',
+    0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>'+
+     '<label class="field">Image de la situation<input type="file" data-situation-image accept="image/png,image/jpeg,image/webp"></label>'+
+     (data.situationImage?field('situationCaption','Légende de l’image',data.situationCaption,'text')+situationFigure()+
+      '<button type="button" data-clear-situation-image>Retirer l’image</button>':''),
     1:actionPane,
     2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et visserie. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
     4:()=>'<h2>Contrôle de plausibilité</h2>'+attestationCheckbox(passed)+'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>',
@@ -296,8 +304,24 @@ export function mountBolts(host,project,availableActions=[]){
    '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+assumptions+'</details>');
   refresh();
  }
- host.onchange=event=>{
+ host.onchange=async event=>{
   const input=event.target;
+  if(input.hasAttribute('data-situation-image')){
+   const file=input.files?.[0];
+   if(!file||readingSituationImage)return;
+   const previous=data.situationImage;
+   readingSituationImage=true;
+   try{
+    data.situationImage=await prepareCoverImage(file);
+    save();passed=false;
+    if(tab===0&&host.isConnected)render();
+   }catch(error){
+    data.situationImage=previous;
+    const status=host.querySelector('[role=status]');
+    if(status)status.textContent=error.message||'Impossible d’enregistrer l’image.';
+   }finally{readingSituationImage=false;input.value='';}
+   return;
+  }
   if(input.matches('[data-view-plate],[data-view-cut],[data-view-forces]')){
    if(input.matches('[data-view-plate]')){viewPlate=Number(input.value);viewCut=null;}
    if(input.matches('[data-view-cut]'))viewCut=input.value;
@@ -348,6 +372,16 @@ export function mountBolts(host,project,availableActions=[]){
  };
  host.onclick=async event=>{
   const b=event.target.closest('button');
+  if(b?.hasAttribute('data-clear-situation-image')){
+   const previous=data.situationImage,caption=data.situationCaption;
+   delete data.situationImage;delete data.situationCaption;
+   try{save();passed=false;render();}
+   catch(error){
+    data.situationImage=previous;data.situationCaption=caption;
+    host.querySelector('[role=status]').textContent=error.message;
+   }
+   return;
+  }
   if(b?.dataset.wind){
    const key=b.dataset.wind,action=available.find(a=>a.id===key);
    if(!action)return;
@@ -388,6 +422,7 @@ export function mountBolts(host,project,availableActions=[]){
     else if(lines.length>1)lines.pop();
     data.points=lines.join('\n');passed=false;save();render();return;
    }
+   if(readingSituationImage)throw Error('Attends la fin du chargement de l’image.');
    const p=points();
    if(!passed)throw Error('Valide le contrôle de plausibilité avant l’impression.');
    const all=data.cases.map(c=>results(c,calculate(data,p,c))).join('');
@@ -401,7 +436,7 @@ export function mountBolts(host,project,availableActions=[]){
    tab=previousTab;render();
    const actions=table(['Action','Valeur de référence'],data.actions.map(a=>[a.name,(a.value??'')+' '+(a.unit??'')]));
    const combinations=table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')]));
-   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p><h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+assumptions+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
+   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p>'+situationFigure()+'<h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+assumptions+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
   }catch(error){status.textContent=error.message;}
  };
  render();
