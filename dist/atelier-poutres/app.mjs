@@ -34,11 +34,16 @@ $('shape').append(new Option('Profilé du projet','PROJECT'));
 $('shape').querySelector('[value=PROJECT]').disabled=true;
 $('material').append(new Option('Matière du profilé du projet','project'));
 $('material').querySelector('[value=project]').disabled=true;
+let printRequested=false;
 if(window.parent!==window){
  window.addEventListener('message',event=>{
   if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='sottas-beam-profiles'||!Array.isArray(event.data.records))return;
   projectProfiles=event.data.records;libraryReceived=true;
   if(projectFamilies.includes($('family').value)){fillProfiles();recalculate();}
+  if(params.get('printReport')==='1'&&!printRequested){
+   printRequested=true;
+   $('print').click();
+  }
  });
  window.parent.postMessage({type:'sottas-beam-profiles-ready'},location.origin);
 }

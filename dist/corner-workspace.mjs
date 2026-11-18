@@ -120,7 +120,8 @@ export function mountCornerCalculation(host,project,save){
  let element=elements.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1])??elements[0];
  const studies=structuredClone(project.cornerStudies??{});
  const cases=()=>studies[element.id]??=[];
- let tab=0,active='',message='';
+ const printRequested=location.hash.split('/')[2]==='imprimer';
+ let tab=printRequested?3:0,active='',message='';
  const tabs=['Modèle 3D','Cas et charges','Résultats 3D','Contrôle de plausibilité','Plans et annexes'];
  const action=(name,data)=>'<button type="button" '+data+'>'+name+'</button>';
  const state=()=>cases().find(c=>c.id===active)??cases()[0];
@@ -230,4 +231,8 @@ export function mountCornerCalculation(host,project,save){
   if(error)event.target.querySelector('[role=status]').textContent=error;else render();
  };
  render();
+ if(printRequested){
+  history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
+  requestAnimationFrame(()=>host.querySelector('[data-corner-print]')?.click());
+ }
 }

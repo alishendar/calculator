@@ -565,6 +565,7 @@ window.addEventListener('message',event=>{
  if(!frame||event.source!==frame.contentWindow||event.origin!==location.origin)return;
  if(event.data?.type==='sottas-beam-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(500,event.data.height)+'px';
  if(event.data?.type==='sottas-beam-profiles-ready'){
+  if(location.hash.split('/')[2]==='imprimer')history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
   const records=(current()?.profiles??[]).filter(p=>['isolants-standard','isolants-specifiques','sottas-50'].includes(libraryCategory('profiles',p)));
   event.source.postMessage({type:'sottas-beam-profiles',records},location.origin);
  }
@@ -603,7 +604,7 @@ function embeddedTool(page,p){
   return '<h1>'+tool.title+'</h1><section class="panel"><div class="row between"><h2>Poutres du projet</h2><button class="primary" data-group="elements" data-category="Poutre">Nouvelle poutre</button></div>'+
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
- const query=new URLSearchParams(selected?{lang:window.sottasLanguage,sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{}),...(page==='atelier-ventile'?{sottasAnnexes:'1'}:{})}:{}).toString();
+ const query=new URLSearchParams(selected?{lang:window.sottasLanguage,sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(page==='atelier-poutres'&&location.hash.split('/')[2]==='imprimer'?{printReport:'1'}:{}),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{}),...(page==='atelier-ventile'?{sottasAnnexes:'1'}:{})}:{}).toString();
  const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<h1 class="ventile-heading">'+tool.title+'</h1>':'<h1>'+tool.title+'</h1>';
  return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
@@ -678,7 +679,7 @@ function embeddedTool(page,p){
   }
   if(validatedHost?.isConnected&&list.length)validatedHost.innerHTML='<ul class="list">'+list.map(record=>'<li class="row between calculation-validated"><strong>'+
    esc(record.tool+' · '+record.label)+'</strong><span>Validé le '+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
-   '</span><a href="'+esc(record.href)+'">Ouvrir le calcul</a></li>').join('')+'</ul>';
+   '</span><div class="row"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div></li>').join('')+'</ul>';
  }).catch(()=>{});
  const filters=[...document.querySelectorAll('[data-library-filter]')];
  if(filters.length){

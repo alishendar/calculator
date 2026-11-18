@@ -23,6 +23,7 @@ export function geometryView(project,element){
 
 export function geometryReport(project,element,view,{heading="Géométrie de l’élément",metadata=true}={}){
  const drawing=view?.form.querySelector('.facade-editor > div:nth-child(2)')?.cloneNode(true);
+ drawing?.querySelector('.support-coordinates')?.remove();
  drawing?.querySelector('[data-cut]')?.closest('.pad')?.remove();
  drawing?.querySelectorAll('input,select,button,[role="status"]').forEach(c=>c.remove());
  const u=unit(project),f=view?.read.snapshot().facade;

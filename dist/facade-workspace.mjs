@@ -221,7 +221,8 @@ export function mountCalculation(host,project,availableActions,save){
  let id=facades.find(e=>encodeURIComponent(e.id)===requested)?.id??facades.find(e=>e.id===project.lastFacadeStudy)?.id??facades[0].id;
  const selectedCases={ELU:'',ELS:''};
  let visibleActions=null;
- let step=0,angle=35,effort='4',message='';
+ const printRequested=location.hash.split('/')[2]==='imprimer';
+ let step=printRequested?7:0,angle=35,effort='4',message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const windPressure=a=>a.family==='Vent'&&a.unit==='kN/m²'&&hasValue(a);
@@ -567,4 +568,8 @@ export function mountCalculation(host,project,availableActions,save){
   if(r?.value)host.querySelector('[data-facade-3d]').innerHTML=diagram(r.value,c.state==='ELS'?'ELS':effort,angle,project,viewOptions);
  };
  render();
+ if(printRequested){
+  history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
+  requestAnimationFrame(()=>host.querySelector('[data-print-calculation]')?.click());
+ }
 }
