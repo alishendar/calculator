@@ -52,15 +52,21 @@ export function validationFor(c){
 export function validatedCalculations(project){
  return Object.values(read()).filter(v=>v.project===project).sort((a,b)=>b.date.localeCompare(a.date));
 }
-export const attestationText='J’ai pris connaissance du fait que ce calcul est automatisé et que ses résultats peuvent comporter des erreurs. J’ai vérifié les données, les hypothèses et les résultats par des contrôles de plausibilité indépendants de l’outil. J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.';
-export const attestationCheckbox=(checked=false)=>'<p><label><input required type="checkbox" name="review" '+(checked?'checked':'')+'> '+esc(attestationText)+'</label></p>';
+const attestationParagraphs=[
+ 'J’ai pris connaissance du fait que ce calcul est automatisé et que ses résultats peuvent comporter des erreurs.',
+ 'J’ai vérifié les données, les hypothèses et les résultats par des contrôles de plausibilité indépendants de l’outil.',
+ 'J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.'
+];
+export const attestationText=attestationParagraphs.join(' ');
+export const attestationCheckbox=(checked=false)=>'<label class="attestation-check"><input required type="checkbox" name="review" '+(checked?'checked':'')+'>'+
+ '<span>'+attestationParagraphs.map(text=>'<span>'+esc(text)+'</span>').join('')+'</span></label>';
 
 export function plausibilityMarkup(c){
  if(!c)return '<p>Termine le calcul avant de pouvoir l’attester.</p>';
  const saved=validationFor(c);
- return '<h2>Contrôle de plausibilité</h2><p>'+esc(c.label)+'</p><form data-plausibility>'+
-  attestationCheckbox(Boolean(saved))+'<button type="submit">Enregistrer l’attestation</button><p role="status">'+
-  (saved?'Attestation enregistrée. Le rapport peut être imprimé.':'Enregistre l’attestation pour autoriser l’impression du rapport.')+'</p></form>';
+ return '<div class="attestation-card"><h2>Contrôle de plausibilité</h2><p class="attestation-object">'+esc(c.label)+'</p><form data-plausibility>'+
+  attestationCheckbox(Boolean(saved))+'<div class="attestation-actions"><button class="attestation-save" type="submit">Enregistrer l’attestation</button><p role="status">'+
+  (saved?'Attestation enregistrée.':'Enregistre l’attestation pour autoriser l’impression du rapport.')+'</p></div></form></div>';
 }
 export function savePlausibility(c,form){
  if(!c)return 'Relance le calcul avant de valider.';

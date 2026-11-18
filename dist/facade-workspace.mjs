@@ -437,7 +437,7 @@ export function mountCalculation(host,project,availableActions,save){
    out+=section(tabs[6],resultReport('ELS'));
   }catch(error){out+='<h2>Calcul incomplet</h2><p>'+esc(error.message)+'</p>';}
   const selected=element();
-  printReport(project,'Rapport de calcul · '+label(selected),out+await annexMarkup(project.id,selected.id));
+  printReport(project,'Rapport de calcul · '+label(selected),out+await annexMarkup(project.id,selected.id),{record:selected});
  }
  function render(){
   const content=()=>{
@@ -448,12 +448,12 @@ export function mountCalculation(host,project,availableActions,save){
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
-    case 7:return plausibilityMarkup(plausibility());
+    case 7:return plausibilityMarkup(plausibility())+(validationFor(plausibility())?button('Imprimer le rapport','class="attestation-print" data-print-calculation'):'');
     case 8:return '<div data-facade-annexes></div>';
    }
   };
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
-   '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span>'+button('Imprimer le rapport de calcul','data-print-calculation')+'</div>'+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+[0,1,2,3,4,5,6,8,7].map(i=>button(tabs[i],'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
+   '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span>'+'</div>'+
    '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
   if(step===0)host.querySelector('.panel').append(geometry.form);
   const annexHost=host.querySelector('[data-facade-annexes]');

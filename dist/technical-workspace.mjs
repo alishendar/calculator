@@ -224,7 +224,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Contrôle de plausibilité','Plans et annexes'];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
   signature:JSON.stringify(draft,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value)});
  host.onsubmit=event=>{
@@ -352,13 +352,13 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')]:[]),
    actionPane,casesPane,resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
-   ()=>plausibilityMarkup(attestation()),
-   ()=>'<div data-technical-annexes></div>'
+   ()=>'<div data-technical-annexes></div>',
+   ()=>plausibilityMarkup(attestation())+(validationFor(attestation())?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':'')
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+
    '<section class="panel"><div class="row between"><button type="button" data-back>Retour à la liste</button><strong>'+esc(draft.name||'Nouvelle fiche')+'</strong>'+
-   '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button><button type="button" data-print>Imprimer le rapport</button></div></div>'+
+   '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button></div></div>'+
    '<p role="status"></p>'+content[pane]()+'</section></div>';
   for(const img of host.querySelectorAll('[data-anchor-image]')){
    readImage(anchorFor(img).image).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});

@@ -170,12 +170,12 @@ export function mountCornerCalculation(host,project,save){
    else if(tab===2){
     const select='<label class="field">Cas de charge<select data-corner-selected>'+options(cases().map(c=>[c.id,c.name]),state()?.id)+'</select></label>';
     try{content=select+results(state());}catch(error){content=select+'<p>'+esc(error.message)+'</p>';}
-   }else if(tab===3)content=plausibilityMarkup(plausibility());
+   }else if(tab===3)content=plausibilityMarkup(plausibility())+(validationFor(plausibility())?action('Imprimer le rapport','class="attestation-print" data-corner-print'):'');
    else content='<div data-corner-annex></div>';
   }catch(error){content='<p>'+esc(error.message)+'</p>';}
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+tabs.map((name,i)=>action(name,'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+[0,1,2,4,3].map(i=>action(tabs[i],'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
    '</nav></aside><section class="facade-content"><div class="facade-toolbar"><label>Élément<select data-corner-element>'+options(elements.map(e=>[e.id,label(e)]),element.id)+'</select></label>'+
-   action('Imprimer le rapport de calcul','data-corner-print')+'</div><h1>'+tabs[tab]+'</h1><section class="panel"><p role="status">'+esc(message)+'</p>'+
+   '</div><h1>'+tabs[tab]+'</h1><section class="panel"><p role="status">'+esc(message)+'</p>'+
    '<p>Modèle de barres élastiques 3D à nœuds rigides. Les résultats donnent les efforts et déplacements du modèle.</p>'+content+'</section></section></div>';
   const annex=host.querySelector('[data-corner-annex]');
   if(annex)mountAnnexes(annex,project.id,element.id).catch(error=>{annex.textContent=error.message;});
@@ -210,7 +210,7 @@ export function mountCornerCalculation(host,project,save){
    try{
     const selected=element,geometry=cornerGeometryReport(selected,project),details=cases().map(results).join('');
     const annexes=await annexMarkup(project.id,selected.id);
-    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p><h2>Résultats par cas</h2>'+details+annexes);
+    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p><h2>Résultats par cas</h2>'+details+annexes,{record:selected});
    }catch(error){message=error.message;render();}
    finally{button.disabled=false;}
    return;

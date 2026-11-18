@@ -1,3 +1,4 @@
+import {openReportContent} from './report-opening.mjs';
 import {annexMarkup} from './plan-annexes.mjs';
 import {mountFacade,supportLocks} from './facade-editor.mjs';
 import {facadeModel} from './facade-model.mjs';
@@ -43,25 +44,30 @@ export function geometryReport(project,element,view,{heading="Géométrie de l�
   ...(element.kind==='Verrière'?[['Inclinaison',fmt(element.grid?.slope??0)+'°']]:[]),['Commentaires',element.notes]]):'')+(drawing?.innerHTML??'')+details;
 }
 
-export function printReport(project,title,markup,{showMeta=true}={}){
+export function printReport(project,title,markup,{showMeta=true,record,opening=showMeta}={}){
  const frame=document.createElement('iframe');
  frame.setAttribute('title',title);
  Object.assign(frame.style,{position:'fixed',width:'0',height:'0',border:'0'});
- frame.onload=()=>{
+ frame.onload=async()=>{
   const target=frame.contentWindow;
   target.addEventListener('afterprint',()=>frame.remove(),{once:true});
+  await Promise.allSettled([...target.document.images].map(img=>img.decode()));
   target.focus();
   target.print();
  };
+ const template=document.createElement('template');
+ template.innerHTML=markup;
+ const front=opening?openReportContent(template.content,project,title,record):{front:'',archive:''};
+ if(opening)markup=template.innerHTML;
  frame.srcdoc='<!doctype html><html lang="fr"><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+
- '@page{size:A4;margin:13mm}body{font:10pt Arial,sans-serif;color:#172d35}h1{font-size:21pt;border-bottom:3px solid #bc1327;padding-bottom:9px}h2{font-size:15pt;margin-top:22px}h3{font-size:11pt}h2,h3{break-after:avoid}table{width:100%;border-collapse:collapse;font-size:8.5pt;margin:8px 0 14px}th,td{text-align:left;border-bottom:1px solid #cbd2d5;padding:5px;overflow-wrap:anywhere}th{background:#edf2f4}tr,svg{break-inside:avoid}thead{display:table-header-group}svg{width:100%;height:auto;max-height:155mm}label{font-size:9pt}.report-effort-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm;break-inside:avoid}.report-effort-row svg{display:block;max-height:67mm}.report-effort-row p{font-size:8.5pt;margin:2mm 0 4mm}.facade-profile-plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm}.statics-dimension-scheme{display:block}p,td{white-space:pre-line}*{print-color-adjust:exact}.facade-check-status{display:inline-block;margin-left:.45em;padding:.2em .5em;border-radius:4px;font-size:.75em;white-space:nowrap}.facade-check-status.passed{background:#ddf2e3;color:#245c32}.facade-check-status.pending{background:#fff0d4;color:#734a13}.facade-check-status.failed,.facade-check-failed td{background:#fde3e4;color:#8b1827;font-weight:700;print-color-adjust:exact}</style><body><b>SOTTAS SA · STATIQUE</b><h1>'+esc(title)+'</h1>'+
+ '@page{size:A4;margin:13mm}body{font:10pt Arial,sans-serif;color:#172d35}h1{font-size:21pt;border-bottom:3px solid #bc1327;padding-bottom:9px}h2{font-size:15pt;margin-top:22px}h3{font-size:11pt}h2,h3{break-after:avoid}table{width:100%;border-collapse:collapse;font-size:8.5pt;margin:8px 0 14px}th,td{text-align:left;border-bottom:1px solid #cbd2d5;padding:5px;overflow-wrap:anywhere}th{background:#edf2f4}tr,svg{break-inside:avoid}thead{display:table-header-group}svg{width:100%;height:auto;max-height:155mm}label{font-size:9pt}.report-effort-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm;break-inside:avoid}.report-effort-row svg{display:block;max-height:67mm}.report-effort-row p{font-size:8.5pt;margin:2mm 0 4mm}.facade-profile-plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm}.statics-dimension-scheme{display:block}p,td{white-space:pre-line}*{print-color-adjust:exact}.facade-check-status{display:inline-block;margin-left:.45em;padding:.2em .5em;border-radius:4px;font-size:.75em;white-space:nowrap}.facade-check-status.passed{background:#ddf2e3;color:#245c32}.facade-check-status.pending{background:#fff0d4;color:#734a13}.facade-check-status.failed,.facade-check-failed td{background:#fde3e4;color:#8b1827;font-weight:700;print-color-adjust:exact}</style><body>'+front.front+'<b>SOTTAS SA · STATIQUE</b><h1>'+esc(title)+'</h1>'+
  (showMeta?'<p>'+esc([project.number,project.name,project.revision,project.author].filter(Boolean).join(' · '))+'<br>'+
-  esc(new Date().toLocaleDateString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>':'')+markup+'</body></html>';
+  esc(new Date().toLocaleDateString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>':'')+markup+front.archive+'</body></html>';
  document.body.append(frame);
 }
 
 export async function printGeometry(project,element){
  const view=['Panneau de façade','Verrière'].includes(element.kind)?geometryView(project,element):null;
  const angle=element.corner?(await import('./corner-workspace.mjs')).cornerGeometryReport(element,project):'';
- printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view)+angle+await annexMarkup(project.id,element.id));
+ printReport(project,'Rapport de géométrie · '+label(element),geometryReport(project,element,view)+angle+await annexMarkup(project.id,element.id),{record:element});
 }

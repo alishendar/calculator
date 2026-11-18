@@ -81,7 +81,7 @@
 #geometry-page .corner-face[data-corner-face="B"] .facade-visualization{grid-row:2}
 #geometry-page .corner-face[data-corner-face="A"] .facade-settings{grid-row:3}
 #geometry-page .corner-face[data-corner-face="B"] .facade-settings{grid-row:4}}
-@media(max-width:460px){[data-corner-geometry] .corner-dimensions{grid-template-columns:1fr}}</style></head>
+@media(max-width:460px){[data-corner-geometry] .corner-dimensions{grid-template-columns:1fr}}</style><link rel="stylesheet" href="attestation.css"></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -109,7 +109,7 @@ const projectFields=[
  input('name','Nom de l’affaire','text',req),input('number','N° d’affaire'),input('revision','Révision'),input('date','Date','date'),
  input('address','Adresse du chantier'),input('location','Localité'),input('altitude','Altitude du site (m)','number'),
  input('client','Maître d’ouvrage'),input('engineer','Ingénieur / bureau'),input('author','Auteur de l’étude'),
- input('notes','Hypothèses et notes','textarea')
+ input('revisionNotes','Modifications de la révision','textarea'),input('notes','Hypothèses et notes','textarea')
 ];
 const schemas={
  actions:{title:'Actions',single:'Action',fields:[
@@ -254,7 +254,7 @@ function recordSnapshot(record){
  const copy=structuredClone(record);delete copy.history;return copy;
 }
 function recordVersionButtons(group,r){
- return '<div class="row">'+[...(group==='elements'?[['print','Imprimer le rapport']]:[]),['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-record-group="'+group+'" data-record-mode="'+mode+'" data-record-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
+ return '<div class="row">'+[['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-record-group="'+group+'" data-record-mode="'+mode+'" data-record-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
 }
 function showRecordHistory(group,id){
  const active=current()?.[group].find(r=>r.id===id);
@@ -578,7 +578,9 @@ window.addEventListener('message',async event=>{
   let result;
   try{
    const {annexMarkup}=await import('./plan-annexes.mjs');
-   result={markup:await annexMarkup(project.id,element)};
+   const reportProject=Object.fromEntries(['name','number','revision','date','address','location','client','engineer','author','coverImage','revisionDate','revisionNotes','reportRevisionHistory'].map(key=>[key,project[key]]));
+   const record=project.elements.find(e=>e.id===element);
+   result={markup:await annexMarkup(project.id,element),reportProject,record};
   }catch(error){result={error:error.message};}
   if(frame===$('sottas-ventile-frame')&&project.id===current()?.id)
    event.source.postMessage({type:'sottas-annex-print-result',request:event.data.request,...result},event.origin);
@@ -601,12 +603,12 @@ function embeddedTool(page,p){
    (rows?'<ul class="list">'+rows+'</ul>':'<p>Aucune poutre dans ce projet.</p>')+'</section>';
  }
  const query=new URLSearchParams(selected?{sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{}),...(page==='atelier-ventile'?{sottasAnnexes:'1'}:{})}:{}).toString();
- const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<div class="row between ventile-heading"><h1>'+tool.title+'</h1><button type="button" data-print-beam>Imprimer le rapport</button></div>':'<h1>'+tool.title+'</h1>';
+ const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<h1 class="ventile-heading">'+tool.title+'</h1>':'<h1>'+tool.title+'</h1>';
  return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
   (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
   '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
   (selected?(page==='atelier-ventile'?'<div class="technical-workspace atelier-record"><nav aria-label="Façades ventilées">'+
-    '<button type="button" data-ventile-tab="calculation" aria-current="page">Calcul</button><button type="button" data-ventile-tab="annexes">Plans et annexes</button></nav><div style="min-width:0">'+
+    '<button type="button" data-ventile-tab="calculation" aria-current="page">Calcul</button><button type="button" data-ventile-tab="annexes">Plans et annexes</button><button type="button" data-ventile-tab="review">Contrôle de plausibilité</button></nav><div style="min-width:0">'+
     '<div id="ventile-calculation" class="atelier-embed"><iframe id="sottas-ventile-frame" data-annex-element="'+esc(selected.id)+'" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'+
     '<section id="ventile-annexes" class="panel" hidden></section></div></div>':
     '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'):'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
@@ -659,6 +661,7 @@ function embeddedTool(page,p){
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
+ import('./tool-manuals.mjs').then(({mountToolManual})=>{if(route()===page)mountToolManual($('main'),page);});
  const validatedHost=$('validated-calculations');
  const controlRows=[...$('main').querySelectorAll('[data-control-element]')];
  if(p&&(validatedHost||controlRows.length))import('./plausibility.mjs').then(async ({validatedCalculations,currentValidations})=>{
@@ -1144,7 +1147,7 @@ async function openEditor(group,id,category,mode){
  if(specificProfile&&!manualProfile){
   location.hash='#profils/isolants-specifiques/'+(id?encodeURIComponent(id):'new');return;
  }
- const old=mode==='duplicate'?{...original,name:'',definedAt:''}:original;
+ const old=mode==='version'?{...original,revisionNotes:''}:mode==='duplicate'?{...original,name:'',definedAt:''}:original;
  const s=schemas[group],form=$('edit-form');
  const defaultKind=group==='elements'?category:libraryTabs.find(t=>t[0]===category)?.[3];
  const profileCategory=category??(old&&libraryCategory(group,old));
@@ -1159,12 +1162,13 @@ async function openEditor(group,id,category,mode){
  const facadeEditor=group==='elements'&&!cornerEditor?await import('./facade-editor.mjs'):null;
  const fullPage=group==='elements'||group==='fills';
  const editorFields=group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée',cornerKind].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))):s.fields;
+ if(group==='elements'&&(mode==='version'||old?.history?.length))editorFields.push(input('revisionNotes','Modifications de cette version','textarea'));
  let terms='';
  if(group==='combos'){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType?'<button type="button" data-print-geometry>Imprimer le rapport enregistré</button>':''):'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
@@ -1194,7 +1198,7 @@ async function openEditor(group,id,category,mode){
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
   const record={...old,id:mode==='duplicate'?uid():id??uid()};
   if(mode==='duplicate')delete record.history;
-  if(mode==='version')record.history=[...(original.history??[]),recordSnapshot(original)];
+  if(mode==='version'){record.history=[...(original.history??[]),recordSnapshot(original)];record.revisionDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());}
   if(elementType)record.kind=elementType;
   if(category&&group!=='elements')record.category=category;
   if(manualProfile)record.insulatedInput='manual';
@@ -1296,6 +1300,7 @@ $('main').addEventListener('click',e=>{
   for(const tab of button.closest('nav').querySelectorAll('button')){
    if(tab===button)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
   }
+  if(button.dataset.ventileTab==='review')frame.contentWindow.postMessage({type:'sottas-open-review'},new URL(frame.src).origin);
   if(show&&!annex.dataset.mounted)import('./plan-annexes.mjs').then(({mountAnnexes})=>
    mountAnnexes(annex,project.id,frame.dataset.annexElement)).then(()=>{annex.dataset.mounted='true';}).catch(error=>{
     if(annex.isConnected)annex.textContent='Impossible de charger les annexes. '+error.message;
@@ -1368,10 +1373,20 @@ $('main').addEventListener('submit',async e=>{
   }catch(error){output.textContent=error.message;}
   return;
  }
- if(changeProject(p=>Object.assign(p,data))){render();$('project-form').querySelector('[role=status]').textContent='Fiche enregistrée.'}
+ if(changeProject(p=>{
+  if(String(p.revision??'').trim()!==String(data.revision??'').trim()){
+   p.reportRevisionHistory=[...(p.reportRevisionHistory??[]),{revision:p.revision,date:p.date,revisionDate:p.revisionDate,revisionNotes:p.revisionNotes}];
+   data.revisionDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());
+  }
+  Object.assign(p,data);
+ })){render();$('project-form').querySelector('[role=status]').textContent='Fiche enregistrée.'}
  else output.textContent=storageError;
 });
 addEventListener('hashchange',()=>{if(!$('geometry-page').hidden){$('editor').append($('edit-form'));$('geometry-page').hidden=true}render()});
 render();
 })();
+</script><script type="module">
+import {localizeTool} from './tool-manuals.mjs';
+localizeTool(document.querySelector('main'));
+localizeTool(document.querySelector('#editor'));
 </script></body></html>

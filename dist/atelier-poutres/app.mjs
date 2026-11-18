@@ -1,3 +1,5 @@
+import {localizeTool,mountToolManual} from '../tool-manuals.mjs';
+import {installReportOpening,localReportContext} from '../report-opening.mjs';
 import {aluminium} from './materials.mjs';
 import {installBeamCombinations,modelForBeamCase,characteristicBeamModel} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
@@ -165,7 +167,7 @@ function loadComponents(){
 let beamCheck=null;
 function renderBeamPlausibility(){
  const saved=validationFor(beamCheck);
- $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" data-validated-print>Imprimer la note</button>':'');
+ $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" class="attestation-print" data-validated-print>Imprimer la note de calcul</button>':'');
  $('beam-print-validation').textContent=saved?attestationText+' Attestation enregistrée le '+new Date(saved.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'';
  document.body.classList.toggle('beam-plausibility-validated',Boolean(saved));
 }
@@ -361,7 +363,11 @@ $('print').addEventListener('click',async ()=>{
   if(!validationFor(beamCheck))return;
   const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);
   sections.forEach(d=>d.open=true);
-  const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
+  const main=document.querySelector('.beam-layout main');
+  const {project,record}=localReportContext(annexProject==='local'?null:annexProject,annexElement);
+  installReportOpening(main,project,'Note de calcul · Poutre'+(params.get('elementLabel')?' · '+params.get('elementLabel'):''),record);
+  await Promise.allSettled([...main.querySelectorAll('.report-opening img')].map(img=>img.decode()));
+  const restore=()=>{main.querySelectorAll(':scope > .report-opening,:scope > [data-report-opening-style]').forEach(el=>el.remove());sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
   window.addEventListener('afterprint',restore,{once:true});
   window.print();
  }catch(error){toast('Impression interrompue. '+error.message);}
@@ -371,3 +377,6 @@ put('catalog-count',`${Object.keys(profiles).length} sections proposées : ${Obj
 const checks=referenceChecks();put('validation-summary',`${checks.filter(c=>c.pass).length}/${checks.length} contrôles de référence exécutés à l’ouverture : cas du cours, charge centrale, charge répartie, charges partielles C4 p.170, poutre continue, flexion Y, angles, contraintes et vérifications SIA EE. ${checks.every(c=>c.pass)?'Tous concordent avec les solutions de référence.':'Échec de contrôle : résultats à examiner.'}`);
 if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);
 populate(state);
+
+mountToolManual(document.querySelector('.beam-layout main'),'atelier-poutres');
+localizeTool(document.querySelector('.beam-layout'));
