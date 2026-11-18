@@ -210,7 +210,11 @@ export function mountThermal(host,project){
  let tab=0;
  const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes'];
  const study=()=>records[element.id]??={values:{},details:[]};
- const general=()=>study().general??={number:element.name??'',name:element.elementName??'',location:element.facade??'',type:''};
+ const general=()=>{
+  const data=study().general??={number:element.name??'',name:element.elementName??'',location:element.facade??'',type:''};
+  if(typeof data.location!=='string'||data.location==='[object Object]')data.location='';
+  return data;
+ };
  const uLabel=()=>elementTypes[general().type]?.[1]??'U global';
  const persist=()=>{
   try{localStorage.setItem(storage,JSON.stringify(records));return true;}
@@ -285,10 +289,16 @@ export function mountThermal(host,project){
  }
  function balanceSummary(g,balance,interactive=false){
   const complete=Number.isFinite(balance.u);
+  const limit=number(general().uLimit);
+  const validLimit=Number.isFinite(limit)&&limit>0;
+  const meets=complete&&validLimit&&balance.u<=limit;
+  const verdict=validLimit?(complete?(meets?'Exigence satisfaite':'Exigence non satisfaite'):'Contrôle en attente du bilan complet'):'Exigence à renseigner';
+  const verdictColor=complete&&validLimit?(meets?'#1e5834':'#8f2420'):'#633f10';
   const missing=balance.rows.filter(row=>!Number.isFinite(row.term));
   return '<div class="thermal-balance" style="padding:12px 16px;border:1px solid #bccdd1;background:#edf3f5;break-inside:avoid">'+
    '<p style="margin:0;font-size:1.2em"><strong>'+uLabel()+' · '+(complete?fmt(balance.u,3)+' W/(m²·K)':'À compléter')+'</strong></p>'+
    '<p>Surface de référence '+fmt(g.area,3)+' m²</p>'+
+   '<p style="color:'+verdictColor+'"><strong>'+verdict+'</strong>'+(validLimit?' · Maximum exigé '+fmt(limit,4)+' W/(m²·K)':'')+'</p>'+
    (missing.length?'<p>Contributions à compléter · '+missing.length+'</p><ul>'+missing.map(row=>
     '<li>'+(interactive?'<button type="button" class="compact" data-missing-row="'+esc(row.id)+'">'+esc(row.label)+'</button>':esc(row.label))+
     ' · '+(row.kind==='edge'?'renseigner ψ ou confirmer que la jonction est déjà incluse':row.mode?'renseigner le coefficient':'choisir le mode et renseigner le coefficient')+'</li>').join('')+'</ul>':'')+
@@ -313,7 +323,8 @@ export function mountThermal(host,project){
    const info=general();
    content='<div class="form-grid" data-thermal-general>'+field('number','Numéro',info.number,'text')+field('name','Nom',info.name,'text')+
     field('location','Façade / niveau',info.location,'text')+
-    '<label class="field">Type d’élément<select name="type">'+options([['','Choisir'],...Object.entries(elementTypes).map(([key,[name,u]])=>[key,name+' · '+u])],info.type)+'</select></label></div>'+
+    '<label class="field">Type d’élément<select name="type">'+options([['','Choisir'],...Object.entries(elementTypes).map(([key,[name,u]])=>[key,name+' · '+u])],info.type)+'</select></label>'+
+    field('uLimit','Valeur U maximale exigée (W/(m²·K))',info.uLimit)+'</div>'+
     '<p class="muted">Fenêtres et portes : Uf pour les cadres et ψ pour les jonctions. Façade : Uf ou ψ équivalent justifié pour les profilés.</p>';
   }
   if(tab===1)content='<p>Surface projetée · '+fmt(g.area,3)+' m²</p>'+
@@ -458,7 +469,7 @@ export function mountThermal(host,project){
     }));
     const info=general();
     printReport(project,'Étude thermique · '+title(element),'<h2>Données générales</h2>'+
-     table(['Numéro','Nom','Façade / niveau','Type','Résultat'],[[info.number,info.name,info.location,elementTypes[info.type]?.[0]??'À préciser',uLabel()]])+
+     table(['Numéro','Nom','Façade / niveau','Type','Maximum exigé (W/(m²·K))'],[[info.number,info.name,info.location,elementTypes[info.type]?.[0]??'À préciser',number(info.uLimit)>0?fmt(number(info.uLimit),4):'—']])+
      '<h2>Élément et géométrie</h2>'+g.diagram+
      '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p>'+references.join('')+annex,{record:element});
    }catch(error){const status=host.querySelector('[data-thermal-status]');if(status)status.textContent=error.message;}
