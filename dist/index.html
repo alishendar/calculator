@@ -24,6 +24,7 @@
 .ventile-workspace nav button[aria-current]{background:#087a80}
 .ventile-workspace>div{padding:clamp(10px,1.5vw,24px)}
 .ventile-workspace .atelier-embed{margin-top:0}
+.glazing-acoustics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -263,8 +264,12 @@ function summary(group,r,p){
  if(group==='profiles')return [r.kind,r.material,r.revision&&'Rév. '+r.revision].filter(Boolean).join(' · ');
  if(group==='fills'){
   const mass=r.glassMass==null||r.glassMass===''?NaN:Number(r.glassMass);
-  const surfaceMass=Number.isFinite(mass)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(mass)+' kg/m²':'';
-  return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass].filter(Boolean).join(' · ');
+  const format=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
+  const surfaceMass=Number.isFinite(mass)?format.format(mass)+' kg/m²':'';
+  const {ug,solar}=r.performances?.values??{};
+  return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass,
+   Number.isFinite(ug)&&'Ug '+format.format(ug)+' W/m²·K',
+   Number.isFinite(solar)&&'g '+format.format(solar)+' %'].filter(Boolean).join(' · ');
  }
  if(['Poutre','Façade ventilée'].includes(r.kind))return [r.kind,r.orientation,r.definedAt].filter(Boolean).join(' · ');
  if(r.corner)return [r.kind,displayMm(r.corner.widthA,p)+' / '+displayMm(r.corner.widthB,p)+' '+(lengthUnit(p)??'mm'),r.corner.angle+'°'].join(' · ');
@@ -1306,9 +1311,14 @@ function mountGlazing(form,old){
   return {slices,thickness,glassMass,glazing:{count:n,panes:p,gaps:g}};
  }
 
- const performanceFields=[['ug','Ug (W/m²·K)',null],['solar','Facteur solaire g (%)',100],['light','Transmission lumineuse (%)',100],['rw','Rw (dB)',null]];
+ const performanceField=(key,label,{min,max}={})=>'<label class="field">'+label+
+  '<input type="number" step="any" '+(min==null?'':'min="'+min+'" ')+(max==null?'':'max="'+max+'" ')+'data-perf="'+key+'"></label>';
  const panel=document.createElement('fieldset');
- panel.innerHTML='<legend>Performances documentées</legend><p class="muted">Reportez les valeurs pour cette composition depuis <a href="https://calumen.com/" target="_blank" rel="noopener">Calumen</a>, glaCE ou une fiche fabricant.</p><div class="form-grid">'+performanceFields.map(([key,label,max])=>'<label class="field">'+label+'<input type="number" min="0" step="any" '+(max?'max="'+max+'" ':'')+'data-perf="'+key+'"></label>').join('')+'<label class="field wide">Source / référence du rapport<input data-perf-source></label></div><p role="status" data-perf-status></p>';
+ panel.innerHTML='<legend>Performances documentées</legend><p class="muted">Reportez les valeurs pour cette composition depuis <a href="https://calumen.com/" target="_blank" rel="noopener">Calumen</a>, glaCE ou une fiche fabricant.</p><div class="form-grid">'+
+  performanceField('ug','Ug (W/m²·K)',{min:0})+performanceField('solar','Facteur solaire g (%)',{min:0,max:100})+
+  performanceField('light','Transmission lumineuse (%)',{min:0,max:100})+
+  '<div class="glazing-acoustics">'+performanceField('rw','Rw (dB)',{min:0})+performanceField('c','C (dB)')+performanceField('ctr','Ctr (dB)')+'</div>'+
+  '<label class="field wide">Source / référence du rapport<input data-perf-source></label></div><p role="status" data-perf-status></p>';
  host.append(panel);
  const source=panel.querySelector('[data-perf-source]'), inputs=[...panel.querySelectorAll('[data-perf]')];
  const signature=glazing=>JSON.stringify(glazing);
