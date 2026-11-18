@@ -1,12 +1,14 @@
 import {esc,fmt,table,printReport} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
-const areas={8:36.6,10:58,12:84.3,14:115,16:157,18:192,20:245,22:303,24:353,27:459,30:561};
-const grades={'4.6':400,'5.6':500,'8.8':800,'10.9':1000};
+const areas={3:5.03,'3.5':6.78,4:8.78,5:14.2,6:20.1,7:28.9,8:36.6,10:58,12:84.3,14:115,16:157,18:192,20:245,22:303,24:353,27:459,30:561};
+const grades={'4.6':400,'5.6':500,'8.8':800,'10.9':1000,'A2-50':500,'A2-70':700,'A2-80':800,'A4-50':500,'A4-70':700,'A4-80':800};
+const diameters=Object.keys(areas).sort((a,b)=>Number(a)-Number(b));
+const stainless=grade=>grade.startsWith('A');
 const sampleCase={name:'ELU 1',vx:12,vy:0,x:80,y:110,m:0,t:0};
 const dimensions=[['width','Largeur (mm)'],['height','Hauteur (mm)']];
 const loads=[['vx','Vx (kN)'],['vy','Vy (kN)'],['x','Application X (mm)'],['y','Application Y (mm)'],['m','Mz additionnel (kN·m)'],['t','Traction par vis (kN)']];
-const assumptions='<p>Assemblage acier–acier, vis non précontraintes à tête non fraisée, un plan de cisaillement. Répartition élastique du cisaillement dans le plan, avec vis de même raideur. Traction par vis saisie directement. Résistance des vis selon EN 1993-1-8:2005, tableau 3.4. Contrôles des tôles, des perçages et de l’effet de levier à effectuer séparément.</p>';
+const assumptions='<p>Assemblage acier–acier, vis non précontraintes à tête non fraisée, un plan de cisaillement. Répartition élastique du cisaillement dans le plan, avec vis de même raideur. Traction par vis saisie directement. Résistances selon EN 1993-1-8:2005 pour l’acier carbone. Pour l’inox ISO 3506-1, calcul avec α = 0,5 sur filet et 0,6 sur tige selon EN 1993-1-4 (approche 2006). Vérifie le domaine d’application et la fiche du produit, en particulier pour les petits diamètres. Contrôles des tôles, des perçages et de l’effet de levier à effectuer séparément.</p>';
 
 export function calculate(d,points,c){
  const diameter=Number(d.diameter),area=areas[diameter],fu=grades[d.grade],gamma=d.gamma;
@@ -20,7 +22,9 @@ export function calculate(d,points,c){
  const polar=arms.reduce((sum,[x,y])=>sum+x*x+y*y,0);
  const moment=c.m*1000+(c.x-cx)*c.vy-(c.y-cy)*c.vx;
  if(!polar&&moment)throw Error('Le moment exige plusieurs vis dans ce modèle.');
- const vr=fu*(d.thread?(fu===1000?.5:.6)*area:.6*Math.PI*diameter**2/4)/gamma/1000,tr=.9*fu*area/gamma/1000;
+ const alpha=d.thread&&(stainless(d.grade)||d.grade==='10.9')?.5:.6;
+ const shearArea=d.thread?area:Math.PI*diameter**2/4;
+ const vr=fu*alpha*shearArea/gamma/1000,tr=.9*fu*area/gamma/1000;
  const rows=arms.map(([x,y],i)=>{
   const vx=c.vx/n-(polar?moment*y/polar:0),vy=c.vy/n+(polar?moment*x/polar:0),v=Math.hypot(vx,vy);
   return {i,vx,vy,v,ratio:Math.max(v/vr,c.t/tr,v/vr+c.t/(1.4*tr))};
@@ -55,7 +59,7 @@ export function mountBolts(host,project){
     p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="10" fill="'+(i===worst.i?'#ac2036':'#355966')+'"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" fill="white" font-size="11">'+(i+1)+'</text>';}).join('')+
     (lx>0&&ly>0&&lx<w+50&&ly<h+50?'<circle cx="'+lx+'" cy="'+ly+'" r="4" fill="#af5900"><title>Point d’application</title></circle>':'')+'</svg>'+
     '<p><strong>Vis dimensionnante '+(worst.i+1)+' · '+fmt(worst.ratio*100,1)+' %</strong></p>'+results(c,r)+
-    '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],Object.keys(areas).flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
+    '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],diameters.flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
      try{return [[diameter,grade,fmt(Math.max(...data.cases.flatMap(load=>calculate({...data,diameter,grade},p,load).rows.map(v=>v.ratio)))*100,1)+' %']];}catch{return [];}
     })))+'</details>';
   }catch(error){out.textContent=error.message;}
@@ -64,7 +68,7 @@ export function mountBolts(host,project){
   const c=data.cases[active];
   host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor"><section class="panel"><h2>Géométrie et visserie</h2>'+
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
-   select('diameter','Diamètre métrique à pas gros',Object.keys(areas))+select('grade','Classe',Object.keys(grades))+field('gamma','γM2',data.gamma)+
+   select('diameter','Diamètre métrique à pas gros',diameters)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
    '<label class="check"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div>'+
    '<label class="field">Coordonnées X Y (mm) · une vis par ligne<textarea data-key="points" rows="5">'+esc(data.points)+'</textarea></label>'+
    '<h2>Cas ELU</h2><div class="row"><select data-case aria-label="Cas ELU">'+data.cases.map((v,i)=>'<option value="'+i+'"'+(i===active?' selected':'')+'>'+esc(v.name)+'</option>').join('')+
