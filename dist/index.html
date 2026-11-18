@@ -43,9 +43,17 @@
 .calculation-review article{border-top:1px solid #d9b779;padding:12px 0}
 .calculation-stale .validation-label{color:#754a13}
 .list .distribution-entry{padding:0}
-.distribution-versions{padding:5px 12px 10px;color:#224731}
+.distribution-versions{padding:2px 12px 6px;color:#224731;font-size:11px}
 .distribution-versions summary{cursor:pointer;font-weight:600}
+.distribution-versions ol{list-style:none;padding:0;margin:4px 0 0}
 .distribution-versions li{padding:4px 0;border:0}
+.distribution-versions ol>li{position:relative;border-top:1px solid #c6dbcc}
+.version-heading,.version-delivery{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.version-heading>time{color:var(--muted)}
+.version-delivery .distribution-group{flex-wrap:wrap}
+.version-delivery input:not([type=checkbox]){width:auto;padding:2px 4px;font-size:inherit;margin:0}
+.version-delivery input[type=text]{width:min(24ch,100%)}
+.distribution-versions [data-distribution-status]{position:static}
 .condensation-table{font-variant-numeric:tabular-nums}
 .condensation-table caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 .condensation-stage th{background:#ebeff2;padding-block:6px}
@@ -914,8 +922,15 @@ function embeddedTool(page,p){
   const stale=review.filter(record=>!record.current);
   const list=currentValidations(p,actions,studies,siaSignature).filter(record=>!stale.some(old=>old.tool===record.tool&&old.id===record.id));
   const reasons=record=>'<ul>'+record.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>';
-  const history=records=>'<ul>'+records.map(record=>'<li>'+esc(record.tool+' · '+record.label)+' · Validation du '+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
-   (Object.entries(record.distribution??{}).some(([,on])=>on)?' · Diffusion : '+esc(Object.entries(record.distribution).filter(([,on])=>on).map(([key])=>({chef:'CdP',rt:'RT',dessin:'Dessinateur',externe:'Externe',dt:'Visa DT',archi:'Visa architecte',ingenieur:'Visa ingénieur spécialisé'})[key]).join(', ')):'')+'</li>').join('')+'</ul>';
+  const recipients={chef:'CdP',rt:'RT',dessin:'Dessinateur',externe:'Externe',dt:'Visa DT',archi:'Visa architecte',ingenieur:'Visa ingénieur spécialisé'};
+  const history=records=>'<ul>'+records.map(record=>{
+   const d=record.distribution??{};
+   const delivery=Object.keys(recipients).filter(key=>d[key]).map(key=>recipients[key]);
+   const entries=[delivery.length?'Diffusion : '+delivery.join(', '):'',d.sentInternalDate?'Envoi interne le '+d.sentInternalDate:'',
+    d.sentExternalDate?'Envoi externe le '+d.sentExternalDate:'',d.note].filter(Boolean);
+   return '<li>'+esc(record.tool+' · '+record.label)+' · Validation du '+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
+    (entries.length?' · '+esc(entries.join(' · ')):'')+'</li>';
+  }).join('')+'</ul>';
   const reviewHost=$('calculation-review');
   const archived=review.flatMap(record=>record.history??[]);
   if(reviewHost?.isConnected&&(stale.length||archived.length)){
@@ -949,14 +964,26 @@ function embeddedTool(page,p){
   if(validatedHost?.isConnected&&list.length){
    const checkbox=(record,key,label,external=false)=>'<label class="distribution-check"><input type="checkbox" data-distribution="'+key+'"'+
     (key==='chef'?' aria-label="Chef de projet"':'')+(record.distribution?.[key]?' checked':'')+(external?' data-external-approval'+(record.distribution?.externe?'':' disabled'):'')+'> '+esc(siteText(label))+'</label>';
-   const versionRows=record=>{
+   const versionRows=(record,index)=>{
     const versions=[...(record.history??[]),record];
-    return '<details class="distribution-versions"><summary>Version '+versions.length+' · Voir les versions et corrections</summary><ol>'+
+    return '<details class="distribution-versions"><summary>Versions · V'+versions.length+'</summary><ol>'+
      versions.map((version,i)=>{
       const previous=versions[i-1];
       const changes=previous?.changes??previous?.reviewChanges??[];
-      return '<li><strong>Version '+(i+1)+(i===versions.length-1?' · Validée':' · Remplacée')+'</strong>'+
-       history([version])+(i&&changes.length?'<ul>'+changes.map(change=>'<li>'+esc(change)+'</li>').join('')+'</ul>':
+      const current=i===versions.length-1;
+      const field=(key,label,type,max='')=>'<label>'+label+' <input data-distribution="'+key+'" type="'+type+'" value="'+
+       esc(version.distribution?.[key]??'')+'"'+max+'></label>';
+      return '<li data-distribution-record="'+index+'" data-distribution-version="'+(current?'current':i)+'">'+
+       '<div class="version-heading"><strong>V'+(i+1)+' · '+(current?'Validée':'Remplacée')+'</strong>'+
+       '<time datetime="'+esc(version.date)+'">'+esc(new Date(version.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich',dateStyle:'short',timeStyle:'short'}))+'</time></div>'+
+       '<div class="version-delivery"><div class="distribution-group" role="group" aria-label="Envoi interne"><span>Interne</span>'+
+       checkbox(version,'chef','CdP')+checkbox(version,'rt','RT')+checkbox(version,'dessin','Dessinateur')+
+       field('sentInternalDate','Date','date')+'</div><div class="distribution-group" role="group" aria-label="Envoi externe">'+
+       checkbox(version,'externe','Envoyé en externe')+field('sentExternalDate','Date','date')+
+       '</div><div class="distribution-group" role="group" aria-label="Visas"><span>Visa</span>'+checkbox(version,'dt','DT',true)+
+       checkbox(version,'archi','Architecte',true)+checkbox(version,'ingenieur','Ingénieur spécialisé',true)+'</div>'+
+       field('note','Note','text',' maxlength="1000"')+'</div><p data-distribution-status role="status"></p>'+
+       (changes.length?'<details><summary>Corrections · '+changes.length+'</summary><ul>'+changes.map(change=>'<li>'+esc(change)+'</li>').join('')+'</ul></details>':
         i?'<p>Détail des corrections indisponible pour cette ancienne validation.</p>':'')+'</li>';
      }).join('')+'</ol></details>';
    };
@@ -965,7 +992,7 @@ function embeddedTool(page,p){
     '</time><div class="distribution-fields"><div class="distribution-group" role="group" aria-label="Envoyé par e-mail"><span>E-mail</span>'+checkbox(record,'chef','CdP')+checkbox(record,'rt','RT')+checkbox(record,'dessin','Dessinateur')+
     '</div><div class="distribution-group">'+checkbox(record,'externe','Envoyé en externe')+'</div>'+
     '<div class="distribution-group" role="group" aria-label="Validé par"><span>Visa</span>'+checkbox(record,'dt','DT',true)+checkbox(record,'archi','Architecte',true)+checkbox(record,'ingenieur','Ingénieur spécialisé',true)+
-    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a data-overview-print href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></div>'+versionRows(record)+'</li>').join('')+'</ul>';
+    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a data-overview-print href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></div>'+versionRows(record,i)+'</li>').join('')+'</ul>';
    validatedHost.onclick=event=>{
     const link=event.target.closest('[data-overview-print]');
     if(!link)return;
@@ -978,15 +1005,28 @@ function embeddedTool(page,p){
     if(!input.dataset.distribution)return;
     const row=input.closest('[data-distribution-record]');
     const status=row.querySelector('[data-distribution-status]');
-    if(!saveDistribution(list[Number(row.dataset.distributionRecord)],input.dataset.distribution,input.checked)){
-     input.checked=!input.checked;
+    const record=list[Number(row.dataset.distributionRecord)];
+    const key=input.dataset.distribution;
+    const index=row.dataset.distributionVersion??'current';
+    const version=index==='current'?record:record.history?.[Number(index)];
+    const checkbox=input.type==='checkbox';
+    const value=checkbox?input.checked:input.value;
+    if(!version||!saveDistribution(record,key,value,version)){
+     if(checkbox)input.checked=!input.checked;
+     else input.value=version?.distribution?.[key]??'';
      status.textContent='Impossible d’enregistrer le suivi.';
      return;
     }
     status.textContent='';
-    if(input.dataset.distribution==='externe')for(const approval of row.querySelectorAll('[data-external-approval]')){
-     approval.disabled=!input.checked;
-     if(!input.checked)approval.checked=false;
+    (version.distribution??={})[key]=value;
+    if(key==='externe'&&!value)for(const approval of ['dt','archi','ingenieur'])delete version.distribution[approval];
+    for(const peer of row.closest('.distribution-entry').querySelectorAll('[data-distribution-record]')){
+     if((peer.dataset.distributionVersion??'current')!==index)continue;
+     if(checkbox){const field=peer.querySelector('[data-distribution="'+key+'"]');if(field)field.checked=value;}
+     if(key==='externe')for(const approval of peer.querySelectorAll('[data-external-approval]')){
+      approval.disabled=!value;
+      if(!value)approval.checked=false;
+     }
     }
    };
   }

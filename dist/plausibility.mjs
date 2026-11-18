@@ -238,15 +238,24 @@ export function plausibilityMarkup(c){
 }
 const internalRecipients=['chef','rt','dessin'];
 const externalApprovals=['dt','archi','ingenieur'];
-export function saveDistribution(record,key,checked){
- if(![...internalRecipients,'externe',...externalApprovals].includes(key))return false;
+export function saveDistribution(record,key,value,version=record){
+ const flags=[...internalRecipients,'externe',...externalApprovals];
+ const dateFields=['sentInternalDate','sentExternalDate'];
+ if(!flags.includes(key)&&!dateFields.includes(key)&&key!=='note')return false;
  const records=read(),saved=records[id(record)];
- if(!saved||saved.signature!==record.signature||saved.context!==record.context)return false;
- const distribution={...saved.distribution};
+ const matches=item=>item&&item.signature===version.signature&&item.context===version.context&&item.date===version.date;
+ const target=matches(saved)?saved:saved?.history?.find(matches);
+ if(!target)return false;
+ const distribution={...target.distribution};
  if(externalApprovals.includes(key)&&!distribution.externe)return false;
- distribution[key]=Boolean(checked);
- if(key==='externe'&&!checked)for(const approval of externalApprovals)delete distribution[approval];
- saved.distribution=distribution;
+ if(dateFields.includes(key)&&value){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(value+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)return false;
+ }
+ distribution[key]=flags.includes(key)?Boolean(value):String(value??'').slice(0,key==='note'?1000:10);
+ if(key==='externe'&&!value)for(const approval of externalApprovals)delete distribution[approval];
+ target.distribution=distribution;
  try{localStorage.setItem(storageKey,JSON.stringify(records));return true;}catch{return false;}
 }
 export function clearPlausibility(c){
