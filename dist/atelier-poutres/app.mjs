@@ -47,7 +47,8 @@ if(cut)cut.dataset.beamPane='internal';
 assignPane('internal','.oriented-panel, .load-summary, .examples, #action-help');
 for(const id of ['points','distributed'])$(id).closest('.input-panel').dataset.beamPane='loads';
 assignPane('loads','.torsion-panel');
-assignPane('elu','.design-input, .classification-input, .classification-report, .coefficients-report, .sia-panel, .stress-panel, .methodology, #calculation-results > .metrics, .diagrams');
+assignPane('internal','.classification-input');
+assignPane('elu','.design-input, .classification-report, .coefficients-report, .sia-panel, .stress-panel, .methodology, #calculation-results > .metrics, .diagrams');
 assignPane('stability','.stability-input, .stability-panel');
 assignPane('general loads elu els','.beam-panel');
 const weight=document.createElement('section');
@@ -225,7 +226,7 @@ function recalculate(){
  const fromProject=s.section.shape==='PROJECT';
  document.body.classList.toggle('beam-project-properties',fromProject);
  const hideClassification=Object.hasOwn(aluminium,s.material)||s.section.shape==='FOLD';
- for(const panel of document.querySelectorAll('.classification-input,.classification-report'))panel.hidden=hideClassification;
+ document.querySelector('.classification-report').hidden=hideClassification;
  for(const id of [...sectionKeys,'E','rho','nu'])$(id).readOnly=fromProject||id==='b'&&s.section.shape==='CHS';
  $('material').disabled=fromProject;
  $('shape').disabled=fromProject;

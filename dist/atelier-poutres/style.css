@@ -121,7 +121,9 @@
 .beam-layout .action-settings .legacy-load-factors[hidden],
 .beam-layout .classification-input[hidden],.beam-layout .classification-report[hidden],
 .beam-layout .balance-row[hidden],.beam-layout #reactions[hidden]{display:none!important}
-.beam-layout .design-input{grid-column:1/-1}
+.beam-layout #parameters > .design-input.input-panel:nth-child(n){grid-column:1/-1}
+.beam-layout .classification-input{display:none!important}
+.beam-design-controls>.class-explanation{grid-column:1/-1}
 .beam-design-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;align-items:start}
 .beam-design-controls>.hint,.beam-design-controls>.check-label{grid-column:1/-1;margin:0}
 @media(max-width:650px){.beam-design-controls{grid-template-columns:1fr}}
