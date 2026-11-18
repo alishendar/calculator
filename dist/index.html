@@ -25,6 +25,11 @@
 .ventile-workspace>div{padding:clamp(10px,1.5vw,24px)}
 .ventile-workspace .atelier-embed{margin-top:0}
 .glazing-acoustics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.thermal-geometry svg{display:block;width:100%;max-height:480px}
+.thermal-workspace .report-table{overflow-x:auto}
+.thermal-workspace table{width:100%;border-collapse:collapse;margin:10px 0}
+.thermal-workspace :is(td,th){padding:7px;text-align:left;border-bottom:1px solid var(--line)}
+.thermal-workspace [data-thermal-row] :is(input,select){min-width:110px}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -198,7 +203,7 @@ function cornerUses(corner,group,id){
   [...f.posts,...f.beams].some(m=>m.ref===id):Object.values(f.fills).some(fill=>fill.ref===id));
 }
 const cornerKind='Élément d’angle 3D';
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','physique-batiment'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -615,7 +620,7 @@ const homeTools=[
  ['Calcul des angles 3D',10,'#calcul-angle'],
  ['Assemblages vissés',7,'#assemblages-visses'],
  ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
- ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8],['Physique du bâtiment',9]
+ ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8]
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3','M2 5h12v12H2z M14 9h4l4 4v4h-8 M7 19a2 2 0 1 0 0-.01 M18 19a2 2 0 1 0 0-.01'];
 function homeCard(name,i,url){
@@ -813,7 +818,8 @@ function embeddedTool(page,p){
  if(page==='accueil'){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
-   '<h2 class="section-title">Outils de calcul</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><h2 class="section-title">Mise en œuvre</h2><div class="grid tools-grid implementation-tools">'+
+   '<h2 class="section-title">Outils de calcul statique</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><h2 class="section-title">Physique du bâtiment</h2><div class="grid tools-grid">'+
+   homeCard('Étude thermique des éléments',9,'#physique-batiment')+'</div><h2 class="section-title">Mise en œuvre</h2><div class="grid tools-grid implementation-tools">'+
    homeCard('Stockage / châssis',10)+homeCard('Transport',11)+homeCard('Levage',7)+
    '</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section>';
  }else if(embeddedTools[page]){
@@ -832,6 +838,8 @@ function embeddedTool(page,p){
     if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])]);
    }
   });
+ }else if(page==='physique-batiment'){
+  body='<h1>Physique du bâtiment</h1>'+(p?'<div id="thermal-workspace"><p>Chargement des études thermiques…</p></div>':'<section class="panel"><p>Sélectionne un projet actif.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(page==='calcul-angle'){
   body=p?.elements.some(e=>e.corner)?'<div id="corner-calculation"><p>Chargement du calcul d’angle.</p></div>':
    '<section class="panel"><h1>Calcul des angles 3D</h1><p>Définis d’abord un élément d’angle dans la géométrie du projet.</p><a href="#geometrie">Ouvrir Géométrie des éléments</a></section>';
@@ -936,6 +944,10 @@ function embeddedTool(page,p){
 
  const ventileFrame=$('sottas-ventile-frame');
  if(ventileFrame&&location.hash.split('/')[2]==='imprimer')loadVentileFrame(ventileFrame,p);
+ const thermalHost=$('thermal-workspace');
+ if(thermalHost&&p)import('./thermal-workspace.mjs').then(({mountThermal})=>{
+  if(thermalHost.isConnected)mountThermal(thermalHost,p);
+ }).catch(error=>{if(thermalHost.isConnected)thermalHost.textContent='Impossible d’ouvrir l’étude thermique. '+error.message;});
  const technicalHost=$('technical-workspace');
  if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
   if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
