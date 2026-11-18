@@ -21,6 +21,34 @@ const asNumber=value=>value==null||String(value).trim()===''?null:Number(value);
 function geometrySnapshot({history,quantity,revisionNotes,revisionDate,...element}){
  return element;
 }
+const fieldNames={L:'Longueur de poutre (m)',width:'Largeur',height:'Hauteur',roll:'Rotation (°)',profile:'Profilé',section:'Section',material:'Matériau',selfWeight:'Poids propre',gammaG:'Coefficient γG',points:'Charges ponctuelles',distributed:'Charges réparties',torques:'Couples',supports:'Appuis',cases:'Cas de charge',fills:'Remplissages',posts:'Montants',beams:'Traverses',orientation:'Orientations',value:'Valeur',unit:'Unité',family:'Famille',zone:'Zone',normal:'Direction normale',exteriorOnly:'Pression extérieure seule'};
+export function changedFields(before,after,path=''){
+ if(before===after)return [];
+ if(before&&after&&typeof before==='object'&&typeof after==='object'&&Array.isArray(before)===Array.isArray(after)){
+  return [...new Set([...Object.keys(before),...Object.keys(after)])].flatMap(key=>{
+   const label=Array.isArray(before)?'n° '+(Number(key)+1):Object.hasOwn(fieldNames,key)?fieldNames[key]:key;
+   return changedFields(before[key],after[key],path?path+' / '+label:label);
+  });
+ }
+ const value=x=>x==null?'—':typeof x==='boolean'?(x?'Oui':'Non'):typeof x==='number'?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:8}).format(x):
+  typeof x==='object'?JSON.stringify(x).slice(0,220):String(x).slice(0,220);
+ return [(path?path+' · ':'')+value(before)+' → '+value(after)];
+}
+function inputChanges(tool,before,after){
+ if(!['Poutre','Façade','Sous-constructions','Acrotères'].includes(tool)||before===after)return [];
+ try{
+  const old=JSON.parse(before),current=JSON.parse(after);
+  if(tool==='Façade'&&Array.isArray(old)&&Array.isArray(current)){
+   const names=['Géométrie et axes','Étude et cas de charge','Profilés','Charges et répartition'];
+   return names.flatMap((name,i)=>changedFields(old[i],current[i],name));
+  }
+  if(old&&current&&typeof old==='object'&&typeof current==='object')return changedFields(old,current);
+ }catch{}
+ return [];
+}
+function detailSnapshot(value){
+ return JSON.parse(JSON.stringify(value,(_,item)=>typeof item==='string'&&item.length>2000?('Donnée volumineuse · '+fingerprint(item)):item));
+}
 export function calculationDependencies(project,element,actions=[],linked=[]){
  const elements=[element,...linked.map(ref=>project.elements.find(item=>item.id===ref.id))].filter(Boolean);
  const profileIds=new Set(),fillIds=new Set();
@@ -38,18 +66,19 @@ export function calculationDependencies(project,element,actions=[],linked=[]){
  }
  const snapshots=[];
  for(const e of elements){
-  snapshots.push({key:'element:'+e.id,label:'Géométrie / axes · '+e.name,signature:fingerprint(geometrySnapshot(e))});
-  snapshots.push({key:'version:'+e.id,label:'Version de la fiche · '+e.name,signature:String((e.history?.length??0)+1)});
+  snapshots.push({key:'element:'+e.id,label:'Géométrie / axes · '+e.name,signature:fingerprint(geometrySnapshot(e)),details:detailSnapshot(geometrySnapshot(e))});
+  snapshots.push({key:'version:'+e.id,label:'Version de la fiche · '+e.name,signature:String((e.history?.length??0)+1),details:(e.history?.length??0)+1});
  }
  for(const [ids,records,label] of [[profileIds,project.profiles,'Profilé'],[fillIds,project.fills,'Remplissage']]){
   for(const id of ids){
    const item=records.find(r=>r.id===id);
-   snapshots.push({key:label+':'+id,label:label+' · '+(item?.name??id),signature:item?fingerprint(geometrySnapshot(item)):null});
+   snapshots.push({key:label+':'+id,label:label+' · '+(item?.name??id),signature:item?fingerprint(geometrySnapshot(item)):null,details:item?detailSnapshot(geometrySnapshot(item)):null});
   }
  }
  for(const action of new Map(actions.filter(a=>a.id&&a.id!=='G').map(a=>[a.id,a])).values()){
   const value=asNumber(action.value);
   snapshots.push({key:'action:'+action.id,label:action.name??action.id,value,unit:action.unit??'',
+   details:{value,unit:action.unit??'',zone:action.zone??'',family:action.family??'',normal:action.normal??null,exteriorOnly:action.exteriorOnly??null},
    signature:fingerprint([value,action.unit??'',action.zone??'',action.family??'',action.normal??null,action.exteriorOnly??null])});
  }
  return snapshots;
@@ -72,6 +101,15 @@ export function dependencyDifferences(before,after){
  return before.flatMap(old=>{
   const now=lookup.get(old.key);
   if(now?.signature===old.signature)return [];
+  if(now&&old.details!=null&&now.details!=null){
+   const fields=changedFields(old.details,now.details,old.label);
+   if(fields.length){
+    if(old.key.startsWith('action:')&&old.value!==now.value&&old.unit===now.unit&&old.unit){
+     return fields.map(field=>field.includes(' / Valeur · ')?field+' '+old.unit:field);
+    }
+    return fields;
+   }
+  }
   if(old.key.startsWith('action:')){
    const value=row=>row.value==null?'—':new Intl.NumberFormat('fr-CH',{maximumFractionDigits:6}).format(row.value)+(row.unit?' '+row.unit:'');
    return ['Action · '+old.label+' : '+value(old)+(now?' → '+value(now)+(old.value===now.value&&old.unit===now.unit?' (paramètres modifiés)':''):' → supprimée ou désactivée')];
@@ -98,20 +136,28 @@ export function calculationReview(project,availableActions,studies=[],siaSignatu
    record.tool==='Façade ventilée'?ventilatedActions(project,record.id,actions):[]));
   const dependencies=saved.map(row=>row.key);
   const liveActions=actions.filter(action=>dependencies.includes('action:'+action.id));
-  const live=calculationDependencies(project,element,liveActions,study?.elements??[]);
-  const reasons=dependencyDifferences(saved,live);
+  const model=record.tool==='Poutre'?readLocal('atelier-poutres-v2:'+project.id+':'+record.id):null;
+  const pickedProfile=project.profiles.find(item=>'sottas:'+item.id===model?.profile);
+  const referencedElement=element&&pickedProfile?{...element,profile:pickedProfile.id}:element;
+  const live=calculationDependencies(project,referencedElement,liveActions,study?.elements??[]);
+  const currentSignature=model?beamSignature(model):study?technicalSignature(study):null;
+  const reasons=[...new Set([...dependencyDifferences(saved,live),...inputChanges(record.tool,record.signature,currentSignature)])];
   const current=currentIds.has(id(record))&&!record.invalidated&&!reasons.length;
   if(current&&!record.dependencies&&record.tool!=='Actions SIA'){
    const baseline=record.tool==='Façade'?actions.filter(action=>project.facadeStudies?.[record.id]?.actions.includes(action.id)):
     record.tool==='Façade ventilée'?ventilatedActions(project,record.id,actions):study?.actions??bolt?.actions??[];
    if(stored[id(record)]?.date===record.date){
-    stored[id(record)].dependencies=calculationDependencies(project,element,baseline,study?.elements??[]);
+    stored[id(record)].dependencies=calculationDependencies(project,referencedElement,baseline,study?.elements??[]);
     updated=true;
    }
   }
   if(current&&!record.history?.length)return [];
   const href=record.href??'#'+(record.tool==='Acrotères'?'acroteres':'sous-constructions')+'/'+encodeURIComponent(record.id);
   if(!current&&!reasons.length)reasons.push(record.tool==='Actions SIA'?'Hypothèses ou données SIA modifiées.':'Données du calcul ou de l’élément modifiées depuis la validation.');
+  if(!current&&stored[id(record)]?.date===record.date&&JSON.stringify(stored[id(record)].reviewChanges)!==JSON.stringify(reasons)){
+   stored[id(record)].reviewChanges=reasons;
+   updated=true;
+  }
   return [{...record,href,reasons,current}];
  });
  if(updated)try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}
@@ -216,12 +262,27 @@ export function savePlausibility(c,form){
 }
 export function registerPlausibility(c){
  const previous=validationFor(c);
- const records=read(),{project,tool,label,href,signature,context,dependencies}=c;
+ const records=read(),{project,tool,label,href,signature,context}=c;
+ let {dependencies}=c;
+ if(tool==='Poutre'&&!dependencies){
+  const active=readLocal('sottas-statique-v1')?.projects?.find(item=>item.id===project);
+  const element=active?.elements.find(item=>item.id===c.id);
+  if(element){
+   const model=readLocal('atelier-poutres-v2:'+project+':'+c.id);
+   const profile=active.profiles.find(item=>'sottas:'+item.id===model?.profile);
+   dependencies=calculationDependencies(active,profile?{...element,profile:profile.id}:element);
+  }
+ }
  const old=records[id(c)];
  const history=old?[...(old.history??[])]:[];
  if(old&&!previous){
   const {history:prior,...superseded}=old;
-  history.push(superseded);
+  const changes=[...new Set([
+   ...(old.reviewChanges??[]),
+   ...inputChanges(tool,old.signature,signature),
+   ...(old.dependencies&&dependencies?dependencyDifferences(old.dependencies,dependencies):[])
+  ])];
+  history.push({...superseded,changes});
  }
  records[id(c)]={project,tool,id:c.id,label,href,signature,context,dependencies,date:new Date().toISOString(),distribution:previous?.distribution,history};
  try{localStorage.setItem(storageKey,JSON.stringify(records));}catch{return 'L’attestation ne peut pas être enregistrée dans ce navigateur.';}

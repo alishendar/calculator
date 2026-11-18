@@ -42,6 +42,10 @@
 .calculation-review,.calculation-stale{background:#fff3dd;color:#52340b}
 .calculation-review article{border-top:1px solid #d9b779;padding:12px 0}
 .calculation-stale .validation-label{color:#754a13}
+.list .distribution-entry{padding:0}
+.distribution-versions{padding:5px 12px 10px;color:#224731}
+.distribution-versions summary{cursor:pointer;font-weight:600}
+.distribution-versions li{padding:4px 0;border:0}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -939,12 +943,23 @@ function embeddedTool(page,p){
   if(validatedHost?.isConnected&&list.length){
    const checkbox=(record,key,label,external=false)=>'<label class="distribution-check"><input type="checkbox" data-distribution="'+key+'"'+
     (key==='chef'?' aria-label="Chef de projet"':'')+(record.distribution?.[key]?' checked':'')+(external?' data-external-approval'+(record.distribution?.externe?'':' disabled'):'')+'> '+esc(siteText(label))+'</label>';
-   validatedHost.innerHTML='<ul class="list">'+list.map((record,i)=>'<li class="calculation-validated distribution-record" data-distribution-record="'+i+'"><strong class="distribution-name" title="'+esc(record.tool+' · '+record.label)+'">'+
+   const versionRows=record=>{
+    const versions=[...(record.history??[]),record];
+    return '<details class="distribution-versions"><summary>Version '+versions.length+' · Voir les versions et corrections</summary><ol>'+
+     versions.map((version,i)=>{
+      const previous=versions[i-1];
+      const changes=previous?.changes??previous?.reviewChanges??[];
+      return '<li><strong>Version '+(i+1)+(i===versions.length-1?' · Validée':' · Remplacée')+'</strong>'+
+       history([version])+(i&&changes.length?'<ul>'+changes.map(change=>'<li>'+esc(change)+'</li>').join('')+'</ul>':
+        i?'<p>Détail des corrections indisponible pour cette ancienne validation.</p>':'')+'</li>';
+     }).join('')+'</ol></details>';
+   };
+   validatedHost.innerHTML='<ul class="list">'+list.map((record,i)=>'<li class="calculation-validated distribution-entry"><div class="distribution-record" data-distribution-record="'+i+'"><strong class="distribution-name" title="'+esc(record.tool+' · '+record.label)+'">'+
     esc(record.tool+' · '+record.label)+'</strong><time class="distribution-date" datetime="'+esc(record.date)+'" title="Date de validation">'+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich',dateStyle:'short',timeStyle:'short'}))+
     '</time><div class="distribution-fields"><div class="distribution-group" role="group" aria-label="Envoyé par e-mail"><span>E-mail</span>'+checkbox(record,'chef','CdP')+checkbox(record,'rt','RT')+checkbox(record,'dessin','Dessinateur')+
     '</div><div class="distribution-group">'+checkbox(record,'externe','Envoyé en externe')+'</div>'+
     '<div class="distribution-group" role="group" aria-label="Validé par"><span>Visa</span>'+checkbox(record,'dt','DT',true)+checkbox(record,'archi','Architecte',true)+checkbox(record,'ingenieur','Ingénieur spécialisé',true)+
-    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a data-overview-print href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></li>').join('')+'</ul>';
+    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a data-overview-print href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></div>'+versionRows(record)+'</li>').join('')+'</ul>';
    validatedHost.onclick=event=>{
     const link=event.target.closest('[data-overview-print]');
     if(!link)return;

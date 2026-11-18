@@ -89,7 +89,7 @@ function geometry(project,element){
  const rows=model.cells.flatMap(cell=>{
   const fill=project.fills.find(ref=>ref.id===cell.fill.ref);
   return [
-   {id:'fill:'+cell.id,label:'R'+cell.index+' · '+(fill?.name??'Remplissage'),kind:'fill',area:cell.visibleArea,...fillingU(fill)},
+   {id:'fill:'+cell.id,label:'R'+cell.index+' · '+(fill?.name??'Remplissage'),kind:'fill',referenceGroup:fill?'fill:'+fill.id:null,referenceLabel:fill?.name,area:cell.visibleArea,...fillingU(fill)},
    {id:'edge:'+cell.id,label:'R'+cell.index+' · Jonction au pourtour',kind:'edge',length:2*(cell.width+cell.height)}
   ];
  });
@@ -97,7 +97,7 @@ function geometry(project,element){
   const profile=[...model.posts,...model.beams].find(m=>m.id===member.id);
   const ref=project.profiles.find(item=>item.id===profile?.ref);
   if(member.length>0)rows.push({id:'member:'+member.type+':'+member.id,label:member.tag+' · '+(ref?.name??member.name),
-   kind:'member',area:member.face*member.length,length:member.length});
+   kind:'member',referenceGroup:ref?'profile:'+ref.id:null,referenceLabel:ref?.name,area:member.face*member.length,length:member.length});
  }
  const diagram=view.form.querySelector('[data-facade-drawing]')?.outerHTML??'';
  const shapes=[
@@ -162,6 +162,14 @@ export function mountThermal(host,project){
  try{records=JSON.parse(localStorage.getItem(storage)??'{}')??{};}catch{}
  const element=elements.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1]);
  const g=element?geometry(project,element):null;
+ const groups=new Map();
+ for(const row of g?.rows??[]){
+  if(!row.referenceGroup)continue;
+  const group=groups.get(row.referenceGroup)??{label:row.referenceLabel,count:0};
+  group.count++;
+  groups.set(row.referenceGroup,group);
+ }
+ for(const [key,group] of groups)if(group.count<2)groups.delete(key);
  let tab=0;
  const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes'];
  const study=()=>records[element.id]??={values:{},details:[]};
@@ -173,13 +181,42 @@ export function mountThermal(host,project){
  };
  const annexKey=()=>'thermique:'+element.id;
  const referenceKey=id=>annexKey()+':reference:'+id;
+ const sharedKey=id=>annexKey()+':reference-commune:'+id;
+ const sharedReferences=()=>study().sharedReferences??={};
+ const sharedReference=row=>groups.has(row.referenceGroup)?sharedReferences()[row.referenceGroup]:undefined;
+ function usesShared(row,input){
+  if(!groups.has(row.referenceGroup)||input.referenceScope==='detail')return false;
+  if(input.referenceScope==='shared')return true;
+  return Boolean(sharedReference(row)?.sourceType)&&!Object.hasOwn(input,'sourceType')&&!Object.hasOwn(input,'source');
+ }
+ function effectiveInputs(){
+  return Object.fromEntries(g.rows.map(row=>{
+   const input=study().values[row.id]??{};
+   const shared=usesShared(row,input);
+   return [row.id,shared?{...input,sourceType:'',sourceComment:'',...sharedReference(row)}:input];
+  }));
+ }
+ function sharedMarkup(){
+  if(!groups.size)return '';
+  return '<details class="thermal-shared"><summary>Références communes aux éléments identiques</summary>'+
+   '<p>Renseigne une référence par type. Les lignes avec une référence détaillée gardent leur propre source.</p>'+
+   [...groups].map(([key,group])=>'<fieldset data-thermal-shared="'+esc(key)+'"><legend>'+esc(group.label)+' · '+group.count+' occurrences</legend>'+
+    referenceField(sharedReferences()[key]??{},{})+attachmentBox(sharedKey(key),'Justificatifs communs (PDF ou images)')+'</fieldset>').join('')+'</details>';
+ }
+ function rowReference(row,input){
+  const group=groups.has(row.referenceGroup);
+  const shared=usesShared(row,input);
+  const selector=group?'<label class="field">Portée<select name="referenceScope">'+options([['','Automatique'],['shared','Référence commune'],['detail','Référence détaillée']],input.referenceScope??'')+'</select></label>':'';
+  return selector+(shared?'<p>'+esc(referenceFor(sharedReference(row)??{},{}).text||'Référence commune à compléter')+'</p>':
+   referenceField(input,row)+attachmentBox(referenceKey(row.id),'Justificatifs (PDF ou images)'));
+ }
  const detailKey=id=>annexKey()+':condensation:'+id;
  const attachmentBox=(key,label)=>'<details data-thermal-attachments="'+esc(key)+'"><summary>'+esc(label)+'</summary><div data-reference-content></div></details>';
 
  function refreshDiagram(){
   const shapes=host.querySelectorAll('[data-thermal-shape]');
   if(!shapes.length)return;
-  const balance=thermalBalance(g.rows,study().values,g.area,general().type);
+  const balance=thermalBalance(g.rows,effectiveInputs(),g.area,general().type);
   const byId=new Map(balance.rows.map(row=>[row.id,Number.isFinite(row.term)]));
   for(const shape of shapes)shape.dataset.state=byId.get(shape.dataset.thermalShape)?'filled':'missing';
   const done=[...byId.values()].filter(Boolean).length;
@@ -203,7 +240,7 @@ export function mountThermal(host,project){
    return [d.name||'Détail',d.source,station.filter(Boolean).join(' · '),fmt(result.factor,3),fmt(result.limit,3),result.status];
   }));
  function results(g){
-  const balance=thermalBalance(g.rows,study().values,g.issues.length?NaN:g.area,general().type);
+  const balance=thermalBalance(g.rows,effectiveInputs(),g.issues.length?NaN:g.area,general().type);
   return '<p><strong>'+uLabel()+' · '+(Number.isFinite(balance.u)?fmt(balance.u,3)+' W/(m²·K)':'À compléter')+'</strong> · Surface de référence '+fmt(g.area,3)+' m²</p>'+
    (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
    table(['Repère','Métré','Coefficient','Contribution (W/K)','Source / justification'],balance.rows.map(row=>[
@@ -227,7 +264,7 @@ export function mountThermal(host,project){
   }
   if(tab===1)content='<p>Surface projetée · '+fmt(g.area,3)+' m²</p>'+
    (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+'<div class="thermal-geometry">'+g.diagram+'</div>';
-  if(tab===2)content=thermalDiagram(g)+'<p>'+assumptions+'</p>'+(g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
+  if(tab===2)content=thermalDiagram(g)+'<p>'+assumptions+'</p>'+sharedMarkup()+(g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
    '<div class="report-table"><table><thead><tr><th>Contribution</th><th>Mode</th><th>Métré</th><th>Coefficient</th><th>Source / justification</th></tr></thead><tbody>'+
    g.rows.map(row=>{
     const input=data.values[row.id]??{},frameOnly=row.kind==='member'&&['window','door'].includes(general().type);
@@ -236,8 +273,7 @@ export function mountThermal(host,project){
     const coefficient=mode==='psi'?'ψ (W/(m·K))':'U (W/(m²·K))';
     return '<tr data-thermal-row="'+esc(row.id)+'"><th scope="row">'+esc(row.label)+'</th><td><select name="mode" aria-label="Mode · '+esc(row.label)+'"'+(row.kind==='fill'?' disabled':'')+'>'+options(choices,mode)+
      '</select></td><td>'+metric(row,mode)+'</td><td>'+(mode&&mode!=='included'?field('value',coefficient,input.value??row.value):'—')+
-     '</td><td>'+referenceField(input,row)+
-     attachmentBox(referenceKey(row.id),'Justificatifs (PDF ou images)')+'</td></tr>';
+     '</td><td>'+rowReference(row,input)+'</td></tr>';
    }).join('')+'</tbody></table></div><div data-thermal-results>'+results(g)+'</div>';
   if(tab===3){
    const legacy=data.details.filter(d=>!d.id);
@@ -289,13 +325,22 @@ export function mountThermal(host,project){
  host.oninput=event=>{
   const input=event.target,row=input.closest('[data-thermal-row]'),detail=input.closest('[data-thermal-detail]');
   if(input.closest('[data-thermal-attachments]'))return;
+  const shared=input.closest('[data-thermal-shared]');
+  if(shared){
+   const item=sharedReferences()[shared.dataset.thermalShared]??={};
+   item[input.name]=input.value;
+   persist();
+   if(input.name==='sourceType'){render();const group=host.querySelector('.thermal-shared');if(group)group.open=true;}
+   else host.querySelector('[data-thermal-results]').innerHTML=results(g);
+   return;
+  }
   if(input.closest('[data-thermal-general]')){general()[input.name]=input.value;persist();return;}
   if(row){
    const item=study().values[row.dataset.thermalRow]??={};
    if(input.name==='mode'&&item.mode!==input.value){delete item.value;delete item.source;}
    item[input.name]=input.value;
    persist();
-   if(input.name==='mode'||input.name==='sourceType')render();
+   if(input.name==='mode'||input.name==='sourceType'||input.name==='referenceScope')render();
    else {host.querySelector('[data-thermal-results]').innerHTML=results(g);refreshDiagram();}
   }else if(detail){
    const data=study().details[Number(detail.dataset.thermalDetail)];
@@ -326,6 +371,7 @@ export function mountThermal(host,project){
     const annex=await annexMarkup(project.id,annexKey());
     const documentGroups=[
      ...g.rows.map(row=>[referenceKey(row.id),row.label]),
+     ...[...groups].map(([key,group])=>[sharedKey(key),group.label+' · Référence commune']),
      ...study().details.flatMap((detail,i)=>detail.id?[[detailKey(detail.id),detail.name||'Détail '+(i+1)]]:[])
     ];
     const references=await Promise.all(documentGroups.map(async ([key,label])=>{
