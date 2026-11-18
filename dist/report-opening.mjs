@@ -34,7 +34,7 @@ export const reportOpeningStyle='<style>'+
  '.report-opening .report-cover-data{display:grid;grid-template-columns:34mm minmax(0,1fr);gap:2mm 3mm;margin:0}.report-opening dt{color:#594a53}.report-opening dd{margin:0;overflow-wrap:anywhere}'+
  '.report-opening figure{margin:12mm 0 0;text-align:center}.report-opening img{display:block;margin:auto;max-width:100%;max-height:115mm;object-fit:contain}'+
  '.report-opening table{width:100%;border-collapse:collapse}.report-opening th,.report-opening td{padding:2.5mm;border-bottom:1px solid #dfd5da;text-align:left;vertical-align:top;white-space:pre-wrap}.report-opening th{background:#f4eef0;color:#60414d}'+
- '.report-opening .report-toc{background:#f7f3f4;padding:5mm 7mm;margin:0;list-style:none}.report-opening .report-toc li{border-bottom:1px dotted #d5c7cd;padding:1.3mm 0}.report-opening a{color:#3e2b35;text-decoration:none}.report-opening .report-toc .sub{margin-left:7mm;font-size:9pt}.report-opening .report-toc .sub2{margin-left:14mm;font-size:9pt}'+
+ '.report-opening .report-toc{background:#f7f3f4;padding:5mm 7mm;margin:0;list-style:none}.report-opening .report-toc-page{float:right}.report-opening .report-toc li{border-bottom:1px dotted #d5c7cd;padding:1.3mm 0}.report-opening a{color:#3e2b35;text-decoration:none}.report-opening .report-toc .sub{margin-left:7mm;font-size:9pt}.report-opening .report-toc .sub2{margin-left:14mm;font-size:9pt}'+
  '@media screen{.report-opening.report-print-only{display:none}}@media print{.report-opening.report-print-only{display:block!important}}'+
  '</style>';
 
@@ -76,7 +76,7 @@ function headingList(body){
  const entries=[];
  let main=0,sub=0,detail=0,appendix=false;
  for(const heading of body.querySelectorAll('h2,h3,h4')){
-  if(heading.closest('[hidden],.report-opening,[aria-hidden="true"]'))continue;
+  if(heading.closest('[hidden],.report-opening,[aria-hidden="true"],[data-toc-exclude]'))continue;
   if(heading.closest('.annex-print-page')){
    if(appendix)continue;
    appendix=true;
@@ -92,7 +92,7 @@ function headingList(body){
   if(!heading.id)heading.id=anchor;
   used.add(heading.id);
   entries.push({anchor:heading.id,text:appendix&&heading.closest('.annex-print-page')?'Annexes':text.replace(/^\d+(?:\.\d+)*[.\s]+/,''),
-   level:h,number:[main,sub||null,detail||null].filter(Boolean).join('.')});
+   level:h,page:heading.dataset.reportPage,number:[main,sub||null,detail||null].filter(Boolean).join('.')});
  }
  return entries;
 }
@@ -114,7 +114,7 @@ export function reportOpening(project={},title,record,entries=[]){
   info.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></div>'+image+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Vérification et révisions</h2>'+revisionTable(rows)+(r.length>rows.length?'<p>Versions antérieures dans l’historique en fin de rapport.</p>':'')+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Sommaire</h2>'+(entries.length?'<ol class="report-toc">'+entries.map(e=>
-   '<li class="'+(e.level===3?'sub':e.level===4?'sub2':'')+'"><a href="#'+esc(e.anchor)+'">'+esc(e.number)+' · '+esc(e.text)+'</a></li>').join('')+
+   '<li class="'+(e.level===3?'sub':e.level===4?'sub2':'')+'"><a href="#'+esc(e.anchor)+'">'+esc(e.number)+' · '+esc(e.text)+'</a>'+(e.page?'<span class="report-toc-page">'+esc(e.page)+'</span>':'')+'</li>').join('')+
    (r.length>rows.length?'<li><a href="#report-revision-archive">Historique des versions antérieures</a></li>':'')+'</ol>':'<p>Note de calcul</p>')+'</section></div>';
  return {front,archive:r.length>rows.length?'<section class="report-opening" id="report-revision-archive" style="break-before:page"><h2>Historique des versions antérieures</h2>'+revisionTable(r.slice(0,-rows.length))+'</section>':''};
 }

@@ -1,5 +1,5 @@
-import {localizeTool,mountToolManual} from '../tool-manuals.mjs';
-import {installReportOpening,localReportContext} from '../report-opening.mjs';
+import {mountToolManual} from '../tool-manuals.mjs';
+import {installReportOpening,localReportContext,reportLoad} from '../report-opening.mjs';
 import {aluminium} from './materials.mjs';
 import {installBeamCombinations,modelForBeamCase,characteristicBeamModel} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
@@ -165,6 +165,43 @@ function loadComponents(){
  });
 }
 let beamCheck=null;
+function beamReportInputs(model,result){
+ const doc=document.createElement('section');
+ doc.className='beam-print-inputs';
+ const add=(number,title,rows)=>{
+  const part=document.createElement('section'),heading=document.createElement('h2');
+  heading.dataset.reportPage='4';
+  heading.textContent=number+'. '+title;
+  const list=document.createElement('dl');
+  for(const [label,value] of rows){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=label;dd.textContent=value;
+   list.append(dt,dd);
+  }
+  part.append(heading,list);doc.append(part);
+ };
+ const section=model.section;
+ add(1,'Poids propre',[
+  ['Prise en compte',model.selfWeight?'Oui':'Non'],
+  ...(model.selfWeight?[['Charge caractéristique',reportLoad(section.A*1e-4*model.rho*9.80665/1000,'kN/m')],['Coefficient du cas ELU',fmt(result.weightFactor,4)]]:[])
+ ]);
+ add(2,'Poutre et section',[
+  ['Longueur',fmt(model.L,4)+' m'],['Profilé',section.name??model.profile],
+  ['Rotation',fmt(model.roll??0)+'°'],['Aire',fmt(section.A,4)+' cm²'],
+  ['Inerties Iy / Iz',fmt(section.Iy,4)+' / '+fmt(section.Iz,4)+' cm⁴'],
+  ['Modules Wy / Wz',fmt(section.Wy,4)+' / '+fmt(section.Wz,4)+' cm³']
+ ]);
+ add(3,'Matière',[
+  ['Nuance',model.material],['Module d’élasticité',fmt(model.E)+' MPa'],
+  ['Résistance de référence',Number.isFinite(model.fy)?fmt(model.fy)+' MPa':'—'],
+  ['Masse volumique',fmt(model.rho)+' kg/m³'],['Coefficient de Poisson',fmt(model.nu,4)]
+ ]);
+ add(4,'Appuis',getSupports(model).map((support,index)=>[
+  'S'+(index+1)+' · x = '+fmt(support.a,4)+' m',
+  (supportTypes[support.type]?.label??'Personnalisé')+' · '+restraintKeys.filter(key=>support[key]).join(', ')
+ ]));
+ return doc;
+}
 function renderBeamPlausibility(){
  const saved=validationFor(beamCheck);
  $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" class="attestation-print" data-validated-print>Imprimer la note de calcul</button>':'');
@@ -364,10 +401,20 @@ $('print').addEventListener('click',async ()=>{
   const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);
   sections.forEach(d=>d.open=true);
   const main=document.querySelector('.beam-layout main');
+  const printSummary=beamReportInputs(state,calculation);
+  const originalInputs=[...$('parameters').querySelectorAll('[data-beam-pane=general],.input-panel:has(#weight-fields)')];
+  originalInputs.forEach(el=>{el.dataset.tocExclude='';el.classList.add('beam-input-original');});
+  const rest=main.querySelector('.workspace');
+  rest.dataset.tocExclude='';
+  const resultsHeading=document.createElement('h2');
+  resultsHeading.className='beam-print-results-heading';
+  resultsHeading.textContent='5. Charges et résultats';
+  resultsHeading.dataset.reportPage='5';
+  main.prepend(printSummary,resultsHeading);
   const {project,record}=localReportContext(annexProject==='local'?null:annexProject,annexElement);
   installReportOpening(main,project,'Note de calcul · Poutre'+(params.get('elementLabel')?' · '+params.get('elementLabel'):''),record);
   await Promise.allSettled([...main.querySelectorAll('.report-opening img')].map(img=>img.decode()));
-  const restore=()=>{main.querySelectorAll(':scope > .report-opening,:scope > [data-report-opening-style]').forEach(el=>el.remove());sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
+  const restore=()=>{printSummary.remove();resultsHeading.remove();delete rest.dataset.tocExclude;originalInputs.forEach(el=>{delete el.dataset.tocExclude;el.classList.remove('beam-input-original');});main.querySelectorAll(':scope > .report-opening,:scope > [data-report-opening-style]').forEach(el=>el.remove());sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
   window.addEventListener('afterprint',restore,{once:true});
   window.print();
  }catch(error){toast('Impression interrompue. '+error.message);}
@@ -379,4 +426,3 @@ if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);
 populate(state);
 
 mountToolManual(document.querySelector('.beam-layout main'),'atelier-poutres');
-localizeTool(document.querySelector('.beam-layout'));

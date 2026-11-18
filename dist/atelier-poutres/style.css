@@ -128,3 +128,9 @@
 .beam-design-controls>.hint,.beam-design-controls>.check-label{grid-column:1/-1;margin:0}
 @media(max-width:650px){.beam-design-controls{grid-template-columns:1fr}}
 @media print{.spatial-section-control{display:none}}
+
+@media screen{.beam-print-inputs{display:none}}
+@media print{.beam-input-original{display:none!important}.beam-print-inputs{break-after:page;font-size:9pt}.beam-print-inputs h2{font-size:13pt;margin:2.5mm 0 1mm}.beam-print-inputs dl{display:grid;grid-template-columns:48mm 1fr;gap:0 4mm;margin:0 0 2mm;padding:1mm 0;border-top:1px solid #ddd}.beam-print-inputs dd{margin:0}.beam-print-inputs dt,.beam-print-inputs dd{padding:.3mm 0}.beam-print-inputs>section{break-inside:avoid}}
+
+@media screen{.beam-print-results-heading{display:none}}
+@media print{.beam-print-results-heading{font-size:15pt;margin:0 0 3mm}.beam-print-results-heading+.heading{display:none}}

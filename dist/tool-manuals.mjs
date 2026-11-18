@@ -1,4 +1,13 @@
-const lang=()=>{try{return localStorage.getItem('sottas-language')??'fr';}catch{return 'fr';}};
+import './atelier/locales.js';
+import {workspaceTranslations} from './i18n-workspaces.mjs';
+let embeddedLanguage=new URLSearchParams(globalThis.location?.search??'').get('lang');
+const lang=()=>{
+ if(embeddedLanguage)return embeddedLanguage;
+ try{return localStorage.getItem('sottas-language')??'fr';}catch{return 'fr';}
+};
+export function setEmbeddedLanguage(value){
+ if(['fr','de','es','en'].includes(value)){embeddedLanguage=value;window.dispatchEvent(new Event('sottas-locale-change'));}
+}
 const languages={fr:0,de:1,es:2,en:3};
 const manuals={
  'calcul-facade':[
@@ -83,36 +92,57 @@ const rows=[
  ['J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.','Ich übernehme die Verantwortung für diese Berechnung und die Verwendung ihrer Ergebnisse.','Asumo la responsabilidad de este cálculo y del uso de sus resultados.','I take responsibility for this calculation and the use of its results.']
 ];
 const normalize=s=>s.replaceAll('’',"'");
-const labels=new Map(rows.map(row=>[normalize(row[0]),row]));
+export const translatedLabel=(text,language=lang())=>labels.get(normalize(text.trim()))?.[languages[language]??0]??text;
+const labels=new Map([...(globalThis.window?.sottasActionLocaleRows??[]),...rows,...workspaceTranslations].map(row=>[normalize(row[0]),row]));
 export function localizeTool(root){
- const observer=new MutationObserver(records=>{
-  observer.disconnect();
-  for(const record of records){
-   if(record.type==='characterData')translate(record.target);
-   else for(const node of record.addedNodes)walk(node);
-  }
-  observer.observe(root,{childList:true,characterData:true,subtree:true});
- });
- const originals=new WeakMap();
+ if(!root)return;
+ const originals=new WeakMap(),attributes=new WeakMap();
+ const safe=element=>!element?.closest('script,style,textarea,code,[data-no-translate],[contenteditable],.user-content');
  const translate=node=>{
-  if(node.parentElement?.closest('script,style,textarea,code,[data-no-translate]'))return;
+  if(!safe(node.parentElement))return;
   const current=node.nodeValue,previous=originals.get(node),source=previous?.value===current?previous.source:current;
-  const key=source.trim(),row=labels.get(normalize(key));
-  if(!row)return;
+  const key=source.trim();
+  if(!key)return;
+  const label=translatedLabel(key);
+  if(label===key&&!previous)return;
   const option=node.parentElement?.closest('option');
   if(option&&!option.hasAttribute('value'))option.value=source.trim();
-  const value=source.replace(key,row[languages[lang()]??0]);
+  const value=source.replace(key,()=>label);
   if(current!==value)node.nodeValue=value;
   originals.set(node,{source,value});
+ };
+ const translateAttributes=el=>{
+  if(!safe(el))return;
+  const saved=attributes.get(el)??{};
+  for(const key of ['aria-label','title','placeholder']){
+   const current=el.getAttribute(key);
+   if(!current)continue;
+   const source=saved[key]?.value===current?saved[key].source:current,value=translatedLabel(source);
+   if(value!==current)el.setAttribute(key,value);
+   saved[key]={source,value};
+  }
+  attributes.set(el,saved);
  };
  const walk=node=>{
   if(node.nodeType===Node.TEXT_NODE){translate(node);return;}
   if(node.nodeType!==Node.ELEMENT_NODE)return;
+  translateAttributes(node);
+  node.querySelectorAll('[aria-label],[title],[placeholder]').forEach(translateAttributes);
   const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
   while(tree.nextNode())translate(tree.currentNode);
  };
- walk(root);
- observer.observe(root,{childList:true,characterData:true,subtree:true});
- window.addEventListener('storage',event=>{if(event.key==='sottas-language')walk(root);});
+ const watch=()=>observer.observe(root,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['aria-label','title','placeholder']});
+ const observer=new MutationObserver(records=>{
+  observer.disconnect();
+  for(const record of records){
+   if(record.type==='characterData')translate(record.target);
+   else if(record.type==='attributes')translateAttributes(record.target);
+   else for(const node of record.addedNodes)walk(node);
+  }
+  watch();
+ });
+ const update=()=>{observer.disconnect();document.documentElement.lang=lang();walk(root);watch();};
+ update();
+ window.addEventListener('storage',event=>{if(event.key==='sottas-language'){embeddedLanguage=null;update();}});
+ window.addEventListener('sottas-locale-change',update);
 }
-

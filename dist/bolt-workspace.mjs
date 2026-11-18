@@ -177,6 +177,7 @@ export function mountBolts(host,project,availableActions=[]){
  const forceResults=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
   table(['Vis','X / Y depuis G (mm)','Vx,M / Vy,M (kN)','Vx / Vy (kN)','V résultante (kN)','N (kN)','Utilisation'],r.rows.map(v=>[v.i+1,fmt(v.x,2)+' / '+fmt(v.y,2),fmt(v.mx,2)+' / '+fmt(v.my,2),fmt(v.vx,2)+' / '+fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1);
  const results=(c,r)=>forceResults(c,r)+plateResults(r);
+ const blockCutId=(plate,path)=>'P'+(plate+1)+'-B'+(path.axis?'Y':'X')+(path.end?'+':'−')+'-'+path.depth+'-'+(path.first+1)+':'+(path.last+1)+' '+path.type;
  function cutViews(r){
   viewPlate=Math.min(viewPlate,Number(data.stack)-1);
   const plate=plateProperties(data.plates[viewPlate]),hole=data.hole;
@@ -202,7 +203,7 @@ export function mountBolts(host,project,availableActions=[]){
     const outline=type==='Deux branches'?[[from,low],[a,low],[a,high],[from,high]]:
      type==='Coin -'?[[from,high],[a,high],[a,0]]:[[from,low],[a,low],[a,size[1]]];
     const check=checks.get(key(path));
-    return {id:prefix+'B'+letter+(end?'+':'−')+'-'+depth+'-'+(first+1)+':'+(last+1)+' '+type,name:'Déchirement en bloc',
+    return {id:blockCutId(viewPlate,path),name:'Déchirement en bloc',
      area:path.lt*plate.thickness,shear:path.lv*plate.thickness,points:outline.map(([x,y])=>xy(x,y)),check};
    });
    return [...nets,...blocks];
@@ -255,14 +256,23 @@ export function mountBolts(host,project,availableActions=[]){
     '<text x="'+(left+data.width*scale+8)+'" y="'+(top+data.height*scale/2)+'" fill="#854354" font-size="11">'+fmt(data.height)+' mm</text>'+outline+
     p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+(i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle>';}).join('')+
     centre+pointForces+loadArrows+'</svg>';
-   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>candidates.length?[['P'+row[0]+' · Bloc'+(candidates[0].partial?' (projection)':''),candidates[0].ratio]]:[]);
-   const utilization=[['V'+(worst.i+1)+' · Fixation',worst.ratio],...checkRows].sort((a,b)=>b[1]-a[1]);
+   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>{
+    const governing=candidates[0];
+    if(!governing)return [];
+    const plate=row[0]-1;
+    return [{label:'Plaque '+(plate+1)+(data.stack==='3'&&plate===1?' (centrale)':'')+' · Déchirement en bloc',
+     ratio:governing.ratio,plate,cut:blockCutId(plate,governing),check:governing}];
+   });
+   const utilization=[{label:'Vis '+(worst.i+1)+' · Fixation',ratio:worst.ratio},...checkRows].sort((a,b)=>b.ratio-a.ratio);
    out.innerHTML='<section class="panel bolt-card bolt-drawing"><div class="bolt-drawing-head"><div><small>VUE EN PLAN</small><h2>Votre assemblage</h2></div><span>'+data.stack+' plaques / '+(Number(data.stack)-1)+' plan(s)</span></div>'+
     controls+drawing+'<p class="bolt-legend">● Vis déterminante · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>';
    output.innerHTML=
     '<section class="panel bolt-card">'+step('02','Répartition des efforts par vis')+casePicker()+forceResults(c,r)+'</section>'+
-    '<section class="panel bolt-card">'+step('03','Résultats du pré-dimensionnement')+'<div class="bolt-summary"><div><small>TAUX D’UTILISATION MAXIMAL CALCULÉ</small><strong>'+fmt(utilization[0][1]*100,1)+' %</strong><p>'+utilization[0][0]+'</p></div><span>Contrôles à compléter</span></div>'+
-    utilization.map(([label,ratio])=>'<div class="bolt-ratio"><div>'+label+'<strong>'+fmt(ratio*100,1)+' %</strong></div><progress max="100" value="'+Math.min(100,ratio*100)+'"></progress></div>').join('')+'</section>'+
+    '<section class="panel bolt-card">'+step('03','Résultats du pré-dimensionnement')+'<div class="bolt-summary"><div><small>TAUX D’UTILISATION MAXIMAL CALCULÉ</small><strong>'+fmt(utilization[0].ratio*100,1)+' %</strong><p>'+utilization[0].label+'</p></div><span>Contrôles à compléter</span></div>'+
+    utilization.map(({label,ratio,plate,cut,check})=>'<div class="bolt-ratio"><div>'+label+'<strong>'+fmt(ratio*100,1)+' %</strong></div>'+
+     (check?'<p class="bolt-governing-detail">Ed '+fmt(check.demand,2)+' kN / Rd '+fmt(check.rd,2)+' kN'+(check.partial?' · Taux par projection, interaction à vérifier.':'')+
+      ' <button type="button" class="compact" data-governing-plate="'+plate+'" data-governing-cut="'+esc(cut)+'">Voir le contour sur le plan</button></p>':'')+
+     '<progress max="100" value="'+Math.min(100,ratio*100)+'"></progress></div>').join('')+'</section>'+
     cutPanel(cuts)+'<details class="panel bolt-card"><summary>Contrôle des plaques · détail par plaque</summary>'+plateResults(r)+'</details>'+
     '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],diameters.flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
      try{return [[diameter,grade,fmt(Math.max(...data.cases.flatMap(load=>calculate({...data,diameter,grade},p,load).rows.map(v=>v.ratio)))*100,1)+' %']];}catch{return [];}
@@ -403,6 +413,14 @@ export function mountBolts(host,project,availableActions=[]){
     for(const c of data.cases){delete c.terms[key];if(c.leading===key)c.leading='';}
    }else data.actions.push(action);
    passed=false;save();render();return;
+  }
+  if(b?.hasAttribute('data-governing-plate')){
+   viewPlate=Number(b.dataset.governingPlate);
+   viewCut=b.dataset.governingCut;
+   refresh();
+   host.querySelector('[data-out]')?.scrollIntoView({block:'center',behavior:'smooth'});
+   host.querySelector('[data-view-cut]')?.focus({preventScroll:true});
+   return;
   }
   if(b?.dataset.cutId){
    const scroller=b.closest('.bolt-sections'),offset=scroller.scrollTop;
