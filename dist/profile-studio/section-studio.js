@@ -87,16 +87,16 @@ if(comparison.isConnected){
   let r;
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
 
-  const partial=mode==='rate'&&r.eta!==1;
-  const zExtreme=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
-  const yExtreme=partial&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
+  const comparable=['rigid','rate','en','mbu'].includes(mode);
+  const zExtreme=comparable&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
+  const yExtreme=comparable&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
   const indicativeValues={Wy:zExtreme>0?r.Iy/zExtreme:null,Wz:yExtreme>0?r.Iz/yExtreme:null};
   return '<article class="sottas-model-card"><h3 id="sottas-model-'+mode+'">'+title+'</h3><button type="button" data-sottas-model="'+mode+'" aria-labelledby="sottas-model-'+mode+'" aria-pressed="'+(selected===mode)+'"></button>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
-   const indicative=partial&&Object.hasOwn(indicativeValues,key);
-   return '<div><dt>'+(indicative?key+' indicatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
-  }).join('')+'</dl>'+(partial?'<p>Wy et Wz indicatifs = inertie effective divisée par la distance à la fibre extrême la plus éloignée, pour chaque axe. Valeurs de comparaison, exclues du contrôle des contraintes.</p>':''))+'</article>';
+   const indicative=comparable&&Object.hasOwn(indicativeValues,key);
+   return '<div><dt>'+(indicative?key+' comparatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
+  }).join('')+'</dl>'+(r.invalidWy?'<p class="notice">Wy de la feuille MBU à vérifier. La valeur brute reste visible dans le détail MBU.</p>':''))+'</article>';
  }).join('')+'</div>';
-comparison.insertAdjacentHTML('beforeend','<p class="muted">En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
+comparison.insertAdjacentHTML('beforeend','<p class="muted">Wy et Wz comparatifs = inertie du modèle divisée par la distance à la fibre extrême de la section géométrique. Ces valeurs servent à comparer les rigidités. En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
  for(const card of comparison.querySelectorAll('[data-sottas-model]'))card.onclick=()=>{
   const mode=card.dataset.sottasModel;
   api.update(state=>{state.sottasReportMode=mode===selected?'':mode;});

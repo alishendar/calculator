@@ -146,6 +146,18 @@ thead th{position:sticky;top:0;z-index:4;background:var(--card);box-shadow:0 1px
  #tscroller{flex:1;min-height:0;overflow:auto;margin:0 -16px -16px;padding:0 16px 12px}
 }
 @media (max-width:1000px){#tfigcard{position:sticky;top:0;z-index:5}}
+html:has(body.transport-view),body.transport-view{height:auto;overflow:auto}
+body.transport-view .wrap{height:auto;min-height:100vh}
+#tab-transport.grid{grid-template-rows:auto auto;flex:none}
+#tab-transport .route-wide{grid-column:1/-1;min-width:0}
+#tab-transport .route-wide :is(#lmap,#google-frame){width:100%;height:clamp(340px,62vh,650px);border:0;margin:8px 0}
+#tab-transport .route-wide [hidden]{display:none!important}
+#route-metrics{font-size:1.07rem;font-weight:700}
+.map-views{display:flex;gap:8px;flex-wrap:wrap}
+.map-views button[aria-pressed=true]{border-color:var(--acc);font-weight:700}
+#ofrou-results .ofrou-table{overflow:auto}
+#ofrou-results table{width:100%;border-collapse:collapse}
+#ofrou-results :is(th,td){padding:7px;border-bottom:1px solid var(--line);text-align:left}
 </style>
 <style>/* required styles */
 
@@ -877,6 +889,27 @@ svg.leaflet-image-layer.leaflet-interactive path {
 </div>
 </div>
 <div class="grid" id="tab-transport" style="display:none">
+<section id="tmapw" class="card route-wide"><h2 style="margin-top:14px">Point de livraison</h2>
+<div class="addr">
+<div style="position:relative"><label>Départ (usine)</label><input id="aorig" placeholder="Adresse de l'usine, Bulle" autocomplete="off"><div class="sugg" id="sorig" hidden></div></div>
+<div style="position:relative"><label>Adresse de livraison</label><input id="adest" placeholder="Rue, NPA localité" autocomplete="off"><div class="sugg" id="sdest" hidden></div></div>
+<button id="ago" class="btn">Itinéraire</button>
+</div>
+<p id="route-metrics" role="status"></p>
+<div class="map-views"><button type="button" class="btn ghost sm" id="standard-map" aria-pressed="true">Carte du trajet</button>
+<button type="button" class="btn ghost sm" id="google-map" aria-pressed="false">Google Maps standard</button></div>
+<div id="lmap"></div><div id="google-panel" hidden>
+<p id="google-help">La vue intégrée utilise une clé Google Maps Embed API.</p>
+<label>Clé Google Maps Embed API<input id="google-key" autocomplete="off" type="password"></label>
+<button type="button" class="btn ghost sm" id="google-save">Enregistrer la clé dans ce navigateur</button>
+<iframe id="google-frame" title="Google Maps standard" hidden referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe>
+<a id="google-open" target="_blank" rel="noopener">Ouvrir dans Google Maps</a></div>
+<div id="ofrou-results" aria-live="polite"></div>
+<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button id="lpt" class="btn ghost sm">+ Point difficile</button><span id="lptm" class="hint"></span></div>
+<div id="linfo" class="hint" style="margin-top:6px"></div>
+<div id="lpts"></div>
+<div id="llinks" class="lnk" style="margin-top:6px;font-size:13px"></div>
+</section>
 <div>
 <div class="card">
 <h2>Pièce à transporter</h2>
@@ -911,18 +944,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 </div>
 </div>
 <div class="res tres">
-<div class="card" id="tfigcard"><h2 id="tfigt">Schéma</h2><div id="tfig"></div><div id="tfig2"></div><div id="tmapw"><h2 style="margin-top:14px">Point de livraison</h2>
-<div class="addr">
-<div style="position:relative"><label>Départ (usine)</label><input id="aorig" placeholder="Adresse de l'usine, Bulle" autocomplete="off"><div class="sugg" id="sorig" hidden></div></div>
-<div style="position:relative"><label>Adresse de livraison</label><input id="adest" placeholder="Rue, NPA localité" autocomplete="off"><div class="sugg" id="sdest" hidden></div></div>
-<button id="ago" class="btn">Itinéraire</button>
-</div>
-<div id="lmap"></div>
-<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button id="lpt" class="btn ghost sm">+ Point difficile</button><span id="lptm" class="hint"></span></div>
-<div id="linfo" class="hint" style="margin-top:6px"></div>
-<div id="lpts"></div>
-<div id="llinks" class="lnk" style="margin-top:6px;font-size:13px"></div>
-</div><div id="tseg"></div><div class="hint">Clique sur un véhicule du tableau pour voir son schéma. Lignes de gabarit : 2,55 / 3,00 / 3,80 m en largeur, 4,00 / 4,80 m en hauteur.</div></div>
+<div class="card" id="tfigcard"><h2 id="tfigt">Schéma</h2><div id="tfig"></div><div id="tfig2"></div><div id="tseg"></div><div class="hint">Clique sur un véhicule du tableau pour voir son schéma. Lignes de gabarit : 2,55 / 3,00 / 3,80 m en largeur, 4,00 / 4,80 m en hauteur.</div></div>
 <div class="card" id="treco"></div>
 <div class="card sec">
 <h2>Véhicules pour ce transport</h2>
@@ -1383,6 +1405,35 @@ function escort(x,route){
   return {k:2,t:'Accompagnement obligatoire',d:`Seuil dépassé (${why}).<br>${per||'Indique le canton de chaque tronçon.'}${nat?'<br>Sur route nationale, le transporteur ne peut pas s\'accompagner lui-même.':''}`};
 }
 let TSEL=null;
+let routeVersion=0, ofrouHits=[], ofrouState='Calcule un trajet pour rechercher les tronçons.', ofrouLoader, ofrouApi;
+const ofrouURL='https://www.astra.admin.ch/fr/catalogues-parcours-autorisations-durables';
+function renderOFROU(){
+ const rows=ofrouHits.map(seg=>{
+  const quantity=(value,unit)=>Number.isFinite(value)?f2(value)+' '+unit:'—';
+  const check=ofrouApi.compareLimits(seg,CUR,{heightMargin:Number($('rm').value)||0,widthMargin:Number($('rwm').value)||0});
+  const verdict=check.state==='excess'?'<span class="tag ko">Hors limites si emprunté</span>':
+   check.state==='within'?'<span class="tag ok">Dans les limites indiquées</span>':'<span class="tag warn">À vérifier</span>';
+  return '<tr><td>'+esc(seg.code+' · '+seg.label)+'</td><td>'+seg.sources.map(src=>esc(src.region+' · p. '+src.page)).join('<br>')+
+   '</td><td>'+[quantity(seg.weight,'t'),quantity(seg.height,'m'),quantity(seg.width,'m'),quantity(seg.length,'m')].join(' / ')+
+   '</td><td>'+verdict+check.excess.map(([label,actual,max,unit])=>'<div>'+esc(label)+' · '+quantity(actual,unit)+' &gt; '+quantity(max,unit)+'</div>').join('')+'</td></tr>';
+ }).join('');
+ $('ofrou-results').innerHTML='<h3>Contrôle des catalogues OFROU</h3><p>'+ofrouState+'</p>'+
+  (rows?'<div class="ofrou-table"><table><thead><tr><th>Tronçon possible</th><th>Région / page</th><th>Poids / hauteur / largeur / longueur</th><th>Véhicule sélectionné</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
+  '<p class="hint">Rapprochement indicatif par numéro de route et noms des extrémités. Les bretelles, voies parallèles et routes locales restent à confirmer. <a href="'+ofrouURL+'" target="_blank" rel="noopener">Catalogues officiels OFROU</a></p>';
+}
+async function findOFROU(route,version){
+ ofrouState='Recherche dans les catalogues…';renderOFROU();
+ try{
+  ofrouLoader??=Promise.all([import('./ofrou.mjs'),fetch('./ofrou-catalogues.json').then(response=>{
+   if(!response.ok)throw Error('catalogues');return response.json();
+  })]).catch(error=>{ofrouLoader=null;throw error;});
+  const [api,catalogues]=await ofrouLoader;
+  if(version!==routeVersion)return;
+  ofrouApi=api;ofrouHits=api.catalogueMatches(catalogues,route);
+  ofrouState=ofrouHits.length?ofrouHits.length+' tronçon(s) possible(s) à confirmer.':'Aucun tronçon identifié à partir des noms et numéros disponibles.';
+ }catch{if(version!==routeVersion)return;ofrouState='Catalogue indisponible. Vérification manuelle requise.';}
+ renderOFROU();
+}
 function trun(){
   const g=id=>parseFloat($(id).value), p={L:g('tl')||0,w:g('tw')||0,h:g('th')||0,P:g('tp')||0,q:Math.max(1,Math.round(g('tq')||1)),ind:$('tind').checked};
   const route={m:isNaN(g('rm'))?0.1:g('rm'),wm:isNaN(g('rwm'))?0.3:g('rwm')};
@@ -1409,7 +1460,7 @@ function trun(){
    <td>${tag(x)}</td><td>${rtag(x)}</td></tr>`).join('');
   document.querySelectorAll('#ttb tr').forEach(tr=>tr.onclick=()=>{TSEL=tr.dataset.v;trun();});
   $('tfigt').textContent=sel?sel.v.n:'Schéma';
-  $('tfig').innerHTML=tside(sel,p); $('tfig2').innerHTML=trear(sel,p); $('tseg').innerHTML=segView(sel); CUR=sel&&sel.Lt!=null?sel:(res.find(x=>x.rt)||null); if(typeof LMAP!=='undefined'&&LMAP) drawPts();
+  $('tfig').innerHTML=tside(sel,p); $('tfig2').innerHTML=trear(sel,p); $('tseg').innerHTML=segView(sel); CUR=sel&&sel.Lt!=null?sel:(res.find(x=>x.rt)||null); renderOFROU(); if(typeof LMAP!=='undefined'&&LMAP) drawPts();
 }
 function tside(x,p){
   if(!x) return '';
@@ -1554,7 +1605,7 @@ function addUserPt(ll){
     $('lnok').onclick=ok; i.onkeydown=e=>{ if(e.key==='Enter') ok(); }; },30);
 }
 $('lpt').onclick=()=>{ if(!LMAP) return; PICK=!PICK; $('lmap').classList.toggle('picking',PICK); $('lptm').textContent=PICK?'Clique sur la carte à l\'endroit difficile':''; };
-async function scanRoute(R){
+async function scanRoute(R,geometry){
   const pts=[];
   // manœuvres du calcul d'itinéraire
   for(const st of (R.legs||[]).flatMap(l=>l.steps||[])){ const m=st.maneuver||{}, loc=m.location; if(!loc) continue;
@@ -1562,7 +1613,7 @@ async function scanRoute(R){
     else if(/sharp|uturn/.test(m.modifier||'')) pts.push({k:'turn',lat:loc[1],lon:loc[0],n:st.name||'',src:'Itinéraire calculé'}); }
   // limitations le long du trajet (OpenStreetMap)
   try{
-    const g=ADDR.route, step=Math.max(1,Math.ceil(g.length/180)), line=g.filter((_,i)=>i%step===0||i===g.length-1).map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
+    const g=geometry, step=Math.max(1,Math.ceil(g.length/180)), line=g.filter((_,i)=>i%step===0||i===g.length-1).map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
     const A=`(around:12,${line})`;
     const q=`[out:json][timeout:25];(way${A}[highway][maxheight];way${A}[highway][maxwidth];way${A}[highway][maxweight];way${A}[highway][maxlength];node${A}[maxheight];node${A}[maxwidth];node${A}[railway=level_crossing];way${A}[highway][tunnel=yes];way${A}[highway][covered=yes];);out center tags;`;
     const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
@@ -1573,35 +1624,98 @@ async function scanRoute(R){
       if(tg.railway==='level_crossing') add('rail',0);
       if((tg.tunnel==='yes'||tg.covered==='yes')&&isNaN(num(tg.maxheight))) add('tun',0);
     }
-    ADDR.osm=true;
-  }catch(e){ ADDR.osm=false; }
-  ADDR.pts=pts;
+    return {pts,osm:true};
+  }catch(e){return {pts,osm:false};}
+}
+function updateRouteMetrics(){
+ const minutes=Math.round(ADDR.min);
+ $('route-metrics').textContent=ADDR.route?'Distance · '+f1(ADDR.km)+' km | Durée indicative en voiture · '+
+  (minutes>=60?Math.floor(minutes/60)+' h ':'')+(minutes%60)+' min':'';
+}
+function clearRoute(){
+ Object.assign(ADDR,{route:null,km:null,min:null,pts:[],osm:null});
+ ofrouHits=[];ofrouState='Calcule un trajet pour rechercher les tronçons.';
+ updateRouteMetrics();renderOFROU();drawMap(false);
 }
 async function route(){
-  if(NET) for(const k of ['orig','dest']) if(ADDR[k].q && !ADDR[k].lat){ try{ const r=await geo(ADDR[k].q); if(r[0]){ ADDR[k]=r[0]; $(k==='orig'?'aorig':'adest').value=r[0].q; } }catch(e){} }
-  const o=ADDR.orig,d=ADDR.dest; ADDR.route=null; ADDR.km=null; ADDR.pts=[]; $('linfo').textContent=d.lat?'':"Cherche une adresse ou clique sur la carte pour placer le point de livraison.";
-  if(!(o.lat&&d.lat)) { drawMap(); links(); return; }
-  if(NET){ try{
-    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${d.lon},${d.lat}?overview=full&geometries=geojson&steps=true`);
-    const j=await r.json(), R=j.routes&&j.routes[0];
-    if(R){ ADDR.route=R.geometry.coordinates.map(c=>[c[1],c[0]]); ADDR.km=R.distance/1000; ADDR.min=R.duration/60; $('linfo').textContent='Recherche des endroits délicats le long du trajet…'; await scanRoute(R); }
-  }catch(e){} }
-  const vol=(()=>{const R=6371,t=x=>x*Math.PI/180,a=Math.sin(t(d.lat-o.lat)/2)**2+Math.cos(t(o.lat))*Math.cos(t(d.lat))*Math.sin(t(d.lon-o.lon)/2)**2;return 2*R*Math.asin(Math.sqrt(a));})();
-  $('linfo').innerHTML=ADDR.km?`Trajet routier indicatif : <b>${f1(ADDR.km)} km</b>, environ ${Math.round(ADDR.min)} min en voiture (itinéraire voiture, indicatif). À vol d'oiseau : ${f1(vol)} km.${ADDR.osm===false?' Les limitations OpenStreetMap n\'ont pas pu être chargées.':' Endroits délicats : OpenStreetMap et itinéraire calculé, données publiques pas forcément complètes.'}`:`À vol d'oiseau : ${f1(vol)} km.`;
-  saveAddr(); drawMap(); links();
+ const version=++routeVersion;
+ clearRoute();$('linfo').textContent='Calcul de l’itinéraire…';
+ for(const k of ['orig','dest']){
+  const address=ADDR[k];
+  if(!address.q||address.lat)continue;
+  try{
+   const results=await geo(address.q);
+   if(version!==routeVersion)return;
+   if(results[0]){ADDR[k]=results[0];$(k==='orig'?'aorig':'adest').value=results[0].q;}
+  }catch{}
+ }
+ if(version!==routeVersion)return;
+ const o=ADDR.orig,d=ADDR.dest;
+ if(!(o.lat&&d.lat)){$('linfo').textContent='Sélectionne une adresse reconnue pour le départ et la livraison.';drawMap();links();return;}
+ try{
+  const query=new URLSearchParams({overview:'full',geometries:'geojson',steps:'true'});
+  const response=await fetch('https://router.project-osrm.org/route/v1/driving/'+o.lon+','+o.lat+';'+d.lon+','+d.lat+'?'+query,{signal:AbortSignal.timeout(20000)});
+  if(!response.ok)throw Error('Calcul indisponible');
+  const result=(await response.json()).routes?.[0];
+  if(version!==routeVersion)return;
+  if(!result?.geometry?.coordinates?.length)throw Error('Tracé indisponible');
+  const geometry=result.geometry.coordinates.map(([lon,lat])=>[lat,lon]);
+  Object.assign(ADDR,{route:geometry,km:result.distance/1000,min:result.duration/60});
+  updateRouteMetrics();drawMap();links();updateGoogle();saveAddr();
+  $('linfo').textContent='Tracé routier indicatif affiché. Recherche OpenStreetMap en cours.';
+  findOFROU(result,version);
+  const scan=await scanRoute(result,geometry);
+  if(version!==routeVersion)return;
+  Object.assign(ADDR,scan);
+  $('linfo').textContent=scan.osm?'Restrictions OpenStreetMap affichées lorsqu’elles sont disponibles.':'Restrictions OpenStreetMap indisponibles pour ce trajet.';
+  saveAddr();drawMap(false);
+ }catch{
+  if(version!==routeVersion)return;
+  $('linfo').textContent='Tracé indisponible. Réessaie ou ouvre Google Maps.';
+  drawMap();links();
+ }
 }
 function hookSearch(k){
   const inp=$(k==='orig'?'aorig':'adest'), box=$(k==='orig'?'sorig':'sdest'); let tmr=null, last=[];
   const pick=x=>{ ADDR[k]=x; inp.value=x.q; box.hidden=true; saveAddr(); route(); };
-  inp.addEventListener('input',()=>{ ADDR[k]={q:inp.value}; saveAddr(); links(); clearTimeout(tmr);
+  inp.addEventListener('input',()=>{ ADDR[k]={q:inp.value}; ++routeVersion;clearRoute();saveAddr();links();updateGoogle();clearTimeout(tmr);
     if(!NET||inp.value.trim().length<3){ box.hidden=true; return; }
     tmr=setTimeout(async()=>{ try{ last=await geo(inp.value); box.innerHTML=last.map((x,i)=>`<div data-i="${i}">${esc(x.q)}</div>`).join(''); box.hidden=!last.length;
       box.querySelectorAll('div').forEach(dv=>dv.onmousedown=e=>{e.preventDefault(); pick(last[+dv.dataset.i]);}); }catch(e){ box.hidden=true; } },250); });
   inp.addEventListener('blur',()=>setTimeout(()=>box.hidden=true,150));
   inp.addEventListener('keydown',async e=>{ if(e.key==='Enter'){ e.preventDefault(); if(NET){ try{ const r=last.length?last:await geo(inp.value); if(r[0]) pick(r[0]); }catch(e){} } else links(); } });
 }
-hookSearch('orig'); hookSearch('dest');
-$('ago').onclick=()=>{ if(!NET){ links(); return; } route(); };
+let googleVisible=false,googleKey='';
+try{googleKey=localStorage.getItem('sottas-transport-google-embed-key')??'';}catch{}
+$('google-key').value=googleKey;
+function updateGoogle(){
+ const origin=ADDR.orig.q||'Bulle (FR)',destination=ADDR.dest.q;
+ $('google-open').href='https://www.google.com/maps/'+(destination?'dir/?':'search/?')+new URLSearchParams(destination?
+  {api:'1',origin,destination,travelmode:'driving'}:{api:'1',query:origin});
+ const frame=$('google-frame');
+ frame.hidden=!googleKey;
+ $('google-help').hidden=Boolean(googleKey);
+ if(!googleVisible||!googleKey)return;
+ const url='https://www.google.com/maps/embed/v1/'+(destination?'directions':'place')+'?'+new URLSearchParams(destination?
+  {key:googleKey,origin,destination,mode:'driving',maptype:'roadmap'}:{key:googleKey,q:origin,maptype:'roadmap'});
+ if(frame.getAttribute('src')!==url)frame.src=url;
+}
+function showGoogle(visible){
+ googleVisible=visible;$('google-panel').hidden=!visible;$('lmap').hidden=visible;$('lpt').hidden=visible;
+ $('standard-map').setAttribute('aria-pressed',String(!visible));$('google-map').setAttribute('aria-pressed',String(visible));
+ updateGoogle();
+ if(!visible&&LMAP){LMAP.invalidateSize();drawMap();}
+}
+$('standard-map').onclick=()=>showGoogle(false);
+$('google-map').onclick=()=>showGoogle(true);
+$('google-save').onclick=()=>{
+ googleKey=$('google-key').value.trim();
+ try{localStorage.setItem('sottas-transport-google-embed-key',googleKey);}catch{}
+ if(!googleKey)$('google-frame').removeAttribute('src');
+ updateGoogle();
+};
+hookSearch('orig'); hookSearch('dest'); updateRouteMetrics();updateGoogle();
+$('ago').onclick=route;
 async function initMap(){
   links();
   const probe=async()=>{ try{ const ctl=new AbortController(); setTimeout(()=>ctl.abort(),10000);
@@ -1618,7 +1732,7 @@ async function initMap(){
   LMAP=L.map('lmap',{zoomControl:true,attributionControl:true}).setView([46.62,7.06],10);
   const sat=L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',{maxZoom:20,maxNativeZoom:19,attribution:'© swisstopo'});
   const plan=L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',{maxZoom:20,maxNativeZoom:18,attribution:'© swisstopo'});
-  sat.addTo(LMAP); L.control.layers({'Satellite':sat,'Plan':plan},null,{collapsed:false,position:'topright'}).addTo(LMAP);
+  plan.addTo(LMAP); L.control.layers({'Satellite':sat,'Plan':plan},null,{collapsed:false,position:'topright'}).addTo(LMAP);
   LAY=L.layerGroup().addTo(LMAP);
   LMAP.on('click',e=>{ if(PICK){ addUserPt(e.latlng); return; } ADDR.dest={q:e.latlng.lat.toFixed(5)+', '+e.latlng.lng.toFixed(5),lat:e.latlng.lat,lon:e.latlng.lng}; $('adest').value=ADDR.dest.q; saveAddr(); route(); });
   $('linfo').textContent="Cherche une adresse ou clique sur la carte pour placer le point de livraison.";
@@ -1630,6 +1744,7 @@ let MAPINIT=false;
 /* onglets */
 function showTab(t){
   const tr=t==='transport';
+  document.body.classList.toggle('transport-view',tr);
   $('tab-grue').style.display=tr?'none':''; $('tab-transport').style.display=tr?'':'none';
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===(tr?'transport':'grue')));
   $('ptitle').textContent=tr?'Transport de pièces':'Calculateur de grue';

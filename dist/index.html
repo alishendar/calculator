@@ -60,6 +60,11 @@
 .condensation-verdict{padding:12px 16px;margin:12px 0;border-left:4px solid;background:#fff3dd;color:#633f10;font-size:1.1rem}
 .condensation-verdict[data-state=pass]{background:#e4f4e8;color:#1e5834}
 .condensation-verdict[data-state=fail]{background:#fff0ef;color:#8f2420}
+.distribution-versions ol>li:not([data-distribution-version="current"]){background:#fff;color:var(--dark);padding-inline:8px}
+.beam-versions{font-size:12px}
+.beam-versions summary{cursor:pointer}
+.beam-versions .list li{padding:5px 0}
+.beam-version-snapshot{max-width:min(70vw,840px);max-height:65vh;overflow:auto}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -688,6 +693,12 @@ const embeddedTools={
 window.addEventListener('message',event=>{
  const frame=$('sottas-beam-frame');
  if(!frame||event.source!==frame.contentWindow||event.origin!==location.origin)return;
+ if(event.data?.type==='sottas-beam-revalidated'){
+  $('main').querySelector('[data-current-review]')?.remove();
+  const versionPanel=$('main').querySelector('[data-beam-versions]');
+  if(versionPanel)loadBeamVersions(versionPanel);
+  return;
+ }
  if(event.data?.type==='sottas-beam-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(500,event.data.height)+'px';
  if(event.data?.type==='sottas-beam-profiles-ready'){
   if(location.hash.split('/')[2]==='imprimer')history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
@@ -786,6 +797,41 @@ function showVentileTab(frame,tab){
  if(tab==='review')frame.contentWindow.postMessage({type:'sottas-open-review'},origin);
  else frame.contentWindow.postMessage({type:'sottas-study-tab',tab},origin);
 }
+async function loadBeamVersions(host){
+ const project=current();
+ if(!project||!host?.isConnected)return;
+ const {validatedCalculations}=await import('./plausibility.mjs');
+ if(!host.isConnected||project.id!==current()?.id)return;
+ const record=validatedCalculations(project.id).find(item=>item.tool==='Poutre'&&item.id===host.dataset.beamVersions);
+ if(!record)return;
+ const versions=[...(record.history??[]),record];
+ const open=host.querySelector('details')?.open;
+ host.innerHTML='<details class="beam-versions"'+(open?' open':'')+'><summary>Versions du calcul · V'+versions.length+'</summary><ul class="list">'+
+  versions.map((version,i)=>'<li class="row"><strong>V'+(i+1)+'</strong><span>'+esc(new Date(version.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
+   '</span><button type="button" class="compact" data-beam-version="'+i+'">Ouvrir</button>'+
+   '<button type="button" class="compact" data-beam-archive="'+i+'">Archiver (JSON)</button></li>').join('')+'</ul></details>';
+ host.onclick=event=>{
+  const button=event.target.closest('[data-beam-version],[data-beam-archive]');
+  if(!button)return;
+  const i=Number(button.dataset.beamVersion??button.dataset.beamArchive),version=versions[i];
+  if(!version)return;
+  let inputs;
+  try{inputs=JSON.parse(version.signature);}catch{}
+  const snapshot={element:version.label,version:i+1,validation:version.date,diffusion:version.distribution??{},
+   corrections:versions[i-1]?.changes??[],inputs:inputs??null};
+  if(button.hasAttribute('data-beam-archive')){
+   const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
+   const link=document.createElement('a');link.href=url;link.download='poutre-'+record.id+'-V'+(i+1)+'.json';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+  }
+  const dialog=document.createElement('dialog');
+  dialog.innerHTML='<form method="dialog"><div class="row between"><h2>'+esc(version.label)+' · V'+(i+1)+'</h2><button>Fermer</button></div>'+
+   '<p>Paramètres de calcul enregistrés à la validation</p><pre class="beam-version-snapshot"></pre></form>';
+  dialog.querySelector('pre').textContent=JSON.stringify(snapshot,null,2);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+ };
+}
 function printFromOverview(link,status){
  const url=new URL(link.href);
  if(url.origin!==location.origin||!url.hash.endsWith('/imprimer'))return;
@@ -837,7 +883,7 @@ function embeddedTool(page,p){
  const toolbar='<section class="panel row between atelier-record"><div class="row"><a href="#'+page+'">'+
   (beam?'Toutes les poutres':'Toutes les façades ventilées')+'</a><strong>'+esc(elementLabel)+'</strong>'+
   '<button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button></div>'+create+'</section>';
- if(beam)return heading+toolbar+'<div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>';
+ if(beam)return heading+toolbar+'<div class="atelier-record" data-beam-versions="'+esc(selected.id)+'"></div><div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>';
  const general='<section id="ventile-general" class="panel"'+(printing?' hidden':'')+'><h2>Données générales</h2><dl class="form-grid">'+
   [['Numéro',selected.name],['Nom',selected.elementName],['Façade / niveau',selected.facade],['Orientations',selected.orientation],['Commentaires',selected.notes]]
    .map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd style="margin:0;white-space:pre-wrap">'+val(value)+'</dd></div>').join('')+'</dl></section>';
@@ -944,10 +990,21 @@ function embeddedTool(page,p){
   if(opened&&!validatedHost){
    const alert=document.createElement('section');
    alert.className='panel calculation-review atelier-record';
-   alert.innerHTML='<h2>Calcul à contrôler</h2>'+reasons(opened);
+   alert.dataset.currentReview='';
+   alert.innerHTML='<h2>Calcul à contrôler</h2>'+reasons(opened)+
+    (opened.tool==='Poutre'?'<button type="button" class="primary" data-open-beam-validation>Ouvrir le contrôle de plausibilité</button>':'');
    const heading=$('main').querySelector('h1');
    if(heading)heading.after(alert);
    else $('main').prepend(alert);
+  }
+  const workspaceVersions=$('main').querySelector('[data-beam-versions]');
+  if(workspaceVersions)loadBeamVersions(workspaceVersions);
+  if(page==='atelier-poutres')for(const row of controlRows){
+   if(!row.isConnected)continue;
+   const panel=document.createElement('div');
+   panel.dataset.beamVersions=row.dataset.controlElement;
+   row.firstElementChild.append(panel);
+   loadBeamVersions(panel);
   }
   const staleIds=new Set(stale.map(record=>record.id));
   for(const row of controlRows)if(row.isConnected&&staleIds.has(row.dataset.controlElement)){
@@ -1536,6 +1593,7 @@ async function openEditor(group,id,category,mode){
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readCorner=cornerEditor?.mountCornerGeometry(form.querySelector('[data-corner-geometry]'),p,old);
  const readGlass=glazed?mountGlazing(form,old??{}):null;
+ if(group==='elements')form.querySelector('[data-close]').insertAdjacentHTML('beforebegin','<button type="submit" class="primary">Enregistrer</button>');
  const readSheet=sheet?sheetEditor(form,old??{}):null;
  const closeEditor=()=>{if(fullPage){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
  const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
@@ -1683,6 +1741,13 @@ $('main').addEventListener('click',e=>{
    mountAnnexes(annex,project.id,frame.dataset.annexElement)).then(()=>{annex.dataset.mounted='true';}).catch(error=>{
     if(annex.isConnected)annex.textContent='Impossible de charger les annexes. '+error.message;
    });
+  return;
+ }
+ if(button.hasAttribute('data-open-beam-validation')){
+  const frame=$('sottas-beam-frame');
+  const tab=frame?.contentDocument?.querySelector('[data-beam-tab=plausibility]');
+  if(tab){tab.click();frame.scrollIntoView({block:'start',behavior:'smooth'});}
+  else if(frame)frame.addEventListener('load',()=>frame.contentDocument?.querySelector('[data-beam-tab=plausibility]')?.click(),{once:true});
   return;
  }
  if(button.hasAttribute('data-print-beam')){

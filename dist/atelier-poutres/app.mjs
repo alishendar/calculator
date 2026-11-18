@@ -236,6 +236,7 @@ $('beam-plausibility').addEventListener('submit',event=>{
  const error=savePlausibility(beamCheck,event.target);
  if(error){event.target.querySelector('[role=status]').textContent=error;return;}
  renderBeamPlausibility();
+ if(window.parent!==window)window.parent.postMessage({type:'sottas-beam-revalidated'},location.origin);
 });
 $('beam-plausibility').addEventListener('click',event=>{
  if(event.target.closest('[data-validated-print]'))$('print').click();
