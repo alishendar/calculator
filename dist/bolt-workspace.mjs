@@ -105,7 +105,9 @@ export function mountBolts(host,project){
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
    select('diameter','Diamètre métrique à pas gros',diameters)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
    '<label class="check"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div>'+
-   select('stack','Nombre de plaques · 3 pour un sandwich symétrique',['2','3'])+
+   '<label class="field">Plans de cisaillement<select data-key="stack">'+
+   [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>
+    '<option value="'+value+'"'+(data.stack===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
    data.plates.slice(0,Number(data.stack)).map((plate,i)=>'<fieldset data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="form-grid">'+
     '<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>'+
     plateFields.map(([k,label])=>field(k,label,plate[k])).join('')+'</div></fieldset>').join('')+
