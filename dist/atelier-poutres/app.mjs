@@ -1,3 +1,4 @@
+import {installBeamCombinations,modelForBeamCase} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,beamSignature,beamValidationContext} from '../plausibility.mjs';
 import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
@@ -41,12 +42,15 @@ if(window.parent!==window){
 }
 const beamLayout=document.querySelector('.beam-layout');
 const assignPane=(pane,selectors)=>document.querySelectorAll(selectors).forEach(panel=>panel.dataset.beamPane=pane);
-assignPane('general','#parameters > .input-panel:not(.design-input,.stability-input,.classification-input,.classification-report,.torsion-panel), .oriented-panel');
-assignPane('loads','#points, #distributed');
+assignPane('general','#parameters > .input-panel:not(.design-input,.stability-input,.classification-input,.classification-report,.torsion-panel)');
+const cut=$('inspect').closest('.input-panel');
+if(cut)cut.dataset.beamPane='internal';
+assignPane('internal','.oriented-panel, .load-summary, .examples, #action-help');
 for(const id of ['points','distributed'])$(id).closest('.input-panel').dataset.beamPane='loads';
-assignPane('loads','.torsion-panel, .load-summary, .examples');
-assignPane('elu','.design-input, .stability-input, .classification-input, .classification-report, .coefficients-report, .sia-panel, .stability-panel, .stress-panel, .methodology, #calculation-results > .metrics');
-assignPane('general loads elu','.beam-panel');
+assignPane('loads','.torsion-panel');
+assignPane('elu','.design-input, .classification-input, .classification-report, .coefficients-report, .sia-panel, .stress-panel, .methodology, #calculation-results > .metrics, .diagrams');
+assignPane('stability','.stability-input, .stability-panel');
+assignPane('general loads elu els','.beam-panel');
 const weight=document.createElement('section');
 weight.className='panel input-panel';
 weight.dataset.beamPane='loads';
@@ -55,9 +59,24 @@ weight.append($('weight-fields'));
 $('parameters').prepend(weight);
 document.querySelector('.els-metrics').append($('maxD').closest('.metric'));
 const [annexProject,annexElement]=elementKey?.split(':')??['local','atelier-poutres'];
+const combinations=installBeamCombinations($('parameters'),()=>state,recalculate);
+const workspace=beamLayout.querySelector('.workspace'),beamPanel=workspace.querySelector('.beam-panel');
+const beamHome=document.createComment('beam-panel');
+beamPanel.before(beamHome);
+const caseSlots=Object.fromEntries(['elu','els','stability'].map(pane=>{
+ const el=document.createElement('div');el.dataset.beamPane=pane;el.className='beam-case-picker';
+ (pane==='stability'?workspace.querySelector('.stability-input'):beamPanel).before(el);
+ combinations.registerPicker(el,pane==='els'?'ELS':'ELU');
+ return [pane,el];
+}));
+workspace.querySelector('.sia-panel').before(workspace.querySelector('.diagrams'));
 const beamTabs=[...document.querySelectorAll('[data-beam-tab]')];
 for(const button of beamTabs)button.onclick=()=>{
- beamLayout.dataset.activePane=button.dataset.beamTab;
+ const pane=button.dataset.beamTab;
+ beamLayout.dataset.activePane=pane;
+ if(pane==='elu')workspace.prepend(caseSlots.elu,beamPanel);
+ else {beamHome.after(beamPanel);beamPanel.before(caseSlots.els);}
+ if(calculation&&!$('calculation-results').hidden)renderBeam();
  if(button.dataset.beamTab==='annexes')mountAnnexes($('beam-annexes'),annexProject,annexElement).catch(error=>{
   $('beam-annexes').textContent='Impossible de charger les annexes. '+error.message;
  });
@@ -94,7 +113,7 @@ function fillProfiles(){
 function shapeVisibility(){const shape=$('shape').value;$('i-dimensions').hidden=shape!=='I';$('tube-dimensions').hidden=['I','RECT','FOLD','PROJECT'].includes(shape);$('rotate-flat').hidden=shape!=='RECT';$('radius-dimensions').hidden=['CHS','RECT','FOLD','PROJECT'].includes(shape);$('inner-radius-label').hidden=shape!=='RHS';$('b').readOnly=shape==='CHS';}
 function numericField(label,key,value,unit){return `<label>${label}<span class="field"><input data-field="${key}" type="number" step="any" value="${Number.isFinite(value)?value:''}" required><span>${unit}</span></span></label>`;}
 function loadRow(l,index,type){
- const row=document.createElement('div');row.className='load-card';row.dataset.type=type;
+ const row=document.createElement('div');row.className='load-card';row.dataset.type=type;row.dataset.combinationId=l.combinationId??crypto.randomUUID();
  row.innerHTML=`<div class="load-card-head"><b>${type==='points'?'P':'q'}${index+1}</b><button type="button" class="remove" aria-label="Supprimer cette charge">×</button></div><div class="two-cols">${numericField(type==='points'?'Intensité caractéristique Pk':'Intensité caractéristique qk','m',l.m,type==='points'?'kN':'kN/m')}${numericField(type==='points'?'Position a':'Début a','a',l.a,'m')}</div>${type==='distributed'?numericField('Fin b','b',l.b,'m'):''}<label>Direction<select data-field="direction"><option value="Z">Axe Z · vers le haut</option><option value="Y">Axe Y · largeur / profondeur</option><option value="X">Axe X · longitudinal</option><option value="angle">Direction par angles</option></select></label><div class="two-cols angles">${numericField('α · de +Z vers +Y','alpha',l.alpha,'°')}${numericField('β · vers +X','beta',l.beta,'°')}</div><p class="angle-note">α=0° : Z ; α=90° : Y ; β=90° : X.</p>${actionFields(l.actionType?l:{...newAction(),...l})}<p class="hint components"></p>`;
  const direction=Math.abs(l.beta-90)<1e-10?'X':l.beta===0&&l.alpha===90?'Y':l.beta===0&&l.alpha===0?'Z':'angle';row.querySelector('select').value=direction;
  const updateMode=()=>{const v=row.querySelector('select').value;if(v!=='angle'){row.querySelector('[data-field=alpha]').value=v==='Y'?90:0;row.querySelector('[data-field=beta]').value=v==='X'?90:0;}row.querySelector('.angles').hidden=v!=='angle';row.querySelector('.angle-note').hidden=v!=='angle';};
@@ -127,7 +146,7 @@ function read(){
  s.C=0;s.xC=s.L;s.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};
  s.design={method:$('section-method').value,loadsEd:$('loads-Ed').checked,netSection:$('net-section').checked,sectionClass:$('section-class').value};
  s.supports=[...$('supports').querySelectorAll('.support-card')].map(row=>({a:numeric(row.querySelector('[data-field=a]')),type:row.querySelector('select').value,...Object.fromEntries([...row.querySelectorAll('[data-restraint]')].map(el=>[el.dataset.restraint,el.checked]))}));
- for(const type of ['points','distributed'])s[type]=[...$(type).querySelectorAll('.load-card')].map(row=>({...Object.fromEntries([...row.querySelectorAll('input[data-field]')].map(el=>[el.dataset.field,numeric(el)])),...readAction(row)}));
+ for(const type of ['points','distributed'])s[type]=[...$(type).querySelectorAll('.load-card')].map(row=>({...Object.fromEntries([...row.querySelectorAll('input[data-field]')].map(el=>[el.dataset.field,numeric(el)])),...readAction(row),combinationId:row.dataset.combinationId}));
  return readTransparency(readCases(readStability(readExtensions(s))));
 }
 function applyMaterial(full=true){const key=$('material').value,m=materialData[key];if(full)for(const k of ['E','rho','nu'])$(k).value=m[k];$('fy').value=yieldStrength(key,read().section,$('materialForm').value);state.fyManual=false;}
@@ -198,7 +217,9 @@ function recalculate(){
  for(const id of [...sectionKeys,'E','rho','nu'])$(id).readOnly=fromProject||id==='b'&&s.section.shape==='CHS';
  $('material').disabled=fromProject;
  $('shape').disabled=fromProject;
- if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(s);solved.service=solve({...s,limitState:'ELS'});}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(modelForBeamCase(s,'ELU'));solved.service=solve(modelForBeamCase(s,'ELS'));}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ combinations.refresh(s);
+ beamPanel.hidden=!!errors.length;
  refreshPlausibility(s,errors.length?null:solved);
  if(errors.length){$('errors').replaceChildren();const title=document.createElement('strong');title.textContent='Corrigez les paramètres pour relancer le calcul.';const ul=document.createElement('ul');errors.forEach(e=>ul.append(issueElement(e,s)));$('errors').append(title,ul);put('saved-status','Les paramètres incomplets ne sont pas enregistrés.');return;}
  const shapeChanged=JSON.stringify(s.section)!==JSON.stringify(state.section)||!kit;
@@ -209,20 +230,10 @@ function recalculate(){
  if(fromProject){put('profile-note',p.name+' · Fiche du projet'+(p.connection?' · '+p.connection.method+' · L = '+fmt(s.L,3)+' m':''));}
  const fyRef=yieldStrength(s.material,p,s.materialForm);put('material-note',fromProject?'Propriétés du profilé du projet. Les résultats couvrent les efforts et déplacements. Le contrôle de résistance de cette section reste à faire.':`${['S235','S355'].includes(s.material)?'fy nominal constant · hypothèse choisie':s.material.startsWith('1.')?'Rp0,2 de référence selon le produit':'f0 selon produit / état'} : ${fmt(fyRef)} MPa. Valeur utilisée comme repère : ${fmt(s.fy)} MPa.`);
  put('rigidity',`EIy = ${fmt(r.EIy)} ; EIz = ${fmt(r.EIz)} kN·m². G≈${fmt(s.E/(2*(1+s.nu)))} MPa (E/2(1+ν)). Poids propre indicatif : ${fmt(p.A*1e-4*s.rho*9.80665/1000,4)} kN/m (à ajouter dans q si souhaité).`);
- $('reactions').replaceChildren(...r.reactions.map(v=>{const card=document.createElement('div');const title=document.createElement('small');title.textContent=`${v.label} · x = ${fmt(v.a,3)} m · ${supportTypes[v.type]?.label??'Personnalisé'}`;const force=document.createElement('strong');force.textContent=`Rx ${sgn(v.X)} · Ry ${sgn(v.Y)} · Rz ${sgn(v.Z)} kN`;const moment=document.createElement('span');moment.textContent=`Mx ${sgn(v.MX)} · My ${sgn(v.MY)} · Mz ${sgn(v.MZ)} kNm`;card.append(title,force,moment);return card;}));
- const maxResidual=Math.max(...Object.values(r.residual).map(Math.abs));put('balance',maxResidual<1e-6?'Équilibre vérifié':'Résidu à examiner');put('residual',`Max. |ΣF| = ${fmt(Math.max(...['X','Y','Z'].map(k=>Math.abs(r.residual[k]))),8)} kN ; |ΣM| = ${fmt(Math.max(Math.abs(r.residual.Mx),Math.abs(r.residual.My),Math.abs(r.residual.Mz)),8)} kNm`);
  const e=r.extrema,es=r.service.extrema;$('maxM').innerHTML=`My ${fmt(Math.abs(e.My.My))}<br>Mz ${fmt(Math.abs(e.Mz.Mz))} <small>kNm</small>`;put('maxM-x',`x = ${fmt(e.My.x,3)} / ${fmt(e.Mz.x,3)} m`);$('maxD').innerHTML=`${fmt(es.deflection.deflection)} <em>mm</em>`;put('maxD-x',`ELS · √(uy² + uz²) · x = ${fmt(es.deflection.x,3)} m`);$('maxS').innerHTML=`${fromProject?'—':fmt(e.normal.normal.abs)} <em>MPa</em>`;put('maxS-x',`Recherche numérique · x = ${fmt(e.normal.x,3)} m`);
  put('conversions',`A = ${fmt(p.A*100)} mm² ; Iy = ${fmt(p.Iy*1e4)} mm⁴ ; Iz = ${fmt(p.Iz*1e4)} mm⁴ ; Wy = ${fmt(p.Wy*1000)} mm³ ; Wz = ${fmt(p.Wz*1000)} mm³.`);put('shear-properties',`Inerties géométriques utilisées pour Jourawski : Iy,géom ≈ ${fmt(kit?.Z.inertia/1e4)} cm⁴ ; Iz,géom ≈ ${fmt(kit?.Y.inertia/1e4)} cm⁴.`);put('axial-displacement',`Déplacement axial ELS à l’extrémité x=L : ux(L) = ${sgn(r.service.axialDisplacement,4)} mm ; positif : vers +X.`);
  renderCases(s,r);renderExtensions(s,r);
- const formatted=value=>fmt(value,4)+' m';
- const loads=[
-  ...r.pts.map(p=>({label:p.label,position:p.a,sign:Math.sign(p.Z||p.Y||p.X)})),
-  ...r.qs.map(q=>({label:q.label,position:q.a,end:q.b,sign:Math.sign(q.Z||q.Y||q.X)})),
-  ...((r.axialValue)?[{label:'Fx',position:s.xC,sign:Math.sign(r.axialValue)}]:[]),
-  ...(r.torques??[]).map((t,i)=>({label:'Couple T'+(i+1),position:t.a,sign:Math.sign(t.m)})),
-  ...(r.torqueQs??[]).map((t,i)=>({label:'Torsion répartie '+(i+1),position:t.a,end:t.b,sign:Math.sign(t.m)}))
- ];
- $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support',locks:locksFromBeam(a.restraints)})),loads,formatLength:formatted});if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
+if(!fromProject){renderSIA();renderStability(s,r,kit,r.sia);renderTransparency(s,r,r.sia);if(!contains(p,selected.y,selected.z))chooseFibre(false);}renderBeam();renderPlots();inspect();
  try{localStorage.setItem(saveKey,JSON.stringify(s));put('saved-status','Calcul enregistré dans ce navigateur.');}catch{put('saved-status','Calcul actif ; enregistrement local indisponible.');}
 }
 function renderSIA(){
@@ -240,10 +251,25 @@ function renderSIA(){
  $('sia-formulas').textContent=report.plastic?'Wpl,y = ∫A |zₛ| dA ; Wpl,z = ∫A |yₛ| dA\nMpl,Rd = fy Wpl / 1,05\nNRd = fy min(A saisie ; A géométrique) / 1,05\nVel,Rd = [fy/(√3 × 1,05)] / borne de cisaillement\nηpl,lin = |N|/NRd + |Myₛ|/Mpl,y,Rd + |Mzₛ|/Mpl,z,Rd + |Vyₛ|/Vel,y,Rd + |Vzₛ|/Vel,z,Rd\nCritère local : ηpl,lin ≤ 1. Interactions normatives SIA et PP global à compléter.':'NRd = fy A / 1,05\nMel,y,Rd = fy Wel,y / 1,05 ; Mel,z,Rd = fy Wel,z / 1,05\nσenveloppe = |N|/A + |My|/Wy + |Mz|/Wz\nηEE = √[σenveloppe² + 3(τborne,y²+τborne,z²)] / (fy/1,05)';
  put('sia-critical',`Coupe déterminante pour l’enveloppe combinée : x=${fmt(report.critical.x,4)} m, côté ${report.critical.side==='right'?'droit':'gauche'} ; ${report.plastic?'ηpl,lin':report.indicative?'ηVM indicatif':'ηEE'}=${fmt(report.etaPlastic??report.etaEE,4)}. ${report.plastic?'Maximum de la borne locale calculée ; les interactions normatives SIA et les effets de torsion restent à compléter lorsqu’ils sont présents.':report.indicative?'Maximum indicatif de von Mises recherché sur stations longitudinales et maillage de section ; contrôle normatif à compléter.':'Les extrema sont recherchés aux bornes, aux sauts et aux racines polynomiales par tronçon.'}`);
 }
+function renderBeamActions(s,r){
+ $('reactions').replaceChildren(...r.reactions.map(v=>{const card=document.createElement('div');const title=document.createElement('small');title.textContent=`${v.label} · x = ${fmt(v.a,3)} m · ${supportTypes[v.type]?.label??'Personnalisé'}`;const force=document.createElement('strong');force.textContent=`Rx ${sgn(v.X)} · Ry ${sgn(v.Y)} · Rz ${sgn(v.Z)} kN`;const moment=document.createElement('span');moment.textContent=`Mx ${sgn(v.MX)} · My ${sgn(v.MY)} · Mz ${sgn(v.MZ)} kNm`;card.append(title,force,moment);return card;}));
+ const maxResidual=Math.max(...Object.values(r.residual).map(Math.abs));put('balance',maxResidual<1e-6?'Équilibre vérifié':'Résidu à examiner');put('residual',`Max. |ΣF| = ${fmt(Math.max(...['X','Y','Z'].map(k=>Math.abs(r.residual[k]))),8)} kN ; |ΣM| = ${fmt(Math.max(Math.abs(r.residual.Mx),Math.abs(r.residual.My),Math.abs(r.residual.Mz)),8)} kNm`);
+ const formatted=value=>fmt(value,4)+' m';
+ const loads=[
+  ...r.pts.map(p=>({label:p.label,position:p.a,sign:Math.sign(p.Z||p.Y||p.X)})),
+  ...r.qs.map(q=>({label:q.label,position:q.a,end:q.b,sign:Math.sign(q.Z||q.Y||q.X)})),
+  ...((r.axialValue)?[{label:'Fx',position:s.xC,sign:Math.sign(r.axialValue)}]:[]),
+  ...(r.torques??[]).map((t,i)=>({label:'Couple T'+(i+1),position:t.a,sign:Math.sign(t.m)})),
+  ...(r.torqueQs??[]).map((t,i)=>({label:'Torsion répartie '+(i+1),position:t.a,end:t.b,sign:Math.sign(t.m)}))
+ ];
+ $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support',locks:locksFromBeam(a.restraints)})),loads,formatLength:formatted});
+}
 function renderBeam(){
- $('spatial-load-values').hidden=plane!=='3D';if(plane==='3D'){$('spatial-load-values').innerHTML=spatialLoadLegend(state,calculation);renderSpatial($('beam'),state,calculation,x);put('beam-caption','Vue 3D schématique · actions ELU. Coupe agrandie à l’abscisse inspectée, orientation réelle et axes globaux X/Y/Z. Cliquez sur la ligne de la barre ou utilisez le champ x. Les flèches ne sont pas à l’échelle.');return;}
+ const service=beamLayout.dataset.activePane==='els',r=service?calculation.service:calculation;
+ if(renderBeam.lastResult!==r){renderBeamActions(state,r);renderBeam.lastResult=r;}
+ $('spatial-load-values').hidden=plane!=='3D';if(plane==='3D'){$('spatial-load-values').innerHTML=spatialLoadLegend(state,r);renderSpatial($('beam'),state,r,x);put('beam-caption','Vue 3D schématique · actions '+(service?'ELS':'ELU')+'. Coupe agrandie à l’abscisse inspectée, orientation réelle et axes globaux X/Y/Z. Cliquez sur la ligne de la barre pour déplacer la coupe. Les flèches ne sont pas à l’échelle.');return;}
  $('beam').setAttribute('viewBox','0 0 1000 285');
- const s=state,r=calculation,X=a=>70+860*a/s.L,k=plane;
+ const s=state,X=a=>70+860*a/s.L,k=plane;
  const arrow=(px,v,tail=65,kind='load')=>v===0?'':`<path d="M${px} ${v>0?134:tail}V${v>0?tail:134}" stroke="${kind==='load'?'#bd7740':'#087e80'}" stroke-width="2" marker-end="url(#${kind})"/>`;
  let loads='';r.qs.forEach((q,i)=>{if(q[k]===0)return;const y=42+(i%2)*22,a=X(q.a),b=X(q.b);loads+=`<path d="M${a} ${y}H${b}" stroke="#bd7740" fill="none"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="11" fill="#855b36">${q.label}${k} = ${sgn(q[k])} kN/m</text>`;for(let j=0;j<=Math.max(2,Math.round(14*(q.b-q.a)/s.L));j++){const n=Math.max(2,Math.round(14*(q.b-q.a)/s.L));loads+=arrow(a+(b-a)*j/n,q[k],y);}});
  r.pts.forEach((p,i)=>{if(p[k])loads+=arrow(X(p.a),p[k],82+(i%2)*18)+`<text x="${X(p.a)}" y="${74+(i%2)*18}" text-anchor="middle" font-size="11" fill="#855b36">${p.label}${k} ${sgn(p[k])} kN</text>`;});
@@ -271,7 +297,7 @@ function renderPlots(){
  });
  const serviceKeys=['phi','uy','uz'];
  $('plots').replaceChildren(...charts.filter(c=>!serviceKeys.includes(c.key)).map(c=>c.row));
- $('els-plots').replaceChildren(...charts.filter(c=>serviceKeys.includes(c.key)).map(c=>c.row));
+ $('els-plots').replaceChildren(...charts.filter(c=>['uy','uz'].includes(c.key)).map(c=>c.row));
 }
 const detailSpecs=[['T','T · torsion','τT · Saint-Venant','Cisaillements de torsion ; modèle à gauchissement libre.'],['N','Nx · axial','σNx = N/A','Compression en bleu ; traction en rouge.'],['My','Myₛ · flexion','σMyₛ · flexion élastique','Axes de section ; tenseur Iy/Iz/Iyz pour les tôles dissymétriques.'],['Mz','Mzₛ · flexion','σMzₛ · flexion élastique','Axes de section ; tenseur Iy/Iz/Iyz pour les tôles dissymétriques.'],['Vy','Vyₛ · cisaillement','τxy ≈ Vy Qz/(Iz,g h(y))','Axes de section ; par bandes ou flux de paroi mince pour les tôles.'],['Vz','Vzₛ · cisaillement','τxz ≈ Vz Qy/(Iy,g b(z))','Axes de section ; par bandes ou flux de paroi mince pour les tôles.'],['vm','Von Mises','σVM = √(σx² + 3τxy² + 3τxz²)','Équivalent positif ; couleurs de 0 au maximum.']];
 for(const [kind,title,formula,note]of detailSpecs){const card=document.createElement('article');card.className=`stress-detail ${kind==='vm'?'vm-card':''}`;card.innerHTML=`<header>${title}<span id="peak-${kind}"></span></header><canvas id="section-${kind}" width="340" height="285" role="img" aria-label="Section 3D : ${title}"></canvas><code>${formula}</code><p>${note}</p><div class="mini-legend"><span>${kind==='vm'?'0':'−'}</span><span id="legend-${kind}"></span><span>${kind==='vm'?'max.':'+'}</span></div>`;$('stress-details').append(card);}

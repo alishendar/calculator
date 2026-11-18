@@ -100,3 +100,19 @@
 #beam-print-annexes{display:none}
 #beam-annexes textarea{display:block;width:100%;font:inherit}
 @media print{#beam-annexes{display:none!important}body.beam-plausibility-validated #beam-print-annexes{display:block}}
+
+@media screen {
+ .beam-layout[data-active-pane=cases] [data-beam-pane]:not([data-beam-pane~=cases]),
+ .beam-layout[data-active-pane=stability] [data-beam-pane]:not([data-beam-pane~=stability]),
+ .beam-layout:not([data-active-pane=annexes],[data-active-pane=plausibility]) [data-beam-pane=internal]{display:none}
+ .beam-layout[data-active-pane=loads] #parameters{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .beam-layout[data-active-pane=loads] #parameters>.input-panel{min-width:0;overflow-wrap:anywhere}
+ .beam-layout[data-active-pane=loads] #parameters .two-cols{grid-template-columns:minmax(0,1fr)}
+ .beam-layout[data-active-pane=stability] .stability-input{grid-column:1/-1}
+ .beam-case-picker{max-width:380px;padding:12px 0;grid-column:1/-1}
+ .beam-combinations{min-width:0;padding:20px}
+ .beam-combinations .report-table{overflow:auto}
+}
+@media screen and (max-width:1150px){.beam-layout[data-active-pane=loads] #parameters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:580px){.beam-layout[data-active-pane=loads] #parameters{grid-template-columns:1fr}}
+@media print{.beam-combinations,.beam-case-picker,[data-beam-pane=internal]{display:none!important}}

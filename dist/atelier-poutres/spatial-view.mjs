@@ -23,7 +23,7 @@ export function spatialMarkup(s,r,x){
  const axis=(X,Y,Z,label,color='#43606c')=>{const [a,b]=projectedVector(X,Y,Z),end=[cx+a,cy+b];return arrow([cx,cy],end,color)+text(end[0]+5,end[1]-5,label,color);};
  out+=axis(76,0,0,'X')+axis(0,85,0,'Y')+axis(0,0,90,'Z');
  if(Math.abs(s.roll??0)>1e-8){for(const [y,z,label]of [[size*.8,0,'yₛ'],[0,size*.8,'zₛ']]){const end=cut(y,z);out+=line([cx,cy],end,'#087e80',1.5,'stroke-dasharray="4 3"')+text(end[0]+5,end[1]+12,label,'#087e80');}}
- out+=`<circle cx="${cx}" cy="${cy}" r="3" fill="#203845"/>`+text(cx-65,cy+100,`Coupe x=${fmt(x)} m · θ=${fmt(s.roll??0)}°`)+text(25,28,'Actions ELU · coupe agrandie · composantes détaillées sous le schéma')+text(25,53,'X longitudinal · Y transversal · Z vertical')+text(725,535,`L=${fmt(s.L)} m`);
+ out+=`<circle cx="${cx}" cy="${cy}" r="3" fill="#203845"/>`+text(cx-65,cy+100,`Coupe x=${fmt(x)} m · θ=${fmt(s.roll??0)}°`)+text(25,28,'Actions '+(r.loadLevel==='ELS'?'ELS':'ELU')+' · coupe agrandie · composantes détaillées sous le schéma')+text(25,53,'X longitudinal · Y transversal · Z vertical')+text(725,535,`L=${fmt(s.L)} m`);
  return `<title>Modèle spatial, coupe analysée à x=${fmt(x)} m, rotation ${fmt(s.roll??0)} degrés.</title>${out}`;
 }
 export function renderSpatial(el,s,r,x){el.setAttribute('viewBox','0 0 1000 560');el.innerHTML=spatialMarkup(s,r,x);}

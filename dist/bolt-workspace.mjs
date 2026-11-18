@@ -5,10 +5,10 @@ const areas={3:5.03,'3.5':6.78,4:8.78,5:14.2,6:20.1,7:28.9,8:36.6,10:58,12:84.3,
 const grades={'4.6':400,'5.6':500,'8.8':800,'10.9':1000,'A2-50':500,'A2-70':700,'A2-80':800,'A4-50':500,'A4-70':700,'A4-80':800};
 const diameters=Object.keys(areas).sort((a,b)=>Number(a)-Number(b));
 const stainless=grade=>grade.startsWith('A');
-const sampleCase={name:'ELU 1',vx:12,vy:0,nx:0,n:0,x:80,y:110,m:0,t:0};
+const sampleCase={name:'ELU 1',vx:12,vy:0,n:0,x:80,y:110,m:0,t:0};
 const dimensions=[['width','Largeur (mm)'],['height','Hauteur (mm)']];
-const loads=[['vx','Vx (kN)'],['vy','Vy (kN)'],['nx','Nx · longitudinal dans le plan (kN)'],['n','N · traction totale hors plan (kN)'],['x','Application X (mm)'],['y','Application Y (mm)'],['m','Mz additionnel (kN·m)'],['t','Traction additionnelle par vis (kN)']];
-const assumptions='<p>Assemblage acier–acier, vis non précontraintes à tête non fraisée, un plan pour deux tôles ou deux plans à partage égal pour un sandwich symétrique. Répartition élastique du cisaillement dans le plan, avec vis de même raideur. Nx s’ajoute à Vx dans le plan. N est réparti uniformément entre les vis. Résistances selon EN 1993-1-8:2005 pour l’acier carbone. Pour l’inox ISO 3506-1, calcul avec α = 0,5 sur filet et 0,6 sur tige selon EN 1993-1-4 (approche 2006). Vérifie le domaine d’application et la fiche du produit, en particulier pour les petits diamètres. Vérifier séparément le poinçonnement, l’effet de levier et les autres chemins de rupture.</p>';
+const loads=[['x','Application X (mm)'],['y','Application Y (mm)'],['vx','Vx · dans le plan (kN)'],['vy','Vy · dans le plan (kN)'],['n','N · traction hors plan (kN)'],['m','Mz additionnel (kN·m)'],['t','Traction additionnelle par vis (kN)']];
+const assumptions='<p>Assemblage acier–acier, vis non précontraintes à tête non fraisée, un plan pour deux tôles ou deux plans à partage égal pour un sandwich symétrique. Répartition élastique du cisaillement dans le plan, avec vis de même raideur. Vx et Vy agissent dans le plan de la platine. N agit hors plan et se répartit uniformément entre les vis. Résistances selon EN 1993-1-8:2005 pour l’acier carbone. Pour l’inox ISO 3506-1, calcul avec α = 0,5 sur filet et 0,6 sur tige selon EN 1993-1-4 (approche 2006). Vérifie le domaine d’application et la fiche du produit, en particulier pour les petits diamètres. Vérifier séparément le poinçonnement, l’effet de levier et les autres chemins de rupture.</p>';
 
 export function calculate(d,points,c){
  const diameter=Number(d.diameter),area=areas[diameter],fu=grades[d.grade],gamma=d.gamma;
@@ -17,7 +17,7 @@ export function calculate(d,points,c){
   points.some(([x,y])=>!(x>diameter/2&&x<d.width-diameter/2&&y>diameter/2&&y<d.height-diameter/2))||
   new Set(points.map(p=>p.join(','))).size!==points.length)throw Error('Vérifie les coordonnées des vis et les dimensions de la platine.');
  if(!loads.every(([k])=>Number.isFinite(c[k]))||c.t<0||c.n<0)throw Error('Renseigne les efforts et le point d’application.');
- const totalX=c.vx+c.nx;
+ const totalX=c.vx;
  const n=points.length,mean=k=>points.reduce((sum,p)=>sum+p[k],0)/n,cx=mean(0),cy=mean(1);
  const arms=points.map(([x,y])=>[x-cx,y-cy]);
  const polar=arms.reduce((sum,[x,y])=>sum+x*x+y*y,0);
@@ -106,7 +106,7 @@ export function mountBolts(host,project){
  data.plates??=Array.from({length:3},blankPlate);
  data.grid??={columns:2,rows:2,startX:40,startY:40,pitchX:70,pitchY:70};
  data.layout??=data.points==='40 40\n110 40\n40 110\n110 110'?'Trame':'Coordonnées';
- for(const c of data.cases){c.nx??=0;c.n??=0;}
+ for(const c of data.cases){if(Number.isFinite(c.nx)&&Number.isFinite(c.vx)){c.vx+=c.nx;delete c.nx;}c.n??=0;}
  let active=0,passed=false;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const field=(key,label,value,type='number')=>'<label class="field">'+label+'<input data-key="'+key+'" type="'+type+'" step="any" value="'+esc(value)+'"></label>';
@@ -140,13 +140,18 @@ export function mountBolts(host,project){
   const out=host.querySelector('[data-out]');
   try{
    const p=points(),c=data.cases[active],r=calculate(data,p,c),worst=r.rows.reduce((a,b)=>a.ratio>=b.ratio?a:b);
-   const scale=Math.min(380/data.width,280/data.height),w=data.width*scale,h=data.height*scale;
-   const plot=([x,y])=>[25+x*scale,25+h-y*scale];
-   const [lx,ly]=plot([c.x,c.y]);
-   out.innerHTML='<svg viewBox="0 0 '+(w+50)+' '+(h+50)+'" style="max-height:320px" aria-label="Plan de la platine">'+
-    '<rect x="25" y="25" width="'+w+'" height="'+h+'" fill="#e8eef0" stroke="#355966"/>'+
+   const minX=Math.min(0,c.x),maxX=Math.max(data.width,c.x),minY=Math.min(0,c.y),maxY=Math.max(data.height,c.y);
+   const scale=Math.min(380/(maxX-minX),280/(maxY-minY)),w=(maxX-minX)*scale,h=(maxY-minY)*scale;
+   const plot=([x,y])=>[82+(x-minX)*scale,70+(maxY-y)*scale];
+   const [lx,ly]=plot([c.x,c.y]),[left,top]=plot([0,data.height]);
+   const marker='<defs><marker id="bolt-load-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#9a4329"/></marker></defs>';
+   const arrow=(dx,dy,label,value)=>value===0?'':'<line x1="'+lx+'" y1="'+ly+'" x2="'+(lx+dx)+'" y2="'+(ly+dy)+'" stroke="#9a4329" stroke-width="2.4" marker-end="url(#bolt-load-arrow)"/><text x="'+(lx+dx+Math.sign(dx)*4)+'" y="'+(ly+dy+(dy>0?13:-6))+'" text-anchor="'+(dx<0?'end':dx>0?'start':'middle')+'" font-size="11" fill="#74331e">'+label+' '+fmt(value,2)+'</text>';
+   const loadArrows=arrow(Math.sign(c.vx)*42,0,'Vx',c.vx)+arrow(0,-Math.sign(c.vy)*40,'Vy',c.vy)+
+    (c.n?'<circle cx="'+lx+'" cy="'+ly+'" r="9" fill="white" stroke="#9a4329" stroke-width="2"/><circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/><text x="'+(lx+12)+'" y="'+(ly+22)+'" fill="#74331e" font-size="11">N '+fmt(c.n,2)+'</text>':'<circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/>');
+   out.innerHTML='<svg viewBox="0 0 '+(w+164)+' '+(h+140)+'" style="max-height:380px" aria-label="Plan de la platine et efforts appliqués">'+marker+
+    '<rect x="'+left+'" y="'+top+'" width="'+data.width*scale+'" height="'+data.height*scale+'" fill="#e8eef0" stroke="#355966"/>'+
     p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="10" fill="'+(i===worst.i?'#ac2036':'#355966')+'"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" fill="white" font-size="11">'+(i+1)+'</text>';}).join('')+
-    (lx>0&&ly>0&&lx<w+50&&ly<h+50?'<circle cx="'+lx+'" cy="'+ly+'" r="4" fill="#af5900"><title>Point d’application</title></circle>':'')+'</svg>'+
+    loadArrows+'</svg><p>Efforts en kN · ⊙ traction normale sortant du plan. Le point orange indique l’application de la charge.</p>'+
     '<p><strong>Vis dimensionnante '+(worst.i+1)+' · '+fmt(worst.ratio*100,1)+' %</strong></p>'+results(c,r)+
     '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],diameters.flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
      try{return [[diameter,grade,fmt(Math.max(...data.cases.flatMap(load=>calculate({...data,diameter,grade},p,load).rows.map(v=>v.ratio)))*100,1)+' %']];}catch{return [];}
@@ -161,7 +166,7 @@ export function mountBolts(host,project){
     '<label class="field">Nuance<select data-key="grade">'+['Personnalisé',...Object.keys(plateCatalog)].map(g=>'<option'+((input.grade??'Personnalisé')===g?' selected':'')+'>'+g+'</option>').join('')+'</select></label>'+
     (preset?'<p>'+plate.material+'</p>':'<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>')+
     field('hole','Diamètre réel du trou (mm)',plate.hole)+
-    plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??'Hors plage')+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
+    plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??(plate.thickness==null?'Renseigne l’épaisseur':plate.thickness<=0?'Épaisseur positive requise':'Hors plage'))+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
   };
   host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor"><section class="panel"><h2>Géométrie et visserie</h2>'+
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+

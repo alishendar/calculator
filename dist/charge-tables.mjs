@@ -40,7 +40,7 @@ function factorReference(){
  }
 export function combinationGrid(rows,cases,{other=false}={}){
   const families=['Poids propre','Vent','Garde-corps','Ponctuelles','Température','Séisme','Neige','Exploitation','Autres'];
-  const family=a=>a.id==='G'?'Poids propre':families.includes(a.family)?a.family:
+  const family=a=>a.id==='G'||a.family==='Permanente'?'Poids propre':families.includes(a.family)?a.family:
    /température/i.test(a.name)?'Température':a.unit==='kN'?'Ponctuelles':'Autres';
   const columns=families.flatMap(name=>{
    const actions=rows.filter(a=>family(a)===name);
