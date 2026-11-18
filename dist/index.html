@@ -82,7 +82,7 @@
 #geometry-page .corner-face[data-corner-face="A"] .facade-settings{grid-row:3}
 #geometry-page .corner-face[data-corner-face="B"] .facade-settings{grid-row:4}}
 @media(max-width:460px){[data-corner-geometry] .corner-dimensions{grid-template-columns:1fr}}</style><link rel="stylesheet" href="attestation.css"></head>
-<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
+<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><label><span id="language-label">Langue</span><select id="language"><option value="fr">Français</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option></select></label><button id="project-settings-button" class="secondary">Réglages du projet</button><button type="button" id="context-manual-button" class="secondary">Mode d’emploi</button></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
 <section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><div class="print-controls"><button id="print" class="secondary">↗ Imprimer la note</button><button id="print-all-loads" class="secondary" hidden>Imprimer toutes les notes de calcul</button></div></section>
@@ -162,6 +162,7 @@ function updateLanguage(){
  $('language-label').textContent=siteText('Langue');
  $('project-label').textContent=siteText('Projet actif');
  $('project-settings-button').textContent=({de:'Projekteinstellungen',es:'Ajustes del proyecto',en:'Project settings'})[window.sottasLanguage]??'Réglages du projet';
+ $('context-manual-button').textContent=({de:'Anleitung',es:'Guía de uso',en:'User guide'})[window.sottasLanguage]??'Mode d’emploi';
 }
 try{const saved=localStorage.getItem(key);if(saved)state=JSON.parse(saved)}catch{storageError='Le stockage local est inaccessible.'}
 const current=()=>state.projects.find(p=>p.id===state.active);
@@ -661,7 +662,6 @@ function embeddedTool(page,p){
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
- import('./tool-manuals.mjs').then(({mountToolManual})=>{if(route()===page)mountToolManual($('main'),page);});
  const validatedHost=$('validated-calculations');
  const controlRows=[...$('main').querySelectorAll('[data-control-element]')];
  if(p&&(validatedHost||controlRows.length))import('./plausibility.mjs').then(async ({validatedCalculations,currentValidations})=>{
@@ -1258,6 +1258,14 @@ async function openEditor(group,id,category,mode){
  }
 
 }
+$('context-manual-button').addEventListener('click',async()=>{
+ const {openContextManual}=await import('./context-manuals.mjs');
+ const page=route();
+ openContextManual(page,window.sottasLanguage,async kind=>{
+  await loadAtelier();
+  $(kind===0?'user-manual':'calculation-manual')?.click();
+ });
+});
 $('project-settings-button').addEventListener('click',async()=>{
  if(!current()){location.hash='projet';openEditor('new');return}
  await loadAtelier();
