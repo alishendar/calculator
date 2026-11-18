@@ -654,14 +654,16 @@ function loadAtelier(){
  }
  return atelierLoading;
 }
+const assemblyTools=[
+ ['Assemblages vissés',7,'#assemblages-visses'],
+ ['Assemblages rivés',7,'#assemblages-rives'],
+ ['Vis autoforeuses et vis à tôle',7,'#vis-tole'],
+];
 const homeTools=[
  ['Calcul statique des éléments de façade',10,'#calcul-facade'],
  ['Atelier poutres',2,'#atelier-poutres'],
  ['Façade ventilée',4,'#atelier-ventile'],
  ['Calcul des angles 3D',10,'#calcul-angle'],
- ['Assemblages vissés',7,'#assemblages-visses'],
- ['Assemblages rivés',7,'#assemblages-rives'],
- ['Vis autoforeuses et vis à tôle',7,'#vis-tole'],
  ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
  ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8]
 ];
@@ -917,7 +919,8 @@ function embeddedTool(page,p){
  if(page==='accueil'){
   body='<h1 class="overview">Vue d’ensemble</h1><section class="panel project-banner row between"><div><p class="eyebrow">Projet actif</p><h2>'+esc(p?.name??'Aucun projet sélectionné')+'</h2>'+(p?'<p class="muted">Affaire '+val(p.number)+' · Révision '+val(p.revision)+'</p>':'')+'</div><div class="row">'+(p?'<button data-switch>Changer de projet</button>':'')+'<button class="primary" data-new>Nouveau projet</button></div></section>'+
    '<h2 class="section-title">Données du projet</h2><div class="grid">'+tabs.slice(1).map((t,i)=>homeCard(t[1],i,t[0]==='actions'?'#actions':'#'+t[0])).join('')+'</div>'+
-   '<h2 class="section-title">Outils de calcul statique</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><h2 class="section-title">Physique du bâtiment</h2><div class="grid tools-grid thermal-tools">'+
+   '<h2 class="section-title">Calculs statiques</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div>'+
+   '<h2 class="section-title">Assemblages</h2><div class="grid tools-grid thermal-tools">'+assemblyTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><h2 class="section-title">Physique du bâtiment</h2><div class="grid tools-grid thermal-tools">'+
    homeCard('Étude thermique des éléments',9,'#physique-batiment')+
    homeCard('Vitrages',5,'#profils/vitre')+homeCard('Panneaux',9,'#profils/tole')+'</div><h2 class="section-title">Mise en œuvre</h2><div class="grid tools-grid implementation-tools">'+
    homeCard('Stockage / châssis',10)+homeCard('Transport',11,'#transport')+homeCard('Levage',12,'#levage')+
