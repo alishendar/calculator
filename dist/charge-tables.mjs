@@ -46,6 +46,12 @@ export function combinationGrid(rows,cases,{other=false}={}){
    const actions=rows.filter(a=>family(a)===name);
    return actions.length?actions.map(action=>({name,action})):[{name}];
   });
+  const suggestion=(action,c)=>{
+   const factor=factorFor(action,c);
+   if(factor!=null)return button('Utiliser '+fmt(factor,4),'class="facade-factor-preset" data-factor-preset="'+esc(action.id)+'"');
+   return action.family==='Garde-corps'&&c.siaMode&&c.siaMode!=='manual'
+    ? '<small style="display:block" title="Coefficient de combinaison à justifier selon le projet">ψ à justifier</small>':'';
+  };
   return '<p>Coefficients signés appliqués aux actions caractéristiques. Sélectionne les actions dans Actions SIA pour activer leurs coefficients.</p>'+
    button('+ Cas de charge','data-add-case="ELU"')+
    '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
@@ -53,6 +59,6 @@ export function combinationGrid(rows,cases,{other=false}={}){
    cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
    '<td><div class="facade-case-state"><select aria-label="État limite" data-case-state>'+(other?['ELU','ELS','Autre']:['ELU','ELS']).map(k=>option(k,k,c.state)).join('')+'</select><select aria-label="Situation SIA 260" data-sia-mode>'+(c.state==='Autre'?['manual']:validModes(c.state)).map(k=>option(k,modes[k],c.siaMode??'manual')).join('')+'</select>'+(c.siaMode?.startsWith('elu')?'<label class="facade-favourable"><input type="checkbox" data-sia-favourable '+(c.favourable?'checked':'')+'> G favorable</label>':'')+'</div></td>'+
    '<td><select aria-label="Action dominante" data-case-leading>'+option('','Non renseignée',c.leading??'')+rows.filter(a=>a.id!=='G').map(a=>option(a.id,a.name,c.leading)).join('')+'</select></td>'+
-   columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+(factorFor(action,c)==null?'':button('Utiliser '+fmt(factorFor(action,c),4),'class="facade-factor-preset" data-factor-preset="'+esc(action.id)+'"')):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
+   columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+suggestion(action,c):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
    '<td>'+button('×','data-delete-case="'+esc(c.id)+'" aria-label="Supprimer '+esc(c.name)+'" title="Supprimer le cas"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();
  }

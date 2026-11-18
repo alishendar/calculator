@@ -11,6 +11,11 @@ export function factorFor(action,c){
  const partial=partialFactors[mode.slice(3)];
  if(action.id==='G'||action.family==='Permanente')return partial?partial[c.favourable?1:0]:1;
  if(action.family==='Séisme')return null;
+ // For pedestrian guardrails, the leading ELU and rare ELS factors do not depend on ψ.
+ if(action.family==='Garde-corps'&&action.id===c.leading){
+  if(partial)return partial[2];
+  if(mode==='rare')return 1;
+ }
  const kind=action.siaCategory||action.family;
  const category=action.id.startsWith('sia-use:')?action.id.split(':')[1]?.[0]:kind;
  const psi=category==='Neige'
