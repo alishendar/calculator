@@ -1,5 +1,5 @@
 import {reportLoad} from './report-opening.mjs';
-import {plausibilityMarkup,savePlausibility,validationFor,technicalSignature,fingerprint} from './plausibility.mjs';
+import {plausibilityMarkup,savePlausibility,validationFor,technicalSignature,fingerprint,calculationDependencies,changedProjectActions} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
@@ -231,8 +231,9 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let draft=null,pane=0,busy=false;
  const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
-  href:'#'+kind+'/'+encodeURIComponent(draft.id),signature:fingerprint(technicalSignature(draft))});
- const savedAttestation=()=>validationFor(attestation())??validationFor({...attestation(),signature:technicalSignature(draft)});
+  href:'#'+kind+'/'+encodeURIComponent(draft.id),dependencies:calculationDependencies(project,null,draft.actions,draft.elements),signature:fingerprint(technicalSignature(draft))});
+ const pendingActions=()=>changedProjectActions(project,draft.actions,available);
+ const savedAttestation=()=>!pendingActions().length&&(validationFor(attestation())??validationFor({...attestation(),signature:technicalSignature(draft)}));
  host.onsubmit=async event=>{
   if(!event.target.matches('[data-plausibility]'))return;
   event.preventDefault();
@@ -240,6 +241,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   busy=true;
   try{
    check();
+   if(pendingActions().length)throw Error('Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.');
    if(!event.target.elements.namedItem('review').checked)return;
    draft.name=draft.name.trim();
    const record=structuredClone(draft);
@@ -370,7 +372,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    actionPane,casesPane,resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
    ()=>'<div data-technical-annexes></div>',
-   ()=>plausibilityMarkup(attestation())+(savedAttestation()?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':'')
+   ()=> (pendingActions().length?'<p>Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.</p>':'')+plausibilityMarkup(attestation())+(savedAttestation()?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':'')
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+

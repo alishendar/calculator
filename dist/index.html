@@ -39,6 +39,9 @@
 .thermal-selected{background:#e8f1fb}
 .thermal-workspace [data-thermal-attachments]{margin-top:6px}
 .thermal-workspace [data-thermal-attachments] figure{max-width:200px}
+.calculation-review,.calculation-stale{background:#fff3dd;color:#52340b}
+.calculation-review article{border-top:1px solid #d9b779;padding:12px 0}
+.calculation-stale .validation-label{color:#754a13}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -682,12 +685,16 @@ window.addEventListener('message',async event=>{
   const project=current(),id=frame.dataset.annexElement;
   const element=project?.elements.find(e=>e.id===id);
   if(!element)return;
-  const {elementValidationContext,registerPlausibility,clearPlausibility,validationFor}=await import('./plausibility.mjs');
+  const {elementValidationContext,registerPlausibility,clearPlausibility,validationFor,calculationDependencies,ventilatedActions,changedProjectActions}=await import('./plausibility.mjs');
+  if(project.id!==current()?.id||frame!==$('sottas-ventile-frame'))return;
+  await loadAtelier();
   if(project.id!==current()?.id||frame!==$('sottas-ventile-frame'))return;
   const {signature,validated}=event.data;
+  const available=[...(window.facadeSiaActions?.()??[]),...project.actions];
+  const used=ventilatedActions(project,id,available);
   const check={project:project.id,id,tool:'Façade ventilée',label:[element.name,element.elementName].filter(Boolean).join(' · '),
-   href:'#atelier-ventile/'+encodeURIComponent(id),context:elementValidationContext(element),signature};
-  if(typeof signature==='string'&&/^[a-z0-9:-]{3,40}$/.test(signature)&&validated===true){
+   href:'#atelier-ventile/'+encodeURIComponent(id),context:elementValidationContext(element),signature,dependencies:calculationDependencies(project,element,used)};
+  if(typeof signature==='string'&&/^[a-z0-9:-]{3,40}$/.test(signature)&&validated===true&&!changedProjectActions(project,used,available).length){
    if(!validationFor(check))registerPlausibility(check);
   }else clearPlausibility(check);
   return;
@@ -698,6 +705,11 @@ window.addEventListener('message',async event=>{
   let result;
   try{
    const {annexMarkup}=await import('./plan-annexes.mjs');
+   const {ventilatedActions,changedProjectActions}=await import('./plausibility.mjs');
+   await loadAtelier();
+   const actions=[...(window.facadeSiaActions?.()??[]),...project.actions];
+   if(changedProjectActions(project,ventilatedActions(project,element,actions),actions).length)
+    throw Error('Resélectionne les actions modifiées dans Actions SIA et valide à nouveau le calcul.');
    const reportProject=Object.fromEntries(['name','number','revision','date','address','location','client','engineer','author','coverImage','revisionDate','revisionNotes','reportRevisionHistory'].map(key=>[key,project[key]]));
    const record=project.elements.find(e=>e.id===element);
    result={markup:await annexMarkup(project.id,element),reportProject,record};
@@ -837,7 +849,7 @@ function embeddedTool(page,p){
    homeCard('Étude thermique des éléments',9,'#physique-batiment')+
    homeCard('Vitrages',5,'#profils/vitre')+homeCard('Panneaux',9,'#profils/tole')+'</div><h2 class="section-title">Mise en œuvre</h2><div class="grid tools-grid implementation-tools">'+
    homeCard('Stockage / châssis',10)+homeCard('Transport',11,'#transport')+homeCard('Levage',12,'#levage')+
-   '</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section>';
+   '</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section><section id="calculation-review" class="panel calculation-review" hidden></section>';
  }else if(embeddedTools[page]){
   body=embeddedTool(page,p);
  }else if(page==='sous-constructions'||page==='acroteres'){
@@ -880,13 +892,41 @@ function embeddedTool(page,p){
  $('main').innerHTML=body+(storageError?info(storageError):'');
  const validatedHost=$('validated-calculations');
  const controlRows=[...$('main').querySelectorAll('[data-control-element]')];
- if(p&&(validatedHost||controlRows.length))import('./plausibility.mjs').then(async ({validatedCalculations,currentValidations,fingerprint,saveDistribution})=>{
+ if(p)import('./plausibility.mjs').then(async ({validatedCalculations,currentValidations,calculationReview,fingerprint,saveDistribution})=>{
   const entries=validatedCalculations(p.id);
   if(!entries.length)return;
-  if(entries.some(r=>r.tool==='Façade'))await loadAtelier();
+  if(entries.some(r=>r.tool==='Façade'||r.tool==='Façade ventilée'||r.dependencies?.some(d=>d.key.startsWith('action:'))))await loadAtelier();
   const studies=entries.some(r=>['Acrotères','Sous-constructions'].includes(r.tool))?
    await import('./technical-workspace.mjs').then(module=>module.technicalStudies(p.id)).catch(()=>[]):[];
-  const list=currentValidations(p,window.facadeSiaActions?.()??[],studies,siaAttestation(p,fingerprint)?.signature);
+  if(current()?.id!==p.id)return;
+  const actions=window.facadeSiaActions?.()??[],siaSignature=siaAttestation(p,fingerprint)?.signature;
+  const review=calculationReview(p,actions,studies,siaSignature);
+  const stale=review.filter(record=>!record.current);
+  const list=currentValidations(p,actions,studies,siaSignature).filter(record=>!stale.some(old=>old.tool===record.tool&&old.id===record.id));
+  const reasons=record=>'<ul>'+record.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>';
+  const history=records=>'<ul>'+records.map(record=>'<li>'+esc(record.tool+' · '+record.label)+' · Validation du '+esc(new Date(record.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+
+   (Object.entries(record.distribution??{}).some(([,on])=>on)?' · Diffusion : '+esc(Object.entries(record.distribution).filter(([,on])=>on).map(([key])=>({chef:'CdP',rt:'RT',dessin:'Dessinateur',externe:'Externe',dt:'Visa DT',archi:'Visa architecte',ingenieur:'Visa ingénieur spécialisé'})[key]).join(', ')):'')+'</li>').join('')+'</ul>';
+  const reviewHost=$('calculation-review');
+  const archived=review.flatMap(record=>record.history??[]);
+  if(reviewHost?.isConnected&&(stale.length||archived.length)){
+   reviewHost.hidden=false;
+   reviewHost.innerHTML='<h2>Calculs à contrôler</h2>'+stale.map(record=>'<article><div class="row between"><strong>'+esc(record.tool+' · '+record.label)+
+    '</strong><a href="'+esc(record.href)+'">Ouvrir le calcul</a></div>'+reasons(record)+
+    '<p>Vérifie les données signalées. Si une action a été importée, sélectionne sa valeur actuelle dans l’étude, puis relance et valide le calcul.</p><details><summary>Dernière validation et diffusion</summary>'+history([record])+'</details></article>').join('')+
+    (archived.length?'<details><summary>Historique des validations remplacées</summary>'+history(archived)+'</details>':'');
+  }
+  const opened=stale.find(record=>record.href===location.hash);
+  if(opened&&!validatedHost){
+   const alert=document.createElement('section');
+   alert.className='panel calculation-review atelier-record';
+   alert.innerHTML='<h2>Calcul à contrôler</h2>'+reasons(opened);
+   $('main').querySelector('h1')?.after(alert);
+  }
+  const staleIds=new Set(stale.map(record=>record.id));
+  for(const row of controlRows)if(row.isConnected&&staleIds.has(row.dataset.controlElement)){
+   row.classList.add('calculation-stale');
+   row.querySelector('strong')?.insertAdjacentHTML('afterend',' <span class="validation-label">Calcul à contrôler</span>');
+  }
   const ids=new Set(list.map(record=>record.id));
   for(const row of controlRows){
    if(!row.isConnected||!ids.has(row.dataset.controlElement))continue;

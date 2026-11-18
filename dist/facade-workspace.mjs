@@ -1,7 +1,7 @@
 import {reportLoad} from './report-opening.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
-import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext} from './plausibility.mjs';
+import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext,calculationDependencies} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
@@ -416,6 +416,7 @@ export function mountCalculation(host,project,availableActions,save){
    const {basis,f}=prepared;
    return {project:project.id,tool:'Façade',id,label:label(element()),
     href:'#calcul-facade/'+encodeURIComponent(id),context:facadeValidationContext(project,element(),study(),actionRows().filter(a=>a.id!=='G')),
+    dependencies:calculationDependencies(project,element(),actionRows()),
     signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines])};
   }catch{return null;}
  }

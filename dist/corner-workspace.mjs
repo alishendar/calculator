@@ -2,7 +2,7 @@ import {mountFacade} from './facade-editor.mjs';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
-import {cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
+import {calculationDependencies,cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 const options=(entries,current)=>entries.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(current)?' selected':'')+'>'+esc(name)+'</option>').join('');
 const xyz=['X','Y','Z'],axes=[...xyz,...xyz.map(a=>'M'+a)],dimensions=[['widthA','Largeur face A (mm)'],['widthB','Largeur face B (mm)'],['height','Hauteur (mm)'],['angle','Angle en plan (°)']];
 const lengthFactor=p=>({m:1000,cm:10})[p.preferences?.lengthUnit]??1;
@@ -160,7 +160,7 @@ export function mountCornerCalculation(host,project,save){
    const solved=cases().map(c=>[c,calculate(c)]);
    if(!solved.length)return null;
    return {project:project.id,id:element.id,tool:'Angle 3D',label:label(element),href:'#calcul-angle/'+encodeURIComponent(element.id),
-    signature:cornerSignature(project,element,cases())};
+    dependencies:calculationDependencies(project,element),signature:cornerSignature(project,element,cases())};
   }catch{return null;}
  }
  function render(){

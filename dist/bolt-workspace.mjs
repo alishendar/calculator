@@ -2,7 +2,7 @@ import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
-import {plausibilityMarkup,savePlausibility,validationFor,fingerprint} from './plausibility.mjs';
+import {plausibilityMarkup,savePlausibility,validationFor,fingerprint,calculationDependencies,changedProjectActions} from './plausibility.mjs';
 import {esc,fmt,table,printReport} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
@@ -188,11 +188,13 @@ export function mountBolts(host,project,availableActions=[]){
  let tab=printRequested?4:0,active=0,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const attestation=()=>({project:project?.id??'local',id:'assemblages-visses',tool:'Assemblages vissés',label:data.name,
-  href:'#assemblages-visses',signature:fingerprint(data)});
+  href:'#assemblages-visses',dependencies:project?calculationDependencies(project,null,data.actions):[],signature:fingerprint(data)});
+ const pendingActions=()=>project?changedProjectActions(project,data.actions,availableActions):[];
  host.onsubmit=event=>{
   if(!event.target.matches('[data-plausibility]'))return;
   event.preventDefault();
   try{
+   if(pendingActions().length)throw Error('Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.');
    const p=points();
    data.cases.forEach(c=>calculate(modelFor(p),p,c));
    save();
@@ -540,7 +542,7 @@ export function mountBolts(host,project,availableActions=[]){
    }
    if(readingSituationImage)throw Error('Attends la fin du chargement de l’image.');
    const p=points();
-   if(!validationFor(attestation()))throw Error('Valide le contrôle de plausibilité avant l’impression.');
+   if(pendingActions().length||!validationFor(attestation()))throw Error('Valide le contrôle de plausibilité avant l’impression.');
    const all=data.cases.map(c=>results(c,calculate(modelFor(p),p,c))).join('');
    const geometry=table(['Paramètre','Valeur'],[['Platine (mm)',data.width+' × '+data.height],['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
    const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',data.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
