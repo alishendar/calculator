@@ -197,7 +197,7 @@ function cornerUses(corner,group,id){
   [...f.posts,...f.beams].some(m=>m.ref===id):Object.values(f.fills).some(fill=>fill.ref===id));
 }
 const cornerKind='Élément d’angle 3D';
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','grues'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -605,7 +605,7 @@ const homeTools=[
  ['Façade ventilée',4,'#atelier-ventile'],
  ['Calcul des angles 3D',10,'#calcul-angle'],
  ['Assemblages vissés',7,'#assemblages-visses'],
- ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],['Grues',7,'#grues'],
+ ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
  ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8],['Physique du bâtiment',9]
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
@@ -790,9 +790,6 @@ function embeddedTool(page,p){
     if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])]);
    }
   });
- }else if(page==='grues'){
-  body='<h1>Grues</h1><div class="grid tools-grid"><section class="panel"><h2>Liebherr Crane Finder</h2><p>Recherche par charge à lever, hauteur et rayon. Connexion MyLiebherr requise.</p><a href="https://www.liebherr.com/en-gb/mobile-and-crawler-cranes/service/crane-finder-6362161" target="_blank" rel="noopener">Ouvrir Crane Finder</a></section>'+
-   '<section class="panel"><h2>Livret technique Emil Egger</h2><p>Fiches et tableaux de capacité des grues du fournisseur.</p><a href="https://livret.ete.ch/" target="_blank" rel="noopener">Ouvrir le livret technique</a></section></div>';
  }else if(page==='calcul-angle'){
   body=p?.elements.some(e=>e.corner)?'<div id="corner-calculation"><p>Chargement du calcul d’angle.</p></div>':
    '<section class="panel"><h1>Calcul des angles 3D</h1><p>Définis d’abord un élément d’angle dans la géométrie du projet.</p><a href="#geometrie">Ouvrir Géométrie des éléments</a></section>';
