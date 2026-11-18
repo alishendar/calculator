@@ -1,7 +1,7 @@
 import {aluminium} from './materials.mjs';
 import {installBeamCombinations,modelForBeamCase,characteristicBeamModel} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
-import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,beamSignature,beamValidationContext} from '../plausibility.mjs';
+import {attestationText,plausibilityMarkup,validationFor,savePlausibility,beamSignature,beamValidationContext} from '../plausibility.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
 import{installCases,populateCases,readCases,renderCases,actionFields,readAction,syncAction,prepareActions}from'./load-cases-ui.mjs';
@@ -166,27 +166,17 @@ let beamCheck=null;
 function renderBeamPlausibility(){
  const saved=validationFor(beamCheck);
  $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" data-validated-print>Imprimer la note</button>':'');
- $('beam-print-validation').textContent=saved?'Contrôle de plausibilité validé le '+new Date(saved.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'';
+ $('beam-print-validation').textContent=saved?attestationText+' Attestation enregistrée le '+new Date(saved.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'';
  document.body.classList.toggle('beam-plausibility-validated',Boolean(saved));
 }
 function refreshPlausibility(model,result){
  beamCheck=null;
  if(result){
-  const axes=['X','Y','Z'];
-  const loads=axes.flatMap((key,axis)=>[
-   ...result.pts.map(p=>({axis,name:p.label,value:p[key],center:[p.a,0,0]})),
-   ...result.qs.map(q=>({axis,name:q.label,value:q[key],length:q.b-q.a,center:[(q.a+q.b)/2,0,0]})),
-   ...(axis===0&&result.axialValue?[{axis,name:'Charge axiale',value:result.axialValue,center:[model.xC,0,0]}]:[])
-  ]);
-  const exercise=reactionExercise(loads,result.reactions.map(a=>({name:a.label,
-   locks:axes.flatMap((key,i)=>a.restraints[key]?[i]:[]),position:[a.a,0,0]})));
   const [project,id]=elementKey?.split(':')??['','atelier-poutres'];
   const profile=projectProfiles.find(p=>projectProfileKey(p)===model.profile);
-  if(exercise&&(!elementKey||!model.profile.startsWith('sottas:')||profile)){
-   beamCheck={...exercise,contextText:'Charges du calcul actif · '+exercise.context,
-    project,id,tool:'Poutre',label:params.get('elementLabel')||'Atelier poutres',href:'#atelier-poutres/'+encodeURIComponent(id),
-    signature:beamSignature(model),context:beamValidationContext(params.get('lengthMm'),profile),
-    review:'J’ai vérifié sur le schéma quels appuis reprennent cette direction et où s’appliquent les charges.'};
+  if(!elementKey||!model.profile.startsWith('sottas:')||profile){
+   beamCheck={project,id,tool:'Poutre',label:params.get('elementLabel')||'Atelier poutres',href:'#atelier-poutres/'+encodeURIComponent(id),
+    signature:beamSignature(model),context:beamValidationContext(params.get('lengthMm'),profile)};
   }
  }
  const panel=$('beam-plausibility');

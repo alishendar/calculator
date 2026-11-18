@@ -2,7 +2,7 @@ import {mountFacade} from './facade-editor.mjs';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
-import {cornerSignature,reactionExercise,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
+import {attestationText,cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 const options=(entries,current)=>entries.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(current)?' selected':'')+'>'+esc(name)+'</option>').join('');
 const xyz=['X','Y','Z'],axes=[...xyz,...xyz.map(a=>'M'+a)],dimensions=[['widthA','Largeur face A (mm)'],['widthB','Largeur face B (mm)'],['height','Hauteur (mm)'],['angle','Angle en plan (°)']];
 const lengthFactor=p=>({m:1000,cm:10})[p.preferences?.lengthUnit]??1;
@@ -158,16 +158,8 @@ export function mountCornerCalculation(host,project,save){
   try{
    const solved=cases().map(c=>[c,calculate(c)]);
    if(!solved.length)return null;
-   const [c,result]=solved.find(([c])=>c.state==='ELU')??solved[0];
-   const loads=c.loads.flatMap(l=>{
-    const b=result.bars[l.target],center=l.kind==='node'?result.nodes[l.target]:
-     result.nodes[b.a].map((v,j)=>(v+result.nodes[b.b][j])/2);
-    return l.values.map((value,axis)=>({value,axis,center,length:l.kind==='bar'?b.L:null,name:l.kind==='node'?nodesNames[l.target]:b.name}));
-   });
-   const exercise=reactionExercise(loads,result.nodes.map((position,i)=>({name:nodesNames[i],locks:result.supports[i]??[],position})));
-   if(!exercise)return null;
-   return {...exercise,project:project.id,id:element.id,tool:'Angle 3D',label:label(element),href:'#calcul-angle/'+encodeURIComponent(element.id),
-    contextText:c.name+' · '+exercise.context,signature:cornerSignature(project,element,cases()),review:'J’ai vérifié la direction des charges et l’implantation des appuis sur l’angle.'};
+   return {project:project.id,id:element.id,tool:'Angle 3D',label:label(element),href:'#calcul-angle/'+encodeURIComponent(element.id),
+    signature:cornerSignature(project,element,cases())};
   }catch{return null;}
  }
  function render(){
@@ -218,7 +210,7 @@ export function mountCornerCalculation(host,project,save){
    try{
     const selected=element,geometry=cornerGeometryReport(selected,project),details=cases().map(results).join('');
     const annexes=await annexMarkup(project.id,selected.id);
-    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Résultats par cas</h2>'+details+annexes);
+    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p><h2>Résultats par cas</h2>'+details+annexes);
    }catch(error){message=error.message;render();}
    finally{button.disabled=false;}
    return;

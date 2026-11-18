@@ -1,3 +1,4 @@
+import {attestationText,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
@@ -213,7 +214,7 @@ async function printStudy(project,study){
   chapter(acro?5:6,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
   (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
    (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- printReport(project,titles[study.kind]+' · '+study.name,out+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+await annexMarkup(project.id,study.id));
+ printReport(project,titles[study.kind]+' · '+study.name,out+'<h2>Contrôle de plausibilité</h2>'+note(attestationText)+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+await annexMarkup(project.id,study.id));
 }
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){
@@ -223,7 +224,16 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes'];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Contrôle de plausibilité','Plans et annexes'];
+ const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
+  signature:JSON.stringify(draft,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value)});
+ host.onsubmit=event=>{
+  if(!event.target.matches('[data-plausibility]'))return;
+  event.preventDefault();
+  const error=savePlausibility(attestation(),event.target);
+  if(error){event.target.querySelector('[role=status]').textContent=error;return;}
+  renderEditor();
+ };
  const gallery=key=>key==='conclusion'?(draft.conclusionImages??=[]):draft.results.find(r=>r.id===key)?.images;
  const imageCount=key=>{
   const result=draft.results.find(r=>r.id===key);
@@ -342,6 +352,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')]:[]),
    actionPane,casesPane,resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
+   ()=>plausibilityMarkup(attestation()),
    ()=>'<div data-technical-annexes></div>'
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
@@ -383,6 +394,9 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   busy=true;
   try{
    check();
+   if(print&&!validationFor(attestation())){
+    pane=tabs.indexOf('Contrôle de plausibilité');renderEditor();return;
+   }
    const record=structuredClone(draft);
    record.name=record.name.trim();
    await database('readwrite',store=>store.put(record));

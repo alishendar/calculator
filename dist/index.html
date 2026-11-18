@@ -615,6 +615,7 @@ function embeddedTool(page,p){
  function render(){
  const p=current(), page=route();
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
+ $('main').classList.toggle('bolt-page',page==='assemblages-visses');
  $('main').classList.toggle('ventile-page',(page==='atelier-ventile'||page==='atelier-poutres'&&Boolean(location.hash.split('/')[1])));
  $('main').classList.toggle('technical-page',page==='sous-constructions'||page==='acroteres');
  $('main').classList.toggle('facade-page',(page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade')))||page==='calcul-angle'&&Boolean(p?.elements.some(e=>e.corner)));
@@ -636,7 +637,10 @@ function embeddedTool(page,p){
   setTimeout(async()=>{
    const {mountBolts}=await import('./bolt-workspace.mjs');
    const host=$('bolt-workspace');
-   if(host)mountBolts(host,p);
+   if(host){
+    if(p)await loadAtelier().catch(()=>{});
+    if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])]);
+   }
   });
  }else if(page==='calcul-angle'){
   body=p?.elements.some(e=>e.corner)?'<div id="corner-calculation"><p>Chargement du calcul d’angle.</p></div>':

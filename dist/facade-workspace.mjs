@@ -1,6 +1,6 @@
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
-import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,facadeValidationContext} from './plausibility.mjs';
+import {attestationText,plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
@@ -411,25 +411,16 @@ export function mountCalculation(host,project,availableActions,save){
    const prepared=results(), cases=study().cases;
    const solved=cases.map(c=>[c,run(c,prepared).value]);
    if(!solved.length||solved.some(([,value])=>!value))return null;
-   const {basis,f}=prepared,[c,result]=solved.find(([c])=>c.state==='ELU')??solved[0];
-   const members=new Map(basis.members.map(m=>[m.id,m]));
-   const loads=basis.lines.filter(l=>c.terms[l.id]).map(l=>{
-    const m=members.get(l.member),at=l.point?l.start:(l.start+l.end)/2;
-    return {axis:l.axis,name:(candidates.find(a=>a.id===l.id)?.name??l.id)+' · '+m.name,
-     value:l.value*c.terms[l.id],length:l.point?null:l.end-l.start,center:m.post?[0,m.at,at]:[0,at,m.at]};
-   });
-   const exercise=reactionExercise(loads,result.reactions.map(a=>({name:a.name,locks:a.blocked,position:result.nodes[a.n]})));
-   if(!exercise)return null;
-   return {...exercise,contextText:c.name+' · '+exercise.context,project:project.id,tool:'Façade',id,label:label(element()),
+   const {basis,f}=prepared;
+   return {project:project.id,tool:'Façade',id,label:label(element()),
     href:'#calcul-facade/'+encodeURIComponent(id),context:facadeValidationContext(project,element(),study(),actionRows().filter(a=>a.id!=='G')),
-    signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines]),
-    review:'J’ai vérifié sur le schéma quels appuis reprennent cette direction et où s’appliquent les charges.'};
+    signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines])};
   }catch{return null;}
  }
  async function report(){
   const validated=validationFor(plausibility());
   if(!validated){step=7;render();return;}
-  let out=geometryReport(project,element(),geometry)+section('Contrôle de plausibilité','<p>Validé le '+esc(new Date(validated.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>');
+  let out=geometryReport(project,element(),geometry)+section('Contrôle de plausibilité','<p>'+esc(attestationText)+'</p><p>Validé le '+esc(new Date(validated.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>');
   out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
   out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{

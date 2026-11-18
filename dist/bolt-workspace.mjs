@@ -1,9 +1,12 @@
+import {combinationGrid} from './charge-tables.mjs';
+import {factorFor,validModes} from './sia260-factors.mjs';
+import {attestationCheckbox,attestationText} from './plausibility.mjs';
 import {esc,fmt,table,printReport} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
 const areas={3:5.03,'3.5':6.78,4:8.78,5:14.2,6:20.1,7:28.9,8:36.6,10:58,12:84.3,14:115,16:157,18:192,20:245,22:303,24:353,27:459,30:561};
 const grades={'4.6':400,'5.6':500,'8.8':800,'10.9':1000,'A2-50':500,'A2-70':700,'A2-80':800,'A4-50':500,'A4-70':700,'A4-80':800};
-const diameters=Object.keys(areas).sort((a,b)=>Number(a)-Number(b));
+const diameters=Object.keys(areas).filter(d=>d!=='7').sort((a,b)=>Number(a)-Number(b));
 const stainless=grade=>grade.startsWith('A');
 const sampleCase={name:'ELU 1',vx:12,vy:0,n:0,x:80,y:110,m:0,t:0};
 const dimensions=[['width','Largeur (mm)'],['height','Hauteur (mm)']];
@@ -36,7 +39,7 @@ export function calculate(d,points,c){
 }
 
 const gridFields=[['columns','Colonnes'],['rows','Rangées'],['startX','Origine X (mm)'],['startY','Origine Y (mm)'],['pitchX','Entraxe X (mm)'],['pitchY','Entraxe Y (mm)']];
-const plateFields=[['thickness','Épaisseur (mm)'],['fy','fy / f₀ (MPa)'],['fu','fu (MPa)'],['gm1','γ du terme de cisaillement'],['gm2','γM2'],['bearing','Rd locale par trou (kN, facultatif)']];
+const plateFields=[['thickness','Épaisseur (mm)'],['fy','fy / f₀ (MPa)'],['fu','fu (MPa)'],['gm1','γ du terme de cisaillement'],['gm2','γM2']];
 const blankPlate=()=>({material:'Acier',grade:'Personnalisé',hole:null,thickness:null,fy:null,fu:null,gm1:null,gm2:null,lt:null,lv:null,bearing:null});
 const plateCatalog={
  'S235':{material:'Acier',gm1:1,bands:[[40,235,360],[80,215,360]]},
@@ -80,8 +83,7 @@ export function blockPaths(points,width,height,hole,axis){
 
 export function plateRows(data,result){
  return data.plates.slice(0,Number(data.stack)).map((input,i)=>{
-  const p=plateProperties(input),share=data.stack==='3'&&i!==1?.5:1,force=result.force*share;
-  const local=Math.max(...result.rows.map(r=>r.v))*share;
+  const p=plateProperties({...input,hole:data.hole}),share=data.stack==='3'&&i!==1?.5:1,force=result.force*share;
   const properties=['thickness','fy','fu','gm1','gm2'].every(k=>Number.isFinite(p[k])&&p[k]>0);
   const axis=Math.abs(result.forceY)>1e-9?1:0;
   const centered=Math.abs(result.moment)<1e-9&&(Math.abs(result.forceX)<1e-9||Math.abs(result.forceY)<1e-9);
@@ -93,12 +95,11 @@ export function plateRows(data,result){
   }).sort((a,b)=>b.ratio-a.ratio||a.rd-b.rd):[];
   const worst=candidates[0];
   const block=worst?fmt(100*worst.ratio,1)+' %':'À vérifier';
-  const hole=p.bearing>0?fmt(100*local/p.bearing,1)+' %':'À vérifier';
-  return {row:[i+1,p.material,fmt(p.thickness),fmt(force),fmt(worst?.rd),block,fmt(local),hole],candidates};
+  return {row:[i+1,p.material,fmt(p.thickness),fmt(force),fmt(worst?.rd),block],candidates};
  });
 }
 
-export function mountBolts(host,project){
+export function mountBolts(host,project,availableActions=[]){
  const storage='sottas-assemblages:'+ (project?.id??'local');
  const data=JSON.parse(localStorage.getItem(storage)??'null')??{name:'Assemblage 1',width:150,height:150,
   diameter:12,grade:'8.8',gamma:1.25,thread:true,points:'40 40\n110 40\n40 110\n110 110',cases:[{...sampleCase}]};
@@ -107,7 +108,18 @@ export function mountBolts(host,project){
  data.grid??={columns:2,rows:2,startX:40,startY:40,pitchX:70,pitchY:70};
  data.layout??=data.points==='40 40\n110 40\n40 110\n110 110'?'Trame':'Coordonnées';
  for(const c of data.cases){if(Number.isFinite(c.nx)&&Number.isFinite(c.vx)){c.vx+=c.nx;delete c.nx;}c.n??=0;}
- let active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
+ if(!Object.hasOwn(data,'hole')){
+  const holes=[...new Set(data.plates.slice(0,Number(data.stack)).map(p=>p.hole).filter(v=>v>0))];
+  data.hole=holes.length===1?holes[0]:null;
+ }
+ data.actions??=[];
+ const available=[...new Map([{id:'G',name:'Poids propre',family:'Permanente'},...availableActions,...data.actions].map(a=>[a.id,a])).values()];
+ for(const c of data.cases){
+  c.id??=crypto.randomUUID();c.state??='ELU';c.siaMode??='manual';c.terms??={};
+ }
+ const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS','Analyse et résultats','Contrôle de plausibilité','Plans et annexes'];
+ const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+tabs.map((t,i)=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+t+'</button>').join('')+'</nav>';
+ let tab=0,active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const field=(key,label,value,type='number')=>'<label class="field">'+label+'<input data-key="'+key+'" type="'+type+'" step="any" value="'+esc(value)+'"></label>';
  const select=(key,label,list)=>'<label class="field">'+label+'<select data-key="'+key+'">'+list.map(v=>'<option'+(String(data[key])===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
@@ -127,8 +139,8 @@ export function mountBolts(host,project){
  };
  const plateResults=r=>{
   const checks=plateRows(data,r);
-  return '<h3>Contrôle des plaques</h3><p>La déchirure en bloc est vérifiée pour une trame orthogonale complète sous effort centré suivant X ou Y. Les chemins droits sont évalués depuis les deux bords, avec déduction des trous. Résistance selon EN 1993-1-8 §3.10.2 pour l’acier et l’inox, ou EN 1999-1-1 §8.2.2 pour l’aluminium. La pression locale utilise la résistance par trou saisie.</p>'+
-   table(['Plaque','Matériau','t (mm)','Effort global (kN)','Bloc Rd (kN)','Déchirure','Effort local (kN)','Pression locale'],checks.map(c=>c.row),row=>[row[5],row[7]].some(v=>parseFloat(v.replace(',','.'))>100))+
+  return '<h3>Contrôle des plaques</h3><p>La déchirure en bloc est vérifiée pour une trame orthogonale complète sous effort centré suivant X ou Y. Les chemins droits sont évalués depuis les deux bords, avec déduction des trous. Résistance selon EN 1993-1-8 §3.10.2 pour l’acier et l’inox, ou EN 1999-1-1 §8.2.2 pour l’aluminium.</p>'+
+   table(['Plaque','Matériau','t (mm)','Effort global (kN)','Bloc Rd (kN)','Déchirure'],checks.map(c=>c.row),row=>[row[5]].some(v=>parseFloat(v.replace(',','.'))>100))+
    checks.map(({row,candidates})=>candidates.length?'<details><summary>Plaque '+row[0]+' · '+candidates.length+' chemins calculés</summary>'+
     table(['Bord','Chemin','Rangées transversales','Profondeur (rangs)','L nette traction (mm)','L nette cisaillement (mm)','Ed / Rd (kN)','Utilisation'],candidates.map(p=>[
      (p.axis?'Y':'X')+(p.end?' max':' min'),p.type,(p.first+1)+' à '+(p.last+1),p.depth,fmt(p.lt),fmt(p.lv),fmt(p.demand,2)+' / '+fmt(p.rd,2),fmt(p.ratio*100,1)+' %'
@@ -139,7 +151,7 @@ export function mountBolts(host,project){
  const results=(c,r)=>forceResults(c,r)+plateResults(r);
  function cutViews(r){
   viewPlate=Math.min(viewPlate,Number(data.stack)-1);
-  const plate=plateProperties(data.plates[viewPlate]),hole=plate.hole;
+  const plate=plateProperties(data.plates[viewPlate]),hole=data.hole;
   if(!(hole>Number(data.diameter))||!(plate.thickness>0))return [];
   const key=p=>[p.axis,p.end,p.first,p.last,p.depth,p.type].join('|');
   const checks=new Map(plateRows(data,r)[viewPlate].candidates.map(c=>[key(c),c]));
@@ -171,12 +183,14 @@ export function mountBolts(host,project){
   return '<section class="panel bolt-card">'+step('04','Sections nettes & déchirement en bloc')+
    '<p>Choisis une coupe dans la liste ou dans le tableau pour afficher son contour en pointillés sur le plan. Les sections nettes donnent l’aire géométrique. Les taux de déchirement reprennent le domaine du contrôle des plaques.</p>'+
    (cuts.length?'<p>Plaque '+(viewPlate+1)+' · '+cuts.length+' coupes et contours</p><div class="bolt-sections"><table><thead><tr><th>Coupe</th><th>Aires nettes (mm²)</th><th>Ed / Rd (kN)</th><th>η / couverture</th></tr></thead><tbody>'+
-    cuts.map(c=>'<tr class="'+(c.id===viewCut?'selected':'')+'"><td><button type="button" data-cut-id="'+esc(c.id)+'" aria-pressed="'+(c.id===viewCut)+'"><strong>'+esc(c.id)+'</strong><small>'+c.name+'</small></button></td><td>'+fmt(c.area,1)+(c.shear?' / '+fmt(c.shear,1):'')+'</td><td>'+
+    cuts.map(c=>'<tr class="'+(c.id===viewCut?'selected':'')+'"><td><button type="button" data-cut-id="'+esc(c.id)+'" aria-pressed="'+(c.id===viewCut)+'">'+esc(c.id)+'<small>'+c.name+'</small></button></td><td>'+fmt(c.area,1)+(c.shear?' / '+fmt(c.shear,1):'')+'</td><td>'+
      (c.check?fmt(c.check.demand,2)+' / '+fmt(c.check.rd,2):'—')+'</td><td>'+(c.check?fmt(c.check.ratio*100,1)+' %':'À vérifier')+'</td></tr>').join('')+
     '</tbody></table></div>':'<p>Renseigne l’épaisseur de la plaque et le diamètre du trou pour afficher les coupes.</p>')+'</section>';
  }
+ const casePicker=()=>'<label class="field">Cas de charge analysé<select data-result-case>'+data.cases.map((c,i)=>option(i,c.name+' · '+c.state,i===active)).join('')+'</select></label>';
  function refresh(){
-  const out=host.querySelector('[data-out]');
+  const out=host.querySelector('[data-out]'),output=host.querySelector('[data-bolt-results]');
+  if(!out||!output)return;
   try{
    const p=points(),c=data.cases[active],r=calculate(data,p,c),worst=r.rows.reduce((a,b)=>a.ratio>=b.ratio?a:b);
    const cuts=cutViews(r);
@@ -210,21 +224,19 @@ export function mountBolts(host,project){
     '<text x="'+(left+data.width*scale+8)+'" y="'+(top+data.height*scale/2)+'" fill="#854354" font-size="11">'+fmt(data.height)+' mm</text>'+outline+
     p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+(i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle>';}).join('')+
     centre+pointForces+loadArrows+'</svg>';
-   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>[
-    ...(candidates.length?[['P'+row[0]+' · Bloc',candidates[0].ratio]]:[]),
-    ...(data.plates[row[0]-1].bearing>0?[['P'+row[0]+' · Pression locale',Math.max(...r.rows.map(v=>v.v))*(data.stack==='3'&&row[0]!==2?.5:1)/data.plates[row[0]-1].bearing]]:[])
-   ]);
+   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>candidates.length?[['P'+row[0]+' · Bloc',candidates[0].ratio]]:[]);
    const utilization=[['V'+(worst.i+1)+' · Fixation',worst.ratio],...checkRows].sort((a,b)=>b[1]-a[1]);
    out.innerHTML='<section class="panel bolt-card bolt-drawing"><div class="bolt-drawing-head"><div><small>VUE EN PLAN</small><h2>Votre assemblage</h2></div><span>'+data.stack+' plaques / '+(Number(data.stack)-1)+' plan(s)</span></div>'+
-    controls+drawing+'<p class="bolt-legend">● Vis déterminante · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>'+
-    '<section class="panel bolt-card">'+step('02','Répartition des efforts par vis')+forceResults(c,r)+'</section>'+
+    controls+drawing+'<p class="bolt-legend">● Vis déterminante · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>';
+   output.innerHTML=
+    '<section class="panel bolt-card">'+step('02','Répartition des efforts par vis')+casePicker()+forceResults(c,r)+'</section>'+
     '<section class="panel bolt-card">'+step('03','Résultats du pré-dimensionnement')+'<div class="bolt-summary"><div><small>TAUX D’UTILISATION MAXIMAL CALCULÉ</small><strong>'+fmt(utilization[0][1]*100,1)+' %</strong><p>'+utilization[0][0]+'</p></div><span>Contrôles à compléter</span></div>'+
     utilization.map(([label,ratio])=>'<div class="bolt-ratio"><div>'+label+'<strong>'+fmt(ratio*100,1)+' %</strong></div><progress max="100" value="'+Math.min(100,ratio*100)+'"></progress></div>').join('')+'</section>'+
     cutPanel(cuts)+'<details class="panel bolt-card"><summary>Contrôle des plaques · détail par plaque</summary>'+plateResults(r)+'</details>'+
     '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],diameters.flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
      try{return [[diameter,grade,fmt(Math.max(...data.cases.flatMap(load=>calculate({...data,diameter,grade},p,load).rows.map(v=>v.ratio)))*100,1)+' %']];}catch{return [];}
     })))+'</details>';
-  }catch(error){out.textContent=error.message;}
+  }catch(error){out.textContent=error.message;output.innerHTML=casePicker();}
  }
  function render(){
   const c=data.cases[active];
@@ -233,12 +245,24 @@ export function mountBolts(host,project){
    return '<fieldset data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="form-grid">'+
     '<label class="field">Nuance<select data-key="grade">'+['Personnalisé',...Object.keys(plateCatalog)].map(g=>'<option'+((input.grade??'Personnalisé')===g?' selected':'')+'>'+g+'</option>').join('')+'</select></label>'+
     (preset?'<p>'+plate.material+'</p>':'<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>')+
-    field('hole','Diamètre réel du trou (mm)',plate.hole)+
     plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??(plate.thickness==null?'Renseigne l’épaisseur':plate.thickness<=0?'Épaisseur positive requise':'Hors plage'))+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
   };
-  host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor bolt-workspace-grid"><section class="panel"><h2>Géométrie et visserie</h2>'+
+  if([0,1,2,4,5].includes(tab)){
+   const panes={
+    0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>',
+    1:()=>'<h2>Actions SIA</h2>'+(available.length?available.map(a=>'<label class="facade-action"><input type="checkbox" data-sia-action="'+esc(a.id)+'" '+(data.actions.some(v=>v.id===a.id)?'checked':'')+'>'+esc(a.name)+'</label>').join(''):'<p>Aucune action du projet disponible.</p>'),
+    2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Analyse et résultats. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
+    4:()=>'<h2>Contrôle de plausibilité</h2>'+attestationCheckbox(passed)+'<button type="button" data-print>Imprimer le rapport</button>',
+    5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
+   };
+   host.innerHTML='<h1>Assemblages vissés</h1>'+nav()+'<section class="panel">'+panes[tab]()+'<p role="status"></p></section>';
+   const annex=host.querySelector('[data-annex]');
+   if(annex)mountAnnexes(annex,project.id,'assemblages-visses').catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
+   return;
+  }
+  host.innerHTML='<h1>Assemblages vissés</h1>'+nav()+'<div class="facade-editor bolt-workspace-grid"><section class="panel"><h2>Géométrie et visserie</h2>'+
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
-   select('diameter','Diamètre métrique à pas gros',diameters)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
+   '<label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+field('hole','Diamètre des trous (mm)',data.hole)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
    '<label class="check"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div>'+
    '<label class="field">Plans de cisaillement<select data-key="stack">'+
    [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>
@@ -249,13 +273,9 @@ export function mountBolts(host,project){
     '<div data-points><table><thead><tr><th>Vis</th><th>X (mm)</th><th>Y (mm)</th></tr></thead><tbody>'+
     data.points.split(/\n/).filter(line=>line.trim()).map((line,i)=>'<tr><th>'+(i+1)+'</th>'+line.trim().split(/\s+/).slice(0,2).map((value,j)=>'<td><input type="number" step="any" aria-label="'+(j?'Y':'X')+' vis '+(i+1)+'" value="'+esc(value.replace(',','.'))+'"></td>').join('')+'</tr>').join('')+
     '</tbody></table><button data-point-add>Ajouter une vis</button><button data-point-remove>Retirer la dernière vis</button></div>')+
-   '<h2>Cas ELU</h2><div class="row"><select data-case aria-label="Cas ELU">'+data.cases.map((v,i)=>'<option value="'+i+'"'+(i===active?' selected':'')+'>'+esc(v.name)+'</option>').join('')+
-   '</select><button data-add>Ajouter</button><button data-remove '+(data.cases.length===1?'disabled':'')+'>Retirer</button></div><div data-load>'+
-   field('name','Nom du cas',c.name,'text')+'<div class="form-grid">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
-   '</div></div><h2>Plausibilité</h2><p>Calcule le moment total au centre du groupe pour le cas affiché, en kN·m.</p>'+
-   '<input type="number" step="any" aria-label="Moment total" data-answer><button data-check>Vérifier</button> <button data-print>Imprimer le rapport</button><p role="status"></p></section>'+
-   '<section class="bolt-reference"><div data-out></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+assumptions+'</details></section></div>'+(project?'<section class="panel" data-annex></section>':'');
-  if(project)mountAnnexes(host.querySelector('[data-annex]'),project.id,'assemblages-visses').catch(error=>{host.querySelector('[role=status]').textContent=error.message;});
+   '<h2>Efforts déterminants</h2>'+casePicker()+'<div data-load><div class="form-grid">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
+   '</div></div><p role="status"></p></section><section class="bolt-reference"><div data-out></div></section></div>'+
+   '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+assumptions+'</details>';
   refresh();
  }
  host.onchange=event=>{
@@ -269,7 +289,28 @@ export function mountBolts(host,project){
    host.querySelector(selector)?.focus();
    return;
   }
-  if(input.matches('[data-case]')){active=Number(input.value);passed=false;render();return;}
+  if(input.matches('[data-result-case]')){active=Number(input.value);render();return;}
+  if(input.dataset.siaAction){
+   const action=available.find(a=>a.id===input.dataset.siaAction);
+   if(input.checked)data.actions.push(action);
+   else{
+    data.actions=data.actions.filter(a=>a.id!==action.id);
+    for(const c of data.cases){delete c.terms[action.id];if(c.leading===action.id)c.leading='';}
+   }
+   passed=false;save();return;
+  }
+  const caseRow=input.closest('tr[data-case]');
+  if(caseRow){
+   const c=data.cases.find(c=>c.id===caseRow.dataset.case);
+   if(input.hasAttribute('data-case-name'))c.name=input.value.trim()||'Cas de charge';
+   if(input.hasAttribute('data-case-state')){c.state=input.value;if(!validModes(c.state).includes(c.siaMode))c.siaMode='manual';}
+   if(input.hasAttribute('data-sia-mode'))c.siaMode=input.value;
+   if(input.hasAttribute('data-case-leading'))c.leading=input.value;
+   if(input.hasAttribute('data-sia-favourable'))c.favourable=input.checked;
+   if(input.hasAttribute('data-factor'))c.terms[input.dataset.factor]=input.value;
+   passed=false;save();render();return;
+  }
+  if(input.name==='review'){passed=input.checked;return;}
   const key=input.dataset.key;
   if(input.closest('[data-points]')){
    const fields=[...host.querySelectorAll('[data-points] tbody tr')];
@@ -281,8 +322,8 @@ export function mountBolts(host,project){
   const target=plate?data.plates[Number(plate.dataset.plate)]:input.closest('[data-grid]')?data.grid:input.closest('[data-load]')?data.cases[active]:data;
   target[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
   passed=false;
+
   host.querySelector('[role=status]').textContent='';
-  if(target!==data&&key==='name')host.querySelector('[data-case]').options[active].textContent=input.value;
   save();
   if(key==='stack'||key==='layout'||plate&&(key==='grade'||key==='thickness'&&plateCatalog[target.grade])){render();return;}
   refresh();
@@ -297,14 +338,23 @@ export function mountBolts(host,project){
    list.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
    return;
   }
-  if(!b?.matches('[data-add],[data-remove],[data-check],[data-print],[data-point-add],[data-point-remove]'))return;
+  if(b?.hasAttribute('data-bolt-tab')){tab=Number(b.dataset.boltTab);render();return;}
+  if(b?.matches('[data-add-case],[data-delete-case],[data-factor-preset]')){
+   if(b.hasAttribute('data-add-case')){
+    data.cases.push({...sampleCase,name:'ELU '+(data.cases.length+1),id:crypto.randomUUID(),state:'ELU',siaMode:'elu2',terms:{}});
+   }else if(b.hasAttribute('data-delete-case')){
+    if(data.cases.length===1){host.querySelector('[role=status]').textContent='Conserve au moins un cas.';return;}
+    data.cases=data.cases.filter(c=>c.id!==b.dataset.deleteCase);active=Math.min(active,data.cases.length-1);
+   }else{
+    const c=data.cases.find(c=>c.id===b.closest('[data-case]').dataset.case);
+    const action=data.actions.find(a=>a.id===b.dataset.factorPreset),factor=factorFor(action,c);
+    if(factor!=null)c.terms[action.id]=factor;
+   }
+   passed=false;save();render();return;
+  }
+  if(!b?.matches('[data-print],[data-point-add],[data-point-remove]'))return;
   const status=host.querySelector('[role=status]');
   try{
-   if(b.matches('[data-add],[data-remove]')){
-    if(b.matches('[data-add]')){data.cases.push({...sampleCase,name:'ELU '+(data.cases.length+1)});active=data.cases.length-1;}
-    else if(data.cases.length>1){data.cases.splice(active,1);active=Math.max(0,active-1);}
-    passed=false;save();render();return;
-   }
    if(b.matches('[data-point-add],[data-point-remove]')){
     const lines=data.points.split(/\n/).filter(line=>line.trim());
     if(b.matches('[data-point-add]'))lines.push('0 0');
@@ -312,20 +362,19 @@ export function mountBolts(host,project){
     data.points=lines.join('\n');passed=false;save();render();return;
    }
    const p=points();
-   if(b.matches('[data-check]')){
-    const expected=calculate(data,p,data.cases[active]).moment;
-    passed=Math.abs(host.querySelector('[data-answer]').valueAsNumber-expected)<=.01;
-    status.textContent=passed?'Moment vérifié.':'Revois le centre du groupe, le bras de levier et le signe du moment.';
-    return;
-   }
    if(!passed)throw Error('Valide le contrôle de plausibilité avant l’impression.');
    const all=data.cases.map(c=>results(c,calculate(data,p,c))).join('');
    const geometry=table(['Paramètre','Valeur'],[['Platine (mm)',data.width+' × '+data.height],['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
-   const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',p.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
+   const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',data.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
    const coords=table(['Vis','X (mm)','Y (mm)'],p.map(([x,y],i)=>[i+1,x,y]));
    const cases=table(['Cas',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,...loads.map(([k])=>c[k])]));
+   const previousTab=tab;
+   tab=3;render();
    const plan=host.querySelector('[data-out] svg')?.outerHTML??'';
-   printReport(project??{},data.name,assumptions+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
+   tab=previousTab;render();
+   const actions=table(['Action','Valeur de référence'],data.actions.map(a=>[a.name,(a.value??'')+' '+(a.unit??'')]));
+   const combinations=table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')]));
+   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p><h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+assumptions+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
   }catch(error){status.textContent=error.message;}
  };
  render();
