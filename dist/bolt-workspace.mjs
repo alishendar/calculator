@@ -2,7 +2,7 @@ import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
-import {attestationCheckbox} from './plausibility.mjs';
+import {plausibilityMarkup,savePlausibility,validationFor,fingerprint} from './plausibility.mjs';
 import {esc,fmt,table,printReport} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
@@ -184,8 +184,23 @@ export function mountBolts(host,project,availableActions=[]){
     return '<section class="facade-action-group"><h2>'+group+'</h2>'+choices+'</section>';
    }).join('');
  }
- let tab=0,active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
+ const printRequested=location.hash.split('/')[1]==='imprimer';
+ let tab=printRequested?4:0,active=0,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
+ const attestation=()=>({project:project?.id??'local',id:'assemblages-visses',tool:'Assemblages vissés',label:data.name,
+  href:'#assemblages-visses',signature:fingerprint(data)});
+ host.onsubmit=event=>{
+  if(!event.target.matches('[data-plausibility]'))return;
+  event.preventDefault();
+  try{
+   const p=points();
+   data.cases.forEach(c=>calculate(modelFor(p),p,c));
+   save();
+   const error=savePlausibility(attestation(),event.target);
+   if(error)throw Error(error);
+   render();
+  }catch(error){event.target.querySelector('[role=status]').textContent=error.message;}
+ };
  const field=(key,label,value,type='number')=>'<label class="field">'+label+'<input data-key="'+key+'" type="'+type+'" step="any" value="'+esc(value)+'"></label>';
  const select=(key,label,list)=>'<label class="field">'+label+'<select data-key="'+key+'">'+list.map(v=>'<option'+(String(data[key])===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
  const points=()=>{
@@ -361,7 +376,7 @@ export function mountBolts(host,project,availableActions=[]){
       '<button type="button" data-clear-situation-image>Retirer l’image</button>':''),
     1:actionPane,
     2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et visserie. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
-    4:()=>'<h2>Contrôle de plausibilité</h2>'+attestationCheckbox(passed)+'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>',
+    4:()=>plausibilityMarkup(attestation())+(validationFor(attestation())?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':''),
     5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
    };
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
@@ -397,7 +412,7 @@ export function mountBolts(host,project,availableActions=[]){
    readingSituationImage=true;
    try{
     data.situationImage=await prepareCoverImage(file);
-    save();passed=false;
+    save();
     if(tab===0&&host.isConnected)render();
    }catch(error){
     data.situationImage=previous;
@@ -423,7 +438,7 @@ export function mountBolts(host,project,availableActions=[]){
     data.actions=data.actions.filter(a=>a.id!==action.id);
     for(const c of data.cases){delete c.terms[action.id];if(c.leading===action.id)c.leading='';}
    }
-   passed=false;save();return;
+   save();return;
   }
   const caseRow=input.closest('tr[data-case]');
   if(caseRow){
@@ -434,28 +449,28 @@ export function mountBolts(host,project,availableActions=[]){
    if(input.hasAttribute('data-case-leading'))c.leading=input.value;
    if(input.hasAttribute('data-sia-favourable'))c.favourable=input.checked;
    if(input.hasAttribute('data-factor'))c.terms[input.dataset.factor]=input.value;
-   passed=false;save();render();return;
+   save();render();return;
   }
-  if(input.name==='review'){passed=input.checked;return;}
+  if(input.name==='review')return;
   if(input.hasAttribute('data-bolt-hole')){
    data.holes??={};
    const key=holeKey(Number(input.dataset.boltHole));
    if(input.value==='round')delete data.holes[key];
    else data.holes[key]=input.value;
-   passed=false;save();refresh();return;
+   save();refresh();return;
   }
   const key=input.dataset.key;
   if(input.closest('[data-points]')){
    const fields=[...host.querySelectorAll('[data-points] tbody tr')];
    data.points=fields.map(row=>[...row.querySelectorAll('input')].map(i=>i.value||'?').join(' ')).join('\n');
    host.querySelector('[data-bolt-hole-fields]').innerHTML=holeFields();
-   passed=false;save();refresh();return;
+   save();refresh();return;
   }
   if(!key)return;
   const plate=input.closest('[data-plate]');
   const target=plate?data.plates[Number(plate.dataset.plate)]:input.closest('[data-grid]')?data.grid:input.closest('[data-load]')?data.cases[active]:data;
   target[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
-  passed=false;
+
 
   host.querySelector('[role=status]').textContent='';
   save();
@@ -468,7 +483,7 @@ export function mountBolts(host,project,availableActions=[]){
   if(b?.hasAttribute('data-clear-situation-image')){
    const previous=data.situationImage,caption=data.situationCaption;
    delete data.situationImage;delete data.situationCaption;
-   try{save();passed=false;render();}
+   try{save();render();}
    catch(error){
     data.situationImage=previous;data.situationCaption=caption;
     host.querySelector('[role=status]').textContent=error.message;
@@ -482,7 +497,7 @@ export function mountBolts(host,project,availableActions=[]){
     data.actions=data.actions.filter(a=>a.id!==key);
     for(const c of data.cases){delete c.terms[key];if(c.leading===key)c.leading='';}
    }else data.actions.push(action);
-   passed=false;save();render();return;
+   save();render();return;
   }
   if(b?.hasAttribute('data-governing-plate')){
    viewPlate=Number(b.dataset.governingPlate);
@@ -512,7 +527,7 @@ export function mountBolts(host,project,availableActions=[]){
     const action=data.actions.find(a=>a.id===b.dataset.factorPreset),factor=factorFor(action,c);
     if(factor!=null)c.terms[action.id]=factor;
    }
-   passed=false;save();render();return;
+   save();render();return;
   }
   if(!b?.matches('[data-print],[data-point-add],[data-point-remove]'))return;
   const status=host.querySelector('[role=status]');
@@ -521,11 +536,11 @@ export function mountBolts(host,project,availableActions=[]){
     const lines=data.points.split(/\n/).filter(line=>line.trim());
     if(b.matches('[data-point-add]'))lines.push('0 0');
     else if(lines.length>1){lines.pop();if(data.holes)delete data.holes[holeKey(lines.length)];}
-    data.points=lines.join('\n');passed=false;save();render();return;
+    data.points=lines.join('\n');save();render();return;
    }
    if(readingSituationImage)throw Error('Attends la fin du chargement de l’image.');
    const p=points();
-   if(!passed)throw Error('Valide le contrôle de plausibilité avant l’impression.');
+   if(!validationFor(attestation()))throw Error('Valide le contrôle de plausibilité avant l’impression.');
    const all=data.cases.map(c=>results(c,calculate(modelFor(p),p,c))).join('');
    const geometry=table(['Paramètre','Valeur'],[['Platine (mm)',data.width+' × '+data.height],['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
    const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',data.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
@@ -541,5 +556,9 @@ export function mountBolts(host,project,availableActions=[]){
   }catch(error){status.textContent=error.message;}
  };
  render();
+ if(printRequested){
+  history.replaceState(history.state,'','#assemblages-visses');
+  host.querySelector('[data-print]')?.click();
+ }
 }
 

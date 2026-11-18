@@ -1,5 +1,5 @@
 import {reportLoad} from './report-opening.mjs';
-import {plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
+import {plausibilityMarkup,savePlausibility,validationFor,technicalSignature,fingerprint} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
@@ -71,6 +71,10 @@ async function database(mode,operation){
  }finally{db.close();}
 }
 
+export async function technicalStudies(projectId){
+ const entries=await Promise.all(Object.keys(titles).map(kind=>database('readonly',store=>store.index('scope').getAll([projectId,kind]))));
+ return entries.flat();
+}
 function field(key,label,value,type='text'){
  const input=type==='textarea'?'<textarea rows="4" data-value="'+key+'">'+esc(value)+'</textarea>':
   '<input data-value="'+key+'" type="'+type+'" value="'+esc(value)+'"'+(type==='number'?' min="0" step="any"':'')+'>';
@@ -227,13 +231,25 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let draft=null,pane=0,busy=false;
  const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
-  signature:JSON.stringify(draft,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value)});
- host.onsubmit=event=>{
+  href:'#'+kind+'/'+encodeURIComponent(draft.id),signature:fingerprint(technicalSignature(draft))});
+ const savedAttestation=()=>validationFor(attestation())??validationFor({...attestation(),signature:technicalSignature(draft)});
+ host.onsubmit=async event=>{
   if(!event.target.matches('[data-plausibility]'))return;
   event.preventDefault();
-  const error=savePlausibility(attestation(),event.target);
-  if(error){event.target.querySelector('[role=status]').textContent=error;return;}
-  renderEditor();
+  if(busy)return;
+  busy=true;
+  try{
+   check();
+   if(!event.target.elements.namedItem('review').checked)return;
+   draft.name=draft.name.trim();
+   const record=structuredClone(draft);
+   await database('readwrite',store=>store.put(record));
+   studies=[...studies.filter(s=>s.id!==record.id),record];
+   const error=savePlausibility(attestation(),event.target);
+   if(error){event.target.querySelector('[role=status]').textContent=error;return;}
+   renderEditor();
+  }catch(error){message(error.message);}
+  finally{busy=false;}
  };
  const gallery=key=>key==='conclusion'?(draft.conclusionImages??=[]):draft.results.find(r=>r.id===key)?.images;
  const imageCount=key=>{
@@ -354,7 +370,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    actionPane,casesPane,resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
    ()=>'<div data-technical-annexes></div>',
-   ()=>plausibilityMarkup(attestation())+(validationFor(attestation())?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':'')
+   ()=>plausibilityMarkup(attestation())+(savedAttestation()?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':'')
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+
@@ -395,7 +411,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   busy=true;
   try{
    check();
-   if(print&&!validationFor(attestation())){
+   if(print&&!savedAttestation()){
     pane=tabs.indexOf('Contrôle de plausibilité');renderEditor();return;
    }
    const record=structuredClone(draft);
@@ -582,4 +598,15 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   renderEditor();
  };
  renderList();
+ const [,requested,operation]=location.hash.split('/');
+ const link=[...host.querySelectorAll('[data-edit]')].find(button=>encodeURIComponent(button.dataset.edit)===requested);
+ if(link){
+  link.click();
+  if(operation==='imprimer'){
+   history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
+   pane=tabs.indexOf('Contrôle de plausibilité');
+   renderEditor();
+   host.querySelector('[data-print]')?.click();
+  }
+ }
 }
