@@ -84,13 +84,13 @@ export async function annexRecordsMarkup(records,{heading='Annexe'}={}){
  return output;
 }
 
-export async function mountAnnexes(host,project,id){
+export async function mountAnnexes(host,project,id,{heading='Plans et annexes'}={}){
  let records=await readAnnexes(project,id),busy=false;
  const pages=new Map();
  if(!host.isConnected)return;
  function message(value){host.querySelector('[data-annex-status]').textContent=value;}
  function render(){
-  host.innerHTML='<h2>Plans et annexes</h2><label class="field">Ajouter des plans PDF ou des images<input type="file" multiple accept="'+types.join(',')+
+  host.innerHTML=(heading?'<h2>'+esc(heading)+'</h2>':'')+'<label class="field">Ajouter des plans PDF ou des images<input type="file" multiple accept="'+types.join(',')+
    '" data-annex-import></label><p data-annex-status role="status"></p>'+
    (records.length?'<ul class="list">'+records.map(record=>'<li data-annex-id="'+esc(record.id)+'"><div class="row between"><strong>'+
     esc(record.file.name)+(record.pages?' · '+record.pages+' p.':'')+'</strong><div class="row"><button type="button" class="compact" data-annex-open>Ouvrir l’original</button>'+

@@ -30,6 +30,15 @@
 .thermal-workspace table{width:100%;border-collapse:collapse;margin:10px 0}
 .thermal-workspace :is(td,th){padding:7px;text-align:left;border-bottom:1px solid var(--line)}
 .thermal-workspace [data-thermal-row] :is(input,select){min-width:110px}
+.implementation-embed iframe{height:max(730px,calc(100dvh - 190px))}
+.thermal-interactive svg{display:block;width:100%;max-height:400px;margin:12px auto}
+.thermal-shape{cursor:pointer;stroke:#874d15;fill:#edc685;stroke-width:.8}
+.thermal-shape[data-state=filled]{fill:#88bb98;stroke:#20593b}
+.thermal-edge,.thermal-edge[data-state=filled]{fill:none;stroke-width:3;stroke-dasharray:5 3;pointer-events:stroke}
+.thermal-shape:is(:focus,:hover){stroke:#173c73;stroke-width:3;outline:none}
+.thermal-selected{background:#e8f1fb}
+.thermal-workspace [data-thermal-attachments]{margin-top:6px}
+.thermal-workspace [data-thermal-attachments] figure{max-width:200px}
 </style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
@@ -203,7 +212,7 @@ function cornerUses(corner,group,id){
   [...f.posts,...f.beams].some(m=>m.ref===id):Object.values(f.fills).some(fill=>fill.ref===id));
 }
 const cornerKind='Élément d’angle 3D';
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','physique-batiment'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','sous-constructions','acroteres','calcul-angle','assemblages-visses','physique-batiment','transport','levage'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -268,11 +277,16 @@ function summary(group,r,p){
  if(group==='combos')return r.state+' · '+r.terms.length+' action(s)';
  if(group==='profiles')return [r.kind,r.material,r.revision&&'Rév. '+r.revision].filter(Boolean).join(' · ');
  if(group==='fills'){
-  const mass=r.glassMass==null||r.glassMass===''?NaN:Number(r.glassMass);
+  const isPanel=libraryCategory(group,r)==='tole';
+  const storedMass=isPanel?r.mass:r.glassMass;
+  const mass=storedMass==null||storedMass===''?NaN:Number(storedMass);
   const format=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
   const surfaceMass=Number.isFinite(mass)?format.format(mass)+' kg/m²':'';
   const {ug,solar}=r.performances?.values??{};
+  const physics=isPanel&&r.layers?.length?panelPhysics(r.layers,{...Object.fromEntries(climateFields.map(([key,,value])=>[key,value])),...r.climate}):null;
   return [r.kind,r.thickness&&displayMm(r.thickness,p)+' '+(lengthUnit(p)??'mm'),surfaceMass,
+   Number.isFinite(physics?.U)&&'U '+format.format(physics.U)+' W/(m²·K)',
+   Number.isFinite(physics?.R)&&'R total '+format.format(physics.R)+' m²·K/W',
    Number.isFinite(ug)&&'Ug '+format.format(ug)+' W/m²·K',
    Number.isFinite(solar)&&'g '+format.format(solar)+' %'].filter(Boolean).join(' · ');
  }
@@ -622,7 +636,7 @@ const homeTools=[
  ['Sous-constructions',7,'#sous-constructions'],['Acrotères',7,'#acroteres'],
  ['Contrôle des vitrages',5],['Garde-corps',6],['Tolérances et mouvements',8]
 ];
-const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3','M2 5h12v12H2z M14 9h4l4 4v4h-8 M7 19a2 2 0 1 0 0-.01 M18 19a2 2 0 1 0 0-.01'];
+const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3','M2 5h12v12H2z M14 9h4l4 4v4h-8 M7 19a2 2 0 1 0 0-.01 M18 19a2 2 0 1 0 0-.01','M3 21h11 M6 21V5l2-2 2 2v16 M4 7h17L8 3 M6 9l4 4-4 4 4 4 M18 7v8a2 2 0 0 1-4 0'];
 function homeCard(name,i,url){
  const svg='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[i]+'"/></svg>';
  const body=svg+'<div><h3>'+esc(name)+'</h3>'+(url?'':'<span class="muted">À venir</span>')+'</div>'+(url?'<span class="card-arrow" aria-hidden="true">›</span>':'');
@@ -821,7 +835,7 @@ function embeddedTool(page,p){
    '<h2 class="section-title">Outils de calcul statique</h2><div class="grid tools-grid">'+homeTools.map(([name,i,url])=>homeCard(name,i,url)).join('')+'</div><h2 class="section-title">Physique du bâtiment</h2><div class="grid tools-grid thermal-tools">'+
    homeCard('Étude thermique des éléments',9,'#physique-batiment')+
    homeCard('Vitrages',5,'#profils/vitre')+homeCard('Panneaux',9,'#profils/tole')+'</div><h2 class="section-title">Mise en œuvre</h2><div class="grid tools-grid implementation-tools">'+
-   homeCard('Stockage / châssis',10)+homeCard('Transport',11)+homeCard('Levage',7)+
+   homeCard('Stockage / châssis',10)+homeCard('Transport',11,'#transport')+homeCard('Levage',12,'#levage')+
    '</div><section class="panel" style="margin-top:20px"><h2>Contrôles de plausibilité validés</h2><div id="validated-calculations"><p>Aucun calcul validé pour ce projet.</p></div></section>';
  }else if(embeddedTools[page]){
   body=embeddedTool(page,p);
@@ -839,6 +853,11 @@ function embeddedTool(page,p){
     if(host.isConnected)mountBolts(host,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])]);
    }
   });
+ }else if(page==='transport'||page==='levage'){
+  const transport=page==='transport';
+  const section=siteText(transport?'Transport':'Levage');
+  body='<h1>'+esc(section)+'</h1><div class="atelier-embed implementation-embed"><iframe title="'+esc(section)+
+   '" src="./transport-levage/index.html?module='+(transport?'transport#transport':'grue#levage')+'"></iframe></div>';
  }else if(page==='physique-batiment'){
   body='<h1>Physique du bâtiment</h1>'+(p?'<div id="thermal-workspace"><p>Chargement des études thermiques…</p></div>':'<section class="panel"><p>Sélectionne un projet actif.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(page==='calcul-angle'){
