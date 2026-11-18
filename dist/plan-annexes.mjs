@@ -84,14 +84,16 @@ export async function annexRecordsMarkup(records,{heading='Annexe'}={}){
  return output;
 }
 
-export async function mountAnnexes(host,project,id,{heading='Plans et annexes'}={}){
+export async function mountAnnexes(host,project,id,{heading='Plans et annexes',paste=false}={}){
  let records=await readAnnexes(project,id),busy=false;
  const pages=new Map();
  if(!host.isConnected)return;
  function message(value){host.querySelector('[data-annex-status]').textContent=value;}
  function render(){
   host.innerHTML=(heading?'<h2>'+esc(heading)+'</h2>':'')+'<label class="field">Ajouter des plans PDF ou des images<input type="file" multiple accept="'+types.join(',')+
-   '" data-annex-import></label><p data-annex-status role="status"></p>'+
+   '" data-annex-import></label>'+
+   (paste?'<button type="button" class="compact annex-paste" data-annex-paste>Cliquer ici, puis coller (Ctrl+V / ⌘V)</button>':'')+
+   '<p data-annex-status role="status"></p>'+
    (records.length?'<ul class="list">'+records.map(record=>'<li data-annex-id="'+esc(record.id)+'"><div class="row between"><strong>'+
     esc(record.file.name)+(record.pages?' · '+record.pages+' p.':'')+'</strong><div class="row"><button type="button" class="compact" data-annex-open>Ouvrir l’original</button>'+
     '<button type="button" class="compact" data-annex-remove>Retirer</button></div></div>'+
@@ -147,6 +149,14 @@ export async function mountAnnexes(host,project,id,{heading='Plans et annexes'}=
   }catch(error){if(host.isConnected){render();message('Import interrompu. '+error.message);}}
   finally{busy=false;}
  }
+ if(paste)host.addEventListener('paste',event=>{
+  if(!event.target.closest('[data-annex-paste]'))return;
+  event.preventDefault();
+  if(busy)return;
+  const files=[...(event.clipboardData?.files??[])];
+  if(files.length)add(files);
+  else message('Copie une image ou un PDF dans le presse-papiers, puis colle-le ici.');
+ });
  host.onchange=async event=>{
   const input=event.target;
   if(input.matches('[data-annex-import]')){if(input.files.length)await add([...input.files]);return;}
