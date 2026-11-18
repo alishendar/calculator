@@ -939,8 +939,8 @@ function embeddedTool(page,p){
  }else if(page==='transport'||page==='levage'){
   const transport=page==='transport';
   const section=siteText(transport?'Transport':'Levage');
-  body='<h1>'+esc(section)+'</h1><div class="atelier-embed implementation-embed"><iframe '+(transport?'id="sottas-transport-frame" scrolling="no" ':'')+'title="'+esc(section)+
-   '" src="./transport-levage/index.html?module='+(transport?'transport#transport':'grue#levage')+'"></iframe></div>';
+  body='<h1>'+esc(section)+'</h1>'+(p?'<div id="implementation-workspace"></div>':
+   '<section class="panel"><p>Sélectionne un projet actif.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(page==='physique-batiment'){
   body='<h1>Physique du bâtiment</h1>'+(p?'<div id="thermal-workspace"><p>Chargement des études thermiques…</p></div>':'<section class="panel"><p>Sélectionne un projet actif.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(page==='calcul-angle'){
@@ -1131,6 +1131,11 @@ function embeddedTool(page,p){
 
  const ventileFrame=$('sottas-ventile-frame');
  if(ventileFrame&&location.hash.split('/')[2]==='imprimer')loadVentileFrame(ventileFrame,p);
+ const implementationHost=$('implementation-workspace');
+ if(implementationHost&&p)import('./implementation-workspace.mjs').then(({mountImplementation})=>{
+  if(implementationHost.isConnected)mountImplementation(implementationHost,p,page,records=>current()?.id===p.id&&
+   changeProject(project=>{(project.implementation??={})[page]=records;}));
+ }).catch(error=>{if(implementationHost.isConnected)implementationHost.textContent=error.message;});
  const thermalHost=$('thermal-workspace');
  if(thermalHost&&p)import('./thermal-workspace.mjs').then(({mountThermal})=>{
   if(thermalHost.isConnected)mountThermal(thermalHost,p);
@@ -1446,10 +1451,12 @@ function fillThumbnail(record){
   x+=w;
   const mid=start+w/2;
   dimensions.push({mid,text:fmt.format(l.mm)});
-  const waves=l.wool?Math.max(1,Math.round(w/16)):0;
-  const hatch=waves?Array.from({length:waves},(_,i)=>{
-   const pitch=w/waves,center=start+(i+.5)*pitch,amplitude=pitch*.5;
-   return 'M'+center+' '+top+' Q'+(center-amplitude)+' 24 '+center+' 31 T'+center+' 46 T'+center+' 61 T'+center+' '+bottom;
+  const hatch=l.wool&&w>3?[.2,.5,.8].map(ratio=>{
+   const y=top+(bottom-top)*ratio, count=Math.max(1,Math.round(w/35)), pitch=w/count;
+   return 'M'+start+' '+y+Array.from({length:count},(_,i)=>{
+    const a=start+i*pitch;
+    return ' Q'+(a+pitch/4)+' '+(y-8)+' '+(a+pitch/2)+' '+y+' T'+(a+pitch)+' '+y;
+   }).join('');
   }).join(' '):'';
   return '<g><title>'+esc(l.name)+' · '+fmt.format(l.mm)+' mm</title>'+
    '<rect x="'+start+'" y="'+top+'" width="'+w+'" height="'+(bottom-top)+'" fill="'+l.color+'" stroke="#60747c" stroke-width=".65"/>'+
@@ -1593,7 +1600,7 @@ async function openEditor(group,id,category,mode){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,group==='elements'&&old?{...old,facade:old.facadeLocation??(typeof old.facade==='string'?old.facade:'')}:old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
@@ -1632,7 +1639,7 @@ async function openEditor(group,id,category,mode){
   if(manualProfile)record.insulatedInput='manual';
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
   if(group==='elements')record.quantity=quantity;
-  if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
+  if(readFacade){try{const geometry=readFacade();if(geometry.facade)record.facadeLocation=record.facade;Object.assign(record,{grid:null},geometry)}catch(error){message(error.message);return}}
   if(readCorner){try{Object.assign(record,readCorner())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}
   if(readSheet){try{Object.assign(record,{kind:old?.kind??'Bardage',...readSheet()})}catch(error){message(error.message);return}}

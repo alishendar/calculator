@@ -30,12 +30,13 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
  const unit=['m','cm','mm'].includes(project.preferences?.lengthUnit)?project.preferences.lengthUnit:null;
  const factor=({mm:1,cm:10,m:1000})[unit]??1, perMetre=1000/factor;
  const dimensions=['width','height'].map(k=>form.elements[k]);
- const f=structuredClone(old.facade??defaultFacade());
- if(!old.facade){
+ const savedFacade=old.facade&&typeof old.facade==='object'?old.facade:null;
+ const f=structuredClone(savedFacade??defaultFacade());
+ if(!savedFacade){
   f.posts=(old.grid?.posts??[{ref:old.profile},{ref:old.profile}]).map((p,i,a)=>({...f.posts[0],id:i===0?'left':i===a.length-1?'right':'m'+i,name:i===0?'Montant gauche':i===a.length-1?'Montant droit':'Montant intermédiaire '+i,ref:p.ref,x:(p.at??0)/1000}));
   f.beams=(old.grid?.rails??[{ref:old.secondary},{ref:old.secondary}]).map((p,i,a)=>({...f.beams[0],id:i===0?'bottom':i===a.length-1?'top':'t'+i,name:i===0?'Traverse inférieure':i===a.length-1?'Traverse supérieure':'Traverse intermédiaire '+i,ref:p.ref,start:'left',end:'right',y:(p.at??0)/1000}));
  }
- let slope=old.grid?.slope??0, migrated=Boolean(old.facade);
+ let slope=old.grid?.slope??0, migrated=Boolean(savedFacade);
  const state={facade:f,tab:'dead',deadMode:'facade'};
  let facadePlacementId='';
  const $=id=>host.querySelector('#'+idPrefix+id);

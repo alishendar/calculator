@@ -35,7 +35,7 @@ export function changedFields(before,after,path=''){
  return [(path?path+' · ':'')+value(before)+' → '+value(after)];
 }
 function inputChanges(tool,before,after){
- if(!['Poutre','Façade','Sous-constructions','Acrotères'].includes(tool)||before===after)return [];
+ if(!['Poutre','Façade','Sous-constructions','Acrotères','Thermique'].includes(tool)||before===after)return [];
  try{
   const old=JSON.parse(before),current=JSON.parse(after);
   if(tool==='Façade'&&Array.isArray(old)&&Array.isArray(current)){
@@ -55,7 +55,7 @@ export function calculationDependencies(project,element,actions=[],linked=[]){
  for(const e of elements){
   [e.profile,e.secondary].filter(Boolean).forEach(id=>profileIds.add(id));
   if(e.fill)fillIds.add(e.fill);
-  const grid=e.facade??e.grid;
+  const grid=e.facade&&typeof e.facade==='object'?e.facade:e.grid;
   [...(grid?.posts??[]),...(grid?.beams??grid?.rails??[])].forEach(row=>{if(row.ref)profileIds.add(row.ref);});
   Object.values(grid?.fills??{}).forEach(row=>{const id=typeof row==='string'?row:row.ref;if(id)fillIds.add(id);});
   if(e.corner){
@@ -140,7 +140,7 @@ export function calculationReview(project,availableActions,studies=[],siaSignatu
   const pickedProfile=project.profiles.find(item=>'sottas:'+item.id===model?.profile);
   const referencedElement=element&&pickedProfile?{...element,profile:pickedProfile.id}:element;
   const live=calculationDependencies(project,referencedElement,liveActions,study?.elements??[]);
-  const currentSignature=model?beamSignature(model):study?technicalSignature(study):null;
+  const currentSignature=record.tool==='Thermique'?thermalSignature(thermalStudy(project.id,record.id)):model?beamSignature(model):study?technicalSignature(study):null;
   const reasons=[...new Set([...dependencyDifferences(saved,live),...inputChanges(record.tool,record.signature,currentSignature)])];
   const current=currentIds.has(id(record))&&!record.invalidated&&!reasons.length;
   if(current&&!record.dependencies&&record.tool!=='Actions SIA'){
@@ -179,6 +179,8 @@ export function cornerSignature(project,element,cases){
 export function technicalSignature(study){
  return JSON.stringify(study,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value);
 }
+export const thermalSignature=study=>JSON.stringify(study);
+const thermalStudy=(project,id)=>readLocal('sottas-thermal:'+project)?.[id];
 export function currentValidations(project,availableActions,studies=[],siaSignature){
  return validatedCalculations(project.id).filter(record=>{
   if(record.tool==='Actions SIA')return record.signature===siaSignature;
@@ -198,6 +200,7 @@ function currentElementValidation(record,project,availableActions){
   const element=project.elements.find(e=>e.id===record.id);
   if(!element)return false;
   if(record.invalidated)return false;
+  if(record.tool==='Thermique')return record.signature===thermalSignature(thermalStudy(project.id,element.id))&&record.context===elementValidationContext(element);
   if(record.tool==='Façade ventilée')return element.kind==='Façade ventilée'&&record.context===elementValidationContext(element);
   if(record.tool==='Angle 3D')return Boolean(element.corner)&&record.signature===cornerSignature(project,element,project.cornerStudies?.[element.id]??[]);
   if(record.tool==='Façade'){

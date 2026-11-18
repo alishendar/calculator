@@ -1,6 +1,7 @@
 
 import {esc,fmt,geometryView,printReport,table} from './facade-report.mjs';
 import {facadeModel} from './facade-model.mjs';
+import {thermalSignature,calculationDependencies,elementValidationContext,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 
 const elementTypes={window:['Fenêtre','Uw'],door:['Porte','Ud'],facade:['Élément de façade','Ucw']};
@@ -59,6 +60,8 @@ const exteriorData={
  'Zürich-Kloten':{temperature:-15.9,humidity:1.14},
  'Zürich-Meteosuisse':{temperature:-14.6,humidity:1.30}
 };
+const weatherOptions=Object.keys(stationLimits).map(name=>[name,name]);
+const weatherField=(label,empty,selected)=>'<label class="field">'+label+'<select name="stationPreset">'+options([['',empty],...weatherOptions],selected??'')+'</select></label>';
 const detailFields=[['name','Nom du détail','text'],['source','Logiciel / référence','text']];
 const field=(name,label,value,type='number')=>'<label class="field">'+esc(label)+'<input name="'+name+'" type="'+type+'"'+
  (type==='number'?' step="any"':'')+' value="'+esc(value)+'"></label>';
@@ -110,7 +113,7 @@ function geometry(project,element){
   ...model.cells.flatMap(cell=>[{...cell,key:'fill:'+cell.id,kind:'fill'},{...cell,key:'edge:'+cell.id,kind:'edge'}]),
   ...model.solids.map(solid=>({...solid,key:'member:'+(solid.kind==='post'?'Montant':'Traverse')+':'+solid.owner,kind:'member'}))
  ];
- return {rows,area:model.area,issues:model.issues,diagram,shapes,width:facade.width,height:facade.height};
+ return {rows,cells:model.cells,area:model.area,issues:model.issues,diagram,shapes,width:facade.width,height:facade.height};
 }
 
 function thermalDiagram(g){
@@ -207,13 +210,22 @@ export function mountThermal(host,project){
   groups.set(row.referenceGroup,group);
  }
  for(const [key,group] of groups)if(group.count<2)groups.delete(key);
- let tab=0;
- const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes'];
+ const printing=location.hash.split('/')[2]==='imprimer';
+ let tab=printing?4:0;
+ const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes','Contrôle de plausibilité'];
  const study=()=>records[element.id]??={values:{},details:[]};
  const general=()=>{
   const data=study().general??={number:element.name??'',name:element.elementName??'',location:element.facade??'',type:''};
   if(typeof data.location!=='string'||data.location==='[object Object]')data.location='';
   return data;
+ };
+ const locationOf=record=>record.facadeLocation??(typeof record.facade==='string'?record.facade:undefined);
+ const facadeLocation=()=>locationOf(element)??[...(element.history??[])].reverse().map(locationOf).find(value=>value!=null)??general().location;
+ const orientation=()=>Array.isArray(element.orientation)?element.orientation.join(', '):element.orientation;
+ const effectiveDetail=detail=>{
+  if(detail.stationPreset||!general().stationPreset)return detail;
+  const factor=coldPoint(detail).factor;
+  return {...detail,stationPreset:general().stationPreset,frsi:Number.isFinite(factor)?factor:detail.frsi};
  };
  const setup=()=>study().setup??={};
  const frameOnly=()=>['window','door'].includes(general().type);
@@ -300,12 +312,6 @@ export function mountThermal(host,project){
   row.scrollIntoView({block:'center',behavior:'smooth'});
  }
  const metric=(row,mode)=>mode==='included'?'—':mode==='u'?fmt(row.area,3)+' m²':mode==='psi'?fmt(row.length,3)+' m':'—';
- const detailResults=details=>table(['Détail','Référence','Station / données climatiques','fRsi','Seuil','Résultat'],
-  details.map(d=>{
-   const result=coldPoint(d);
-   const station=d.stationPreset?[d.stationPreset,stationSource]:[d.station,d.climateSource];
-   return [d.name||'Détail',d.source,station.filter(Boolean).join(' · '),fmt(result.factor,3),fmt(result.limit,3),result.status];
-  }));
  function balanceFor(g){
   return thermalBalance(g.rows,effectiveInputs(),g.issues.length?NaN:g.area,general().type);
  }
@@ -326,12 +332,44 @@ export function mountThermal(host,project){
     ' · '+(row.kind==='edge'?'renseigner ψ ou confirmer que la jonction est déjà incluse':row.mode?'renseigner le coefficient':'choisir le mode et renseigner le coefficient')+'</li>').join('')+'</ul>':'')+
    (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+'</div>';
  }
+ function validationContext(){
+  if(!Number.isFinite(balanceFor(g).u))return null;
+  return {id:element.id,project:project.id,tool:'Thermique',label:title(element),
+   href:'#physique-batiment/'+encodeURIComponent(element.id),signature:thermalSignature(study()),
+   context:elementValidationContext(element),dependencies:calculationDependencies(project,element)};
+ }
+ function fillingDetails(){
+  if(!g.cells.length)return '<p>Aucun remplissage défini.</p>';
+  const balance=balanceFor(g);
+  return g.cells.map(cell=>{
+   const fill=project.fills.find(record=>record.id===cell.fill.ref);
+   const row=balance.rows.find(item=>item.id==='fill:'+cell.id);
+   const glazing=fill?.glazing;
+   const composition=glazing?(glazing.panes??[]).flatMap((pane,i)=>{
+    const gap=glazing.gaps?.[i];
+    return [[pane.product||pane.finish||pane.type||'Verre',pane.mm],...(pane.type==='Feuilleté'?
+     [['Intercalaire feuilleté',pane.film],[pane.finish||'Verre',pane.second]]:[]),
+     ...(i<glazing.count-1&&gap?[[gap.gas||'Lame de gaz',gap.mm]]:[])];
+   }):[...(fill?.layers??[])].reverse().map(layer=>[layer.name||'Couche',layer.mm,layer.lambda,layer.r]);
+   return '<h3>'+esc(row?.label??'R'+cell.index)+'</h3>'+
+    table(['Type','Surface visible (m²)','Épaisseur (mm)','Masse (kg/m²)','U retenu (W/(m²·K))','Référence'],
+     [[fill?.kind,fmt(cell.visibleArea,3),fmt(number(fill?.thickness),3),fmt(number(fill?.mass??fill?.glassMass),3),fmt(row?.value,4),row?.source]])+
+    (composition.length?table(glazing?['Composition extérieur → intérieur','Épaisseur (mm)']:
+     ['Composition extérieur → intérieur','Épaisseur (mm)','λ (W/(m·K))','R déclaré (m²·K/W)'],
+     composition.map(([name,...values])=>[name,...values.map(value=>fmt(number(value),4))])):'<p>Composition non renseignée.</p>');
+  }).join('');
+ }
+ function printCondensation(){
+  return '<h2>Condensation selon SIA 180</h2>'+(study().details.length?
+   study().details.map((detail,i)=>'<h3>'+esc(detail.name||'Détail '+(i+1))+'</h3>'+
+    (detail.source?'<p>'+esc(detail.source)+'</p>':'')+condensationTable(effectiveDetail(detail))).join(''):
+   '<p>Aucun détail de condensation renseigné.</p>');
+ }
  function results(g,interactive=false){
   const balance=balanceFor(g);
   return balanceSummary(g,balance,interactive)+
    table(['Repère','Métré','Coefficient','Contribution (W/K)','Source / justification'],balance.rows.map(row=>[
-    row.label,metric(row,row.mode),row.mode==='included'?'Inclus':fmt(row.value,4),fmt(row.term,4),row.source]))+
-   '<h3>Condensation selon SIA 180</h3>'+detailResults(study().details);
+    row.label,metric(row,row.mode),row.mode==='included'?'Inclus':fmt(row.value,4),fmt(row.term,4),row.source]));
  }
  function render(){
   if(!element){
@@ -344,9 +382,12 @@ export function mountThermal(host,project){
   if(tab===0){
    const info=general();
    content='<div class="form-grid" data-thermal-general>'+field('number','Numéro',info.number,'text')+field('name','Nom',info.name,'text')+
-    field('location','Façade / niveau',info.location,'text')+
+    '<label class="field">Façade / niveau<input readonly value="'+esc(facadeLocation())+'"></label>'+
+    '<label class="field">Orientations<input readonly value="'+esc(orientation())+'"></label>'+
+    weatherField('Station météo de référence','Choisir une station',info.stationPreset)+
     '<label class="field">Type d’élément<select name="type">'+options([['','Choisir'],...Object.entries(elementTypes).map(([key,[name,u]])=>[key,name+' · '+u])],info.type)+'</select></label>'+
     field('uLimit','Valeur U maximale exigée (W/(m²·K))',info.uLimit)+'</div>'+
+    '<p><button type="button" data-group="elements" data-id="'+esc(element.id)+'">Modifier la fiche de l’élément</button></p>'+
     '<p class="muted">Fenêtres et portes : Uf pour les cadres et ψ pour les jonctions. Façade : Uf ou ψ équivalent justifié pour les profilés.</p>';
   }
   if(tab===1)content='<p>Surface projetée · '+fmt(g.area,3)+' m²</p>'+
@@ -373,8 +414,7 @@ export function mountThermal(host,project){
     const previous=coldPoint(d);
     return '<fieldset data-thermal-detail="'+i+'"><legend>'+esc(d.name||'Détail '+(i+1))+'</legend><div class="form-grid">'+
     detailFields.map(([name,label,type])=>field(name,label,d[name],type)).join('')+
-    '<label class="field">Station météo de référence<select name="stationPreset">'+
-     options([['','Choisir une station'],...Object.keys(stationLimits).map(name=>[name,name])],d.stationPreset??'')+'</select></label>'+
+    weatherField('Station météo du détail',general().stationPreset?'Station de l’étude · '+general().stationPreset:'Choisir une station',d.stationPreset)+
     field('frsi','fRsi calculé',d.frsi??(Number.isFinite(previous.factor)?String(previous.factor):''))+
     '</div><div data-cold-result aria-live="polite"></div>'+
     attachmentBox(detailKey(d.id),'Rapport ou coupe du détail (PDF ou images)')+
@@ -382,12 +422,13 @@ export function mountThermal(host,project){
    }).join('')+
    '<button type="button" data-thermal-add>Ajouter un détail</button>';
   }
-  if(tab===4)content=results(g)+'<button type="button" class="primary" data-thermal-print>Imprimer le rapport</button>';
+  if(tab===4)content=results(g)+(validationFor(validationContext())?'<button type="button" class="primary" data-thermal-print>Imprimer le rapport</button>':'<p>Enregistre l’attestation de plausibilité pour imprimer le rapport.</p>');
+  if(tab===6)content=plausibilityMarkup(validationContext());
   if(tab===5)content='<div data-thermal-annex></div>';
   host.innerHTML='<p><a href="#physique-batiment">Tous les éléments</a> · <strong>'+esc(title(element))+'</strong></p>'+
    '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
     '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+name+'</button>').join('')+
-   '</nav><section class="panel"><h2>'+tabs[tab]+'</h2>'+content+'<p data-thermal-status role="status"></p></section></div>';
+   '</nav><section class="panel">'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
   updateDetails();
   refreshDiagram();
   host.querySelectorAll('[data-thermal-attachments]').forEach(details=>{
@@ -408,9 +449,15 @@ export function mountThermal(host,project){
  function updateDetails(){
   host.querySelectorAll('[data-thermal-detail]').forEach(panel=>{
    const detail=study().details[Number(panel.dataset.thermalDetail)];
-   panel.querySelector('[data-cold-result]').innerHTML=condensationTable(detail);
+   panel.querySelector('[data-cold-result]').innerHTML=condensationTable(effectiveDetail(detail));
   });
  }
+ host.onsubmit=event=>{
+  if(!event.target.matches('[data-plausibility]'))return;
+  event.preventDefault();
+  if(!persist())return;
+  event.target.querySelector('[role=status]').textContent=savePlausibility(validationContext(),event.target);
+ };
  host.oninput=event=>{
   const input=event.target,row=input.closest('[data-thermal-row]'),detail=input.closest('[data-thermal-detail]');
   if(input.closest('[data-thermal-attachments]'))return;
@@ -491,6 +538,8 @@ export function mountThermal(host,project){
   if(button.hasAttribute('data-thermal-print')){
    button.disabled=true;
    try{
+    const attestation=validationFor(validationContext());
+    if(!attestation)throw Error('Attestation de plausibilité requise.');
     const annex=await annexMarkup(project.id,annexKey());
     const documentGroups=[
      ...g.rows.map(row=>[referenceKey(row.id),row.label]),
@@ -503,13 +552,19 @@ export function mountThermal(host,project){
     }));
     const info=general();
     printReport(project,'Étude thermique · '+title(element),'<h2>Données générales</h2>'+
-     table(['Numéro','Nom','Façade / niveau','Type','Maximum exigé (W/(m²·K))'],[[info.number,info.name,info.location,elementTypes[info.type]?.[0]??'À préciser',number(info.uLimit)>0?fmt(number(info.uLimit),4):'—']])+
+     table(['Champ','Valeur'],[['Numéro',info.number],['Nom',info.name],['Façade / niveau',facadeLocation()],['Orientations',orientation()],['Station météo de référence',info.stationPreset],['Type',elementTypes[info.type]?.[0]??'À préciser'],['Maximum exigé (W/(m²·K))',number(info.uLimit)>0?fmt(number(info.uLimit),4):'-']])+
      '<h2>Élément et géométrie</h2>'+g.diagram+
-     '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p>'+references.join('')+annex,{record:element});
+     '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p><h2>Détail des remplissages</h2>'+fillingDetails()+printCondensation()+
+     '<h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(attestation.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>'+references.join('')+annex,{record:element});
    }catch(error){const status=host.querySelector('[data-thermal-status]');if(status)status.textContent=error.message;}
    finally{button.disabled=false;}
   }
  };
  render();
+ if(printing){
+  const button=host.querySelector('[data-thermal-print]');
+  if(button)button.click();
+  else window.top.postMessage({type:'sottas-overview-print',state:'error',message:'Attestation de plausibilité requise.'},location.origin);
+ }
 }
 
