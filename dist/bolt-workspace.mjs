@@ -118,7 +118,7 @@ export function mountBolts(host,project,availableActions=[]){
   c.id??=crypto.randomUUID();c.state??='ELU';c.siaMode??='manual';c.terms??={};
  }
  const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS','Géométrie et visserie','Contrôle de plausibilité','Plans et annexes'];
- const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[3,0,1,2,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
+ const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
  const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>Assemblages vissés</h1>'+content+'</div></div>';
  function actionPane(){
   const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
@@ -132,7 +132,7 @@ export function mountBolts(host,project,availableActions=[]){
     return '<section class="facade-action-group"><h2>'+group+'</h2>'+choices+'</section>';
    }).join('');
  }
- let tab=3,active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
+ let tab=0,active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const field=(key,label,value,type='number')=>'<label class="field">'+label+'<input data-key="'+key+'" type="'+type+'" step="any" value="'+esc(value)+'"></label>';
  const select=(key,label,list)=>'<label class="field">'+label+'<select data-key="'+key+'">'+list.map(v=>'<option'+(String(data[key])===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
@@ -255,16 +255,20 @@ export function mountBolts(host,project,availableActions=[]){
   const c=data.cases[active];
   const plateInput=(input,i)=>{
    const plate=plateProperties(input),preset=Boolean(plateCatalog[input.grade]);
-   return '<fieldset data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="form-grid">'+
-    '<label class="field">Nuance<select data-key="grade">'+['Personnalisé',...Object.keys(plateCatalog)].map(g=>'<option'+((input.grade??'Personnalisé')===g?' selected':'')+'>'+g+'</option>').join('')+'</select></label>'+
-    (preset?'<p>'+plate.material+'</p>':'<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>')+
-    plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??(plate.thickness==null?'Renseigne l’épaisseur':plate.thickness<=0?'Épaisseur positive requise':'Hors plage'))+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
+   const properties=plateFields.filter(([key])=>key!=='thickness');
+   const summary=preset?'<p class="bolt-plate-properties">'+esc(plate.material)+' · '+(plate.fy!=null?'f<sub>y</sub> '+fmt(plate.fy)+' / f<sub>u</sub> '+fmt(plate.fu)+' MPa':plate.thickness==null?'Renseigne l’épaisseur':plate.thickness<=0?'Épaisseur positive requise':'Épaisseur hors plage')+' · γ '+fmt(plate.gm1)+' / '+fmt(plate.gm2)+'</p>':'';
+   return '<fieldset class="bolt-plate" data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="bolt-fields bolt-plate-fields">'+
+    '<label class="field">Nuance<select data-key="grade">'+['Personnalisé',...Object.keys(plateCatalog)].map(g=>option(g,g,(input.grade??'Personnalisé')===g)).join('')+'</select></label>'+
+    field('thickness','Épaisseur (mm)',plate.thickness)+
+    (preset?'':'<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>option(m,m,plate.material===m)).join('')+'</select></label>'+
+     properties.map(([k,label])=>field(k,label,plate[k])).join(''))+'</div>'+summary+'</fieldset>';
+
   };
   if([0,1,2,4,5].includes(tab)){
    const panes={
     0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>',
     1:actionPane,
-    2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Analyse et résultats. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
+    2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et visserie. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
     4:()=>'<h2>Contrôle de plausibilité</h2>'+attestationCheckbox(passed)+'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>',
     5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
    };
@@ -273,21 +277,22 @@ export function mountBolts(host,project,availableActions=[]){
    if(annex)mountAnnexes(annex,project.id,'assemblages-visses').catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;
   }
-  host.innerHTML=shell('<div class="facade-editor bolt-workspace-grid"><section class="panel"><h2>Géométrie et visserie</h2>'+
-   field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
-   '<label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+field('hole','Diamètre des trous (mm)',data.hole)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
-   '<label class="check"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div>'+
+  host.innerHTML=shell('<div class="facade-editor bolt-workspace-grid"><section class="panel bolt-input"><h2>Géométrie et visserie</h2>'+
+   '<section class="bolt-input-group"><h3>Dimensions et montage</h3><div class="bolt-fields">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
    '<label class="field">Plans de cisaillement<select data-key="stack">'+
-   [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>
-    '<option value="'+value+'"'+(data.stack===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-   data.plates.slice(0,Number(data.stack)).map(plateInput).join('')+
-   '<h2>Disposition des vis</h2>'+select('layout','Type de disposition',['Trame','Coordonnées'])+
-   (data.layout==='Trame'?'<div class="form-grid" data-grid>'+gridFields.map(([k,label])=>field(k,label,data.grid[k])).join('')+'</div>':
+   [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>option(value,label,data.stack===value)).join('')+'</select></label></div></section>'+
+   '<section class="bolt-input-group"><h3>Vis et perçage</h3><div class="bolt-fields">'+
+   '<label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+
+   field('hole','Diamètre des trous (mm)',data.hole)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
+   '<label class="check bolt-thread"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div></section>'+
+   '<section class="bolt-input-group"><h3>Plaques</h3>'+data.plates.slice(0,Number(data.stack)).map(plateInput).join('')+'</section>'+
+   '<section class="bolt-input-group"><h3>Disposition des vis</h3>'+select('layout','Type de disposition',['Trame','Coordonnées'])+
+   (data.layout==='Trame'?'<div class="bolt-fields" data-grid>'+gridFields.map(([k,label])=>field(k,label,data.grid[k])).join('')+'</div>':
     '<div data-points><table><thead><tr><th>Vis</th><th>X (mm)</th><th>Y (mm)</th></tr></thead><tbody>'+
     data.points.split(/\n/).filter(line=>line.trim()).map((line,i)=>'<tr><th>'+(i+1)+'</th>'+line.trim().split(/\s+/).slice(0,2).map((value,j)=>'<td><input type="number" step="any" aria-label="'+(j?'Y':'X')+' vis '+(i+1)+'" value="'+esc(value.replace(',','.'))+'"></td>').join('')+'</tr>').join('')+
     '</tbody></table><button data-point-add>Ajouter une vis</button><button data-point-remove>Retirer la dernière vis</button></div>')+
-   '<h2>Efforts déterminants</h2>'+casePicker()+'<div data-load><div class="form-grid">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
-   '</div></div><p role="status"></p></section><section class="bolt-reference"><div data-out></div></section></div>'+
+   '</section><section class="bolt-input-group"><h3>Efforts déterminants</h3>'+casePicker()+'<div data-load><div class="bolt-fields">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
+   '</div></div></section><p role="status"></p></section><section class="bolt-reference bolt-sticky-plan"><div data-out></div></section></div>'+
    '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+assumptions+'</details>');
   refresh();
  }
