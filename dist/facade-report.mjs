@@ -52,10 +52,14 @@ export function printReport(project,title,markup,{showMeta=true,record,opening=s
  Object.assign(frame.style,{position:'fixed',width:'210mm',height:'297mm',left:'-10000px',top:'0',border:0});
  frame.onload=async()=>{
   const target=frame.contentWindow;
-  target.addEventListener('afterprint',()=>frame.remove(),{once:true});
+  target.addEventListener('afterprint',()=>{
+   window.top.postMessage({type:'sottas-overview-print',state:'finished'},location.origin);
+   frame.remove();
+  },{once:true});
   await Promise.allSettled([...target.document.images].map(img=>img.decode()));
   try{await paginateReport(target);}catch(error){console.error('Pagination du sommaire indisponible',error);}
   target.focus();
+  window.top.postMessage({type:'sottas-overview-print',state:'started'},location.origin);
   target.print();
  };
  const template=document.createElement('template');

@@ -579,6 +579,10 @@ function toggleAtelier(visible){
   if(location.hash==='#actions/imprimer'){
    history.replaceState(history.state,'','#actions');
    document.querySelector('#nav [data-tab="summary"]')?.click();
+   if(window!==window.top){
+    window.addEventListener('beforeprint',()=>window.top.postMessage({type:'sottas-overview-print',state:'started'},location.origin),{once:true});
+    window.addEventListener('afterprint',()=>window.top.postMessage({type:'sottas-overview-print',state:'finished'},location.origin),{once:true});
+   }
    $('print-all-loads')?.click();
   }
  });
@@ -727,6 +731,37 @@ function showVentileTab(frame,tab){
  if(tab==='review')frame.contentWindow.postMessage({type:'sottas-open-review'},origin);
  else frame.contentWindow.postMessage({type:'sottas-study-tab',tab},origin);
 }
+function printFromOverview(link,status){
+ const url=new URL(link.href);
+ if(url.origin!==location.origin||!url.hash.endsWith('/imprimer'))return;
+ const frame=document.createElement('iframe');
+ frame.title='Préparation du rapport technique';
+ frame.tabIndex=-1;
+ Object.assign(frame.style,{position:'fixed',left:'-10000px',top:'0',width:'1440px',height:'900px',border:0});
+ link.setAttribute('aria-disabled','true');
+ status.textContent='Préparation du rapport…';
+ function finish(message){
+  clearTimeout(timeout);
+  window.removeEventListener('message',receive);
+  frame.remove();
+  link.removeAttribute('aria-disabled');
+  status.textContent=message;
+ }
+ function receive(event){
+  if(event.origin!==location.origin||event.data?.type!=='sottas-overview-print')return;
+  let source=event.source;
+  try{while(source&&source!==window&&source.parent!==window)source=source.parent;}catch{return;}
+  if(source!==frame.contentWindow)return;
+  if(event.data.state==='started'){
+   clearTimeout(timeout);
+   status.textContent='';
+  }else if(event.data.state==='finished')finish('');
+ }
+ const timeout=setTimeout(()=>finish('Impossible de préparer le rapport. Vérifie que le calcul est toujours validé.'),120000);
+ window.addEventListener('message',receive);
+ frame.src=url.href;
+ document.body.append(frame);
+}
 function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
  const beam=page==='atelier-poutres';
@@ -833,7 +868,14 @@ function embeddedTool(page,p){
     '</time><div class="distribution-fields"><div class="distribution-group" role="group" aria-label="Envoyé par e-mail"><span>E-mail</span>'+checkbox(record,'chef','CdP')+checkbox(record,'rt','RT')+checkbox(record,'dessin','Dessinateur')+
     '</div><div class="distribution-group">'+checkbox(record,'externe','Envoyé en externe')+'</div>'+
     '<div class="distribution-group" role="group" aria-label="Validé par"><span>Visa</span>'+checkbox(record,'dt','DT',true)+checkbox(record,'archi','Architecte',true)+checkbox(record,'ingenieur','Ingénieur spécialisé',true)+
-    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></li>').join('')+'</ul>';
+    '</div></div><div class="distribution-links"><a href="'+esc(record.href)+'">Ouvrir le calcul</a><a data-overview-print href="'+esc(record.href+'/imprimer')+'">'+siteText('Imprimer le rapport technique')+'</a></div><p data-distribution-status role="status"></p></li>').join('')+'</ul>';
+   validatedHost.onclick=event=>{
+    const link=event.target.closest('[data-overview-print]');
+    if(!link)return;
+    event.preventDefault();
+    if(link.hasAttribute('aria-disabled'))return;
+    printFromOverview(link,link.closest('[data-distribution-record]').querySelector('[data-distribution-status]'));
+   };
    validatedHost.onchange=event=>{
     const input=event.target;
     if(!input.dataset.distribution)return;

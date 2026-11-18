@@ -87,8 +87,12 @@ export async function printPaginatedClone(source){
   const target=frame.contentWindow;
   await Promise.allSettled([...target.document.images].map(img=>img.decode()));
   await paginateReport(target);
-  target.addEventListener('afterprint',()=>frame.remove(),{once:true});
+  target.addEventListener('afterprint',()=>{
+   window.top.postMessage({type:'sottas-overview-print',state:'finished'},location.origin);
+   frame.remove();
+  },{once:true});
   target.focus();
+  window.top.postMessage({type:'sottas-overview-print',state:'started'},location.origin);
   target.print();
  }catch(error){frame.remove();throw error;}
 }
