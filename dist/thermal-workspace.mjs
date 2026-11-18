@@ -11,48 +11,54 @@ const options=(items,selected)=>items.map(([value,label])=>'<option value="'+esc
 // SIA 180-C1:2015, annexe F, condensation, humidité intérieure non contrôlée.
 const stationSource='SIA 180-C1:2015 · Annexe F';
 const stationSourceUrl='https://shop.sia.ch/5578a36d-94b8-4eeb-bdc9-c655159d8f22/F/DownloadAnhang';
-export const stationLimits=Object.freeze({
- "Adelboden":0.61,
- "Aigle":0.6,
- "Altdorf":0.6,
- "Basel-Binningen":0.6,
- "Bern-Liebefeld":0.6,
- "Buchs-Aarau":0.61,
- "Chur":0.61,
- "Davos":0.62,
- "Disentis":0.61,
- "Engelberg":0.62,
- "Genève-Cointrin":0.59,
- "Glarus":0.61,
- "Grand-St-Bernard":0.62,
- "Güttingen":0.6,
- "Interlaken":0.6,
- "La Chaux-de-Fonds":0.61,
- "La Frétaz":0.61,
- "Locarno-Monti":0.58,
- "Lugano":0.58,
- "Luzern":0.6,
- "Magadino":0.58,
- "Montana":0.61,
- "Neuchâtel":0.59,
- "Payerne":0.6,
- "Piotta":0.61,
- "Pully":0.59,
- "Robbia":0.6,
- "Rünenberg":0.61,
- "Samedan":0.63,
- "San Bernardino":0.62,
- "St. Gallen":0.61,
- "Schaffhausen":0.61,
- "Scuol":0.61,
- "Sion":0.6,
- "Ulrichen":0.62,
- "Vaduz":0.61,
- "Wynau":0.61,
- "Zermatt":0.62,
- "Zürich-Kloten":0.61,
- "Zürich-Meteosuisse":0.6
-});
+const stationData={
+ "Adelboden":{altitude:1320,limit:0.61},
+ "Aigle":{altitude:381,limit:0.6},
+ "Altdorf":{altitude:449,limit:0.6},
+ "Basel-Binningen":{altitude:316,limit:0.6},
+ "Bern-Liebefeld":{altitude:565,limit:0.6},
+ "Buchs-Aarau":{altitude:387,limit:0.61},
+ "Chur":{altitude:555,limit:0.61},
+ "Davos":{altitude:1590,limit:0.62},
+ "Disentis":{altitude:1190,limit:0.61},
+ "Engelberg":{altitude:1035,limit:0.62},
+ "Genève-Cointrin":{altitude:420,limit:0.59},
+ "Glarus":{altitude:515,limit:0.61},
+ "Grand-St-Bernard":{altitude:2472,limit:0.62},
+ "Güttingen":{altitude:440,limit:0.6},
+ "Interlaken":{altitude:580,limit:0.6},
+ "La Chaux-de-Fonds":{altitude:1019,limit:0.61},
+ "La Frétaz":{altitude:1202,limit:0.61},
+ "Locarno-Monti":{altitude:366,limit:0.58},
+ "Lugano":{altitude:273,limit:0.58},
+ "Luzern":{altitude:456,limit:0.6},
+ "Magadino":{altitude:197,limit:0.58},
+ "Montana":{altitude:1508,limit:0.61},
+ "Neuchâtel":{altitude:485,limit:0.59},
+ "Payerne":{altitude:490,limit:0.6},
+ "Piotta":{altitude:1007,limit:0.61},
+ "Pully":{altitude:461,limit:0.59},
+ "Robbia":{altitude:1078,limit:0.6},
+ "Rünenberg":{altitude:610,limit:0.61},
+ "Samedan":{altitude:1705,limit:0.63},
+ "San Bernardino":{altitude:1639,limit:0.62},
+ "St. Gallen":{altitude:779,limit:0.61},
+ "Schaffhausen":{altitude:437,limit:0.61},
+ "Scuol":{altitude:1298,limit:0.61},
+ "Sion":{altitude:482,limit:0.6},
+ "Ulrichen":{altitude:1345,limit:0.62},
+ "Vaduz":{altitude:460,limit:0.61},
+ "Wynau":{altitude:422,limit:0.61},
+ "Zermatt":{altitude:1638,limit:0.62},
+ "Zürich-Kloten":{altitude:425,limit:0.61},
+ "Zürich-Meteosuisse":{altitude:556,limit:0.6}
+};
+export const stationLimits=Object.freeze(Object.fromEntries(Object.entries(stationData).map(([name,data])=>[name,data.limit])));
+const exteriorSource='https://shop.sia.ch/6aa99d93-1ff1-44b7-8d2d-9d20cfc51387/F/DownloadAnhang';
+const exteriorData={
+ 'Zürich-Kloten':{temperature:-15.9,humidity:1.14},
+ 'Zürich-Meteosuisse':{temperature:-14.6,humidity:1.30}
+};
 const detailFields=[['name','Nom du détail','text'],['source','Logiciel / référence','text']];
 const field=(name,label,value,type='number')=>'<label class="field">'+esc(label)+'<input name="'+name+'" type="'+type+'"'+
  (type==='number'?' step="any"':'')+' value="'+esc(value)+'"></label>';
@@ -147,6 +153,37 @@ export function coldPoint(detail){
   factor>=limit?'Seuil satisfait':'Sous le seuil'};
 }
 
+function condensationTable(detail){
+ const result=coldPoint(detail);
+ const preset=Object.hasOwn(stationData,detail.stationPreset)?stationData[detail.stationPreset]:null;
+ const exterior=Object.hasOwn(exteriorData,detail.stationPreset)?exteriorData[detail.stationPreset]:null;
+ const hasResult=Number.isFinite(result.factor)&&Number.isFinite(result.limit)&&result.limit>=0&&result.limit<=1;
+ const state=hasResult?(result.factor>=result.limit?'pass':'fail'):'pending';
+ const verdict=state==='pass'?'Seuil satisfait':state==='fail'?'Seuil non satisfait':'À compléter';
+ const delta=hasResult?result.factor-result.limit:NaN;
+ const difference=hasResult?(delta>0?'+':'')+fmt(delta,3):'—';
+ const row=(name,value,source='')=>'<tr><th scope="row">'+esc(name)+'</th><td>'+esc(value)+'</td><td>'+source+'</td></tr>';
+ const group=label=>'<tr class="condensation-stage"><th colspan="3">'+label+'</th></tr>';
+ return '<div class="report-table"><table class="condensation-table"><caption class="sr-only">Données et contrôle de condensation</caption>'+
+  '<thead><tr><th scope="col">Paramètre</th><th scope="col">Valeur</th><th scope="col">Origine</th></tr></thead><tbody>'+
+  group('1. Climat extérieur')+
+  row('Station météo',detail.stationPreset||detail.station||'—',preset?stationSource:'')+
+  row('Altitude',preset?fmt(preset.altitude,0)+' m':'—',preset?stationSource:'')+
+  (exterior?row('Température extérieure minimale',fmt(exterior.temperature,1)+' °C','<a href="'+exteriorSource+'" target="_blank" rel="noopener">SIA 2028 · Corrigenda du tableau 4</a>')+
+   row('Humidité absolue extérieure minimale',fmt(exterior.humidity,2)+' g/m³','Corrigenda du tableau 4'):
+   row('Température minimale et humidité absolue','—','Données climatiques détaillées non disponibles'))+
+  group('2. Climat intérieur et seuil')+
+  row('Température intérieure de référence',preset?'20 °C':'—',preset?stationSource:'')+
+  row('Humidité intérieure',preset?'Non contrôlée':'—',preset?stationSource:'')+
+  row('Marge sur l’écart de pression de vapeur',preset?'× 1,25':'—',preset?stationSource:'')+
+  row('fRsi minimal exigé',fmt(result.limit,3),preset?stationSource:'Seuil de l’étude')+
+  group('3. Comparaison')+
+  row('fRsi du détail',fmt(result.factor,3),'Valeur saisie')+
+  row('Écart au seuil',difference,'fRsi du détail − fRsi minimal')+
+  '</tbody></table></div><p class="condensation-verdict" data-state="'+state+'"><strong>'+verdict+'</strong>'+
+   (hasResult?' · '+fmt(result.factor,3)+(delta<0?' &lt; ':delta===0?' = ':' &gt; ')+fmt(result.limit,3):'')+'</p>';
+}
+
 const methods={
  fill:[['u','U · par surface']],
  member:[['','Choisir'],['u','Uf · par surface'],['psi','ψ équivalent du profil · par longueur']],
@@ -201,7 +238,12 @@ export function mountThermal(host,project){
   return '<details class="thermal-shared"><summary>Références communes aux éléments identiques</summary>'+
    '<p>Renseigne une référence par type. Les lignes avec une référence détaillée gardent leur propre source.</p>'+
    [...groups].map(([key,group])=>'<fieldset data-thermal-shared="'+esc(key)+'"><legend>'+esc(group.label)+' · '+group.count+' occurrences</legend>'+
-    referenceField(sharedReferences()[key]??{},{})+attachmentBox(sharedKey(key),'Justificatifs communs (PDF ou images)')+'</fieldset>').join('')+'</details>';
+    referenceField(sharedReferences()[key]??{},{})+
+    (key.startsWith('profile:')?'<div class="row" data-thermal-batch="'+esc(key)+'"><label class="field">Mode commun<select data-batch-mode>'+
+     options(['window','door'].includes(general().type)?[['u','Uf']]:[['u','Uf (W/(m²·K))'],['psi','ψ (W/(m·K))']],'u')+'</select></label>'+
+     field('batchValue','Coefficient commun','')+'<button type="button" data-batch-apply>Appliquer aux profils incomplets</button></div>'+
+     '<p class="muted">À utiliser pour les occurrences ayant le même coefficient.</p>':'')+
+    attachmentBox(sharedKey(key),'Justificatifs communs (PDF ou images)')+'</fieldset>').join('')+'</details>';
  }
  function rowReference(row,input){
   const group=groups.has(row.referenceGroup);
@@ -222,8 +264,7 @@ export function mountThermal(host,project){
   const done=[...byId.values()].filter(Boolean).length;
   host.querySelector('[data-thermal-progress]').textContent=done+' / '+byId.size+' contributions renseignées';
  }
- function openContribution(shape){
-  const id=shape.dataset.thermalShape;
+ function openContribution(id){
   const row=[...host.querySelectorAll('[data-thermal-row]')].find(r=>r.dataset.thermalRow===id);
   if(!row)return;
   host.querySelectorAll('.thermal-selected').forEach(el=>el.classList.remove('thermal-selected'));
@@ -239,10 +280,23 @@ export function mountThermal(host,project){
    const station=d.stationPreset?[d.stationPreset,stationSource]:[d.station,d.climateSource];
    return [d.name||'Détail',d.source,station.filter(Boolean).join(' · '),fmt(result.factor,3),fmt(result.limit,3),result.status];
   }));
- function results(g){
-  const balance=thermalBalance(g.rows,effectiveInputs(),g.issues.length?NaN:g.area,general().type);
-  return '<p><strong>'+uLabel()+' · '+(Number.isFinite(balance.u)?fmt(balance.u,3)+' W/(m²·K)':'À compléter')+'</strong> · Surface de référence '+fmt(g.area,3)+' m²</p>'+
-   (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
+ function balanceFor(g){
+  return thermalBalance(g.rows,effectiveInputs(),g.issues.length?NaN:g.area,general().type);
+ }
+ function balanceSummary(g,balance,interactive=false){
+  const complete=Number.isFinite(balance.u);
+  const missing=balance.rows.filter(row=>!Number.isFinite(row.term));
+  return '<div class="thermal-balance" style="padding:12px 16px;border:1px solid #bccdd1;background:#edf3f5;break-inside:avoid">'+
+   '<p style="margin:0;font-size:1.2em"><strong>'+uLabel()+' · '+(complete?fmt(balance.u,3)+' W/(m²·K)':'À compléter')+'</strong></p>'+
+   '<p>Surface de référence '+fmt(g.area,3)+' m²</p>'+
+   (missing.length?'<p>Contributions à compléter · '+missing.length+'</p><ul>'+missing.map(row=>
+    '<li>'+(interactive?'<button type="button" class="compact" data-missing-row="'+esc(row.id)+'">'+esc(row.label)+'</button>':esc(row.label))+
+    ' · '+(row.kind==='edge'?'renseigner ψ ou confirmer que la jonction est déjà incluse':row.mode?'renseigner le coefficient':'choisir le mode et renseigner le coefficient')+'</li>').join('')+'</ul>':'')+
+   (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+'</div>';
+ }
+ function results(g,interactive=false){
+  const balance=balanceFor(g);
+  return balanceSummary(g,balance,interactive)+
    table(['Repère','Métré','Coefficient','Contribution (W/K)','Source / justification'],balance.rows.map(row=>[
     row.label,metric(row,row.mode),row.mode==='included'?'Inclus':fmt(row.value,4),fmt(row.term,4),row.source]))+
    '<h3>Condensation selon SIA 180</h3>'+detailResults(study().details);
@@ -264,7 +318,7 @@ export function mountThermal(host,project){
   }
   if(tab===1)content='<p>Surface projetée · '+fmt(g.area,3)+' m²</p>'+
    (g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+'<div class="thermal-geometry">'+g.diagram+'</div>';
-  if(tab===2)content=thermalDiagram(g)+'<p>'+assumptions+'</p>'+sharedMarkup()+(g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
+  if(tab===2)content='<div data-thermal-summary>'+balanceSummary(g,balanceFor(g),true)+'</div>'+thermalDiagram(g)+'<p>'+assumptions+'</p>'+sharedMarkup()+(g.issues.length?'<p>'+esc(g.issues.join(' '))+'</p>':'')+
    '<div class="report-table"><table><thead><tr><th>Contribution</th><th>Mode</th><th>Métré</th><th>Coefficient</th><th>Source / justification</th></tr></thead><tbody>'+
    g.rows.map(row=>{
     const input=data.values[row.id]??{},frameOnly=row.kind==='member'&&['window','door'].includes(general().type);
@@ -287,7 +341,7 @@ export function mountThermal(host,project){
     '<label class="field">Station météo de référence<select name="stationPreset">'+
      options([['','Choisir une station'],...Object.keys(stationLimits).map(name=>[name,name])],d.stationPreset??'')+'</select></label>'+
     field('frsi','fRsi calculé',d.frsi??(Number.isFinite(previous.factor)?String(previous.factor):''))+
-    '</div><p data-cold-result></p>'+
+    '</div><div data-cold-result aria-live="polite"></div>'+
     attachmentBox(detailKey(d.id),'Rapport ou coupe du détail (PDF ou images)')+
     '<button type="button" data-thermal-remove="'+i+'">Retirer le détail</button></fieldset>';
    }).join('')+
@@ -318,13 +372,14 @@ export function mountThermal(host,project){
  }
  function updateDetails(){
   host.querySelectorAll('[data-thermal-detail]').forEach(panel=>{
-   const result=coldPoint(study().details[Number(panel.dataset.thermalDetail)]);
-   panel.querySelector('[data-cold-result]').textContent='fRsi '+fmt(result.factor,3)+' · Seuil '+fmt(result.limit,3)+' · '+result.status;
+   const detail=study().details[Number(panel.dataset.thermalDetail)];
+   panel.querySelector('[data-cold-result]').innerHTML=condensationTable(detail);
   });
  }
  host.oninput=event=>{
   const input=event.target,row=input.closest('[data-thermal-row]'),detail=input.closest('[data-thermal-detail]');
   if(input.closest('[data-thermal-attachments]'))return;
+  if(input.closest('[data-thermal-batch]'))return;
   const shared=input.closest('[data-thermal-shared]');
   if(shared){
    const item=sharedReferences()[shared.dataset.thermalShared]??={};
@@ -341,7 +396,7 @@ export function mountThermal(host,project){
    item[input.name]=input.value;
    persist();
    if(input.name==='mode'||input.name==='sourceType'||input.name==='referenceScope')render();
-   else {host.querySelector('[data-thermal-results]').innerHTML=results(g);refreshDiagram();}
+   else {host.querySelector('[data-thermal-results]').innerHTML=results(g);host.querySelector('[data-thermal-summary]').innerHTML=balanceSummary(g,balanceFor(g),true);refreshDiagram();}
   }else if(detail){
    const data=study().details[Number(detail.dataset.thermalDetail)];
    if(input.name==='stationPreset'&&!Object.hasOwn(data,'frsi')){
@@ -355,13 +410,36 @@ export function mountThermal(host,project){
  };
  host.onkeydown=event=>{
   const shape=event.target.closest('[data-thermal-shape]');
-  if(shape&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openContribution(shape);}
+  if(shape&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openContribution(shape.dataset.thermalShape);}
  };
  host.onclick=async event=>{
   const shape=event.target.closest('[data-thermal-shape]');
-  if(shape){openContribution(shape);return;}
+  if(shape){openContribution(shape.dataset.thermalShape);return;}
   const button=event.target.closest('button');
   if(!button||!element)return;
+  if(button.dataset.missingRow){openContribution(button.dataset.missingRow);return;}
+  if(button.hasAttribute('data-batch-apply')){
+   const group=button.closest('[data-thermal-batch]');
+   const mode=group.querySelector('[data-batch-mode]').value;
+   const raw=group.querySelector('[name="batchValue"]').value;
+   const value=number(raw);
+   if(!Number.isFinite(value)||(mode==='u'&&value<=0)){
+    host.querySelector('[data-thermal-status]').textContent='Renseigne un coefficient valide.';
+    return;
+   }
+   let count=0;
+   for(const row of balanceFor(g).rows){
+    if(row.referenceGroup!==group.dataset.thermalBatch||Number.isFinite(row.term))continue;
+    const input=study().values[row.id]??={};
+    Object.assign(input,{mode,value:raw});
+    count++;
+   }
+   if(count&&!persist())return;
+   render();
+   host.querySelector('.thermal-shared').open=true;
+   host.querySelector('[data-thermal-status]').textContent=count+' profil(s) renseigné(s).';
+   return;
+  }
   if(button.dataset.thermalTab!=null){tab=Number(button.dataset.thermalTab);render();}
   if(button.hasAttribute('data-thermal-add')){study().details.push({id:crypto.randomUUID()});persist();render();}
   if(button.dataset.thermalRemove!=null){study().details.splice(Number(button.dataset.thermalRemove),1);persist();render();}
@@ -382,7 +460,7 @@ export function mountThermal(host,project){
     printReport(project,'Étude thermique · '+title(element),'<h2>Données générales</h2>'+
      table(['Numéro','Nom','Façade / niveau','Type','Résultat'],[[info.number,info.name,info.location,elementTypes[info.type]?.[0]??'À préciser',uLabel()]])+
      '<h2>Élément et géométrie</h2>'+g.diagram+
-     '<h2>Calcul thermique</h2><p>'+assumptions+'</p>'+results(g)+references.join('')+annex,{record:element});
+     '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p>'+references.join('')+annex,{record:element});
    }catch(error){const status=host.querySelector('[data-thermal-status]');if(status)status.textContent=error.message;}
    finally{button.disabled=false;}
   }
