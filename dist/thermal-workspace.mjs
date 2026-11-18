@@ -8,13 +8,52 @@ const supported=new Set(['Panneau de façade','Verrière']);
 const number=value=>value==null||String(value).trim()===''?NaN:Number(value);
 const title=e=>[e.name,e.elementName].filter(Boolean).join(' · ');
 const options=(items,selected)=>items.map(([value,label])=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>').join('');
-const detailFields=[
- ['name','Nom du détail','text'],['source','Logiciel / référence','text'],
- ['station','Station météo de référence (SIA 2028)','text'],['climateSource','Référence des données climatiques','text'],
- ['ti','Température intérieure (°C)'],['te','Température extérieure (°C)'],
- ['tsi','Température intérieure minimale de surface (°C)'],['limit','fRsi minimal exigé'],
- ['psi','ψ de la liaison (W/(m·K))'],['chi','χ du point singulier (W/K)']
-];
+// SIA 180-C1:2015, annexe F, condensation, humidité intérieure non contrôlée.
+const stationSource='SIA 180-C1:2015 · Annexe F';
+const stationSourceUrl='https://shop.sia.ch/5578a36d-94b8-4eeb-bdc9-c655159d8f22/F/DownloadAnhang';
+export const stationLimits=Object.freeze({
+ "Adelboden":0.61,
+ "Aigle":0.6,
+ "Altdorf":0.6,
+ "Basel-Binningen":0.6,
+ "Bern-Liebefeld":0.6,
+ "Buchs-Aarau":0.61,
+ "Chur":0.61,
+ "Davos":0.62,
+ "Disentis":0.61,
+ "Engelberg":0.62,
+ "Genève-Cointrin":0.59,
+ "Glarus":0.61,
+ "Grand-St-Bernard":0.62,
+ "Güttingen":0.6,
+ "Interlaken":0.6,
+ "La Chaux-de-Fonds":0.61,
+ "La Frétaz":0.61,
+ "Locarno-Monti":0.58,
+ "Lugano":0.58,
+ "Luzern":0.6,
+ "Magadino":0.58,
+ "Montana":0.61,
+ "Neuchâtel":0.59,
+ "Payerne":0.6,
+ "Piotta":0.61,
+ "Pully":0.59,
+ "Robbia":0.6,
+ "Rünenberg":0.61,
+ "Samedan":0.63,
+ "San Bernardino":0.62,
+ "St. Gallen":0.61,
+ "Schaffhausen":0.61,
+ "Scuol":0.61,
+ "Sion":0.6,
+ "Ulrichen":0.62,
+ "Vaduz":0.61,
+ "Wynau":0.61,
+ "Zermatt":0.62,
+ "Zürich-Kloten":0.61,
+ "Zürich-Meteosuisse":0.6
+});
+const detailFields=[['name','Nom du détail','text'],['source','Logiciel / référence','text']];
 const field=(name,label,value,type='number')=>'<label class="field">'+esc(label)+'<input name="'+name+'" type="'+type+'"'+
  (type==='number'?' step="any"':'')+' value="'+esc(value)+'"></label>';
 
@@ -99,9 +138,12 @@ export function thermalBalance(rows,inputs,area,elementType){
 }
 
 export function coldPoint(detail){
- const [ti,te,tsi,limit]=['ti','te','tsi','limit'].map(key=>number(detail[key]));
- const factor=ti>te&&Number.isFinite(tsi)?(tsi-te)/(ti-te):NaN;
- return {factor,status:!Number.isFinite(factor)||!Number.isFinite(limit)||limit<0||limit>1?'À compléter':
+ const [ti,te,tsi,legacyLimit]=['ti','te','tsi','limit'].map(key=>number(detail[key]));
+ const previousFactor=ti>te&&Number.isFinite(tsi)?(tsi-te)/(ti-te):NaN;
+ const direct=Object.hasOwn(detail,'frsi')||Object.hasOwn(detail,'stationPreset');
+ const factor=direct?number(detail.frsi):previousFactor;
+ const limit=Object.hasOwn(stationLimits,detail.stationPreset)?stationLimits[detail.stationPreset]:direct?NaN:legacyLimit;
+ return {factor,limit,status:!Number.isFinite(factor)||!Number.isFinite(limit)||limit<0||limit>1?'À compléter':
   factor>=limit?'Seuil satisfait':'Sous le seuil'};
 }
 
@@ -154,9 +196,12 @@ export function mountThermal(host,project){
   row.scrollIntoView({block:'center',behavior:'smooth'});
  }
  const metric=(row,mode)=>mode==='included'?'—':mode==='u'?fmt(row.area,3)+' m²':mode==='psi'?fmt(row.length,3)+' m':'—';
- const detailResults=details=>table(['Détail','Référence','Station / données climatiques','Ti / Te / Tsi (°C)','ψ (W/(m·K))','χ (W/K)','fRsi','Seuil','Résultat'],
-  details.map(d=>{const result=coldPoint(d);return [d.name||'Détail',d.source,[d.station,d.climateSource].filter(Boolean).join(' · '),[d.ti,d.te,d.tsi].map(v=>fmt(number(v),2)).join(' / '),
-   fmt(number(d.psi),3),fmt(number(d.chi),3),fmt(result.factor,3),fmt(number(d.limit),3),result.status];}));
+ const detailResults=details=>table(['Détail','Référence','Station / données climatiques','fRsi','Seuil','Résultat'],
+  details.map(d=>{
+   const result=coldPoint(d);
+   const station=d.stationPreset?[d.stationPreset,stationSource]:[d.station,d.climateSource];
+   return [d.name||'Détail',d.source,station.filter(Boolean).join(' · '),fmt(result.factor,3),fmt(result.limit,3),result.status];
+  }));
  function results(g){
   const balance=thermalBalance(g.rows,study().values,g.issues.length?NaN:g.area,general().type);
   return '<p><strong>'+uLabel()+' · '+(Number.isFinite(balance.u)?fmt(balance.u,3)+' W/(m²·K)':'À compléter')+'</strong> · Surface de référence '+fmt(g.area,3)+' m²</p>'+
@@ -197,11 +242,19 @@ export function mountThermal(host,project){
   if(tab===3){
    const legacy=data.details.filter(d=>!d.id);
    if(legacy.length){legacy.forEach(d=>{d.id=crypto.randomUUID();});}
-   content='<p>Saisis les résultats de la simulation et le seuil fRsi indiqué dans ta fiche. Renseigne la station et les conditions climatiques utilisées.</p>'+
-   data.details.map((d,i)=>'<fieldset data-thermal-detail="'+i+'"><legend>'+esc(d.name||'Détail '+(i+1))+'</legend><div class="form-grid">'+
-    detailFields.map(([name,label,type])=>field(name,label,d[name],type)).join('')+'</div><p data-cold-result></p>'+
+   content='<p>Choisis la station de référence et saisis le fRsi issu de la simulation. Les seuils tabulés concernent la condensation avec une humidité intérieure non contrôlée et une température intérieure de 20 °C.</p>'+
+   '<p><a href="'+stationSourceUrl+'" target="_blank" rel="noopener">'+stationSource+'</a></p>'+
+   data.details.map((d,i)=>{
+    const previous=coldPoint(d);
+    return '<fieldset data-thermal-detail="'+i+'"><legend>'+esc(d.name||'Détail '+(i+1))+'</legend><div class="form-grid">'+
+    detailFields.map(([name,label,type])=>field(name,label,d[name],type)).join('')+
+    '<label class="field">Station météo de référence<select name="stationPreset">'+
+     options([['','Choisir une station'],...Object.keys(stationLimits).map(name=>[name,name])],d.stationPreset??'')+'</select></label>'+
+    field('frsi','fRsi calculé',d.frsi??(Number.isFinite(previous.factor)?String(previous.factor):''))+
+    '</div><p data-cold-result></p>'+
     attachmentBox(detailKey(d.id),'Rapport ou coupe du détail (PDF ou images)')+
-    '<button type="button" data-thermal-remove="'+i+'">Retirer le détail</button></fieldset>').join('')+
+    '<button type="button" data-thermal-remove="'+i+'">Retirer le détail</button></fieldset>';
+   }).join('')+
    '<button type="button" data-thermal-add>Ajouter un détail</button>';
   }
   if(tab===4)content=results(g)+'<button type="button" class="primary" data-thermal-print>Imprimer le rapport</button>';
@@ -225,12 +278,12 @@ export function mountThermal(host,project){
    };
   });
   const annex=host.querySelector('[data-thermal-annex]');
-  if(annex)mountAnnexes(annex,project.id,annexKey()).catch(error=>{annex.textContent=error.message;});
+  if(annex)mountAnnexes(annex,project.id,annexKey(),{heading:''}).catch(error=>{annex.textContent=error.message;});
  }
  function updateDetails(){
   host.querySelectorAll('[data-thermal-detail]').forEach(panel=>{
    const result=coldPoint(study().details[Number(panel.dataset.thermalDetail)]);
-   panel.querySelector('[data-cold-result]').textContent='fRsi '+fmt(result.factor,3)+' · '+result.status;
+   panel.querySelector('[data-cold-result]').textContent='fRsi '+fmt(result.factor,3)+' · Seuil '+fmt(result.limit,3)+' · '+result.status;
   });
  }
  host.oninput=event=>{
@@ -245,7 +298,12 @@ export function mountThermal(host,project){
    if(input.name==='mode'||input.name==='sourceType')render();
    else {host.querySelector('[data-thermal-results]').innerHTML=results(g);refreshDiagram();}
   }else if(detail){
-   study().details[Number(detail.dataset.thermalDetail)][input.name]=input.value;
+   const data=study().details[Number(detail.dataset.thermalDetail)];
+   if(input.name==='stationPreset'&&!Object.hasOwn(data,'frsi')){
+    const previous=coldPoint(data).factor;
+    if(Number.isFinite(previous))data.frsi=String(previous);
+   }
+   data[input.name]=input.value;
    persist();
    updateDetails();
   }
