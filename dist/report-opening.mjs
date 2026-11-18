@@ -34,8 +34,9 @@ export const reportOpeningStyle='<style>'+
  '.report-opening .report-cover-data{display:grid;grid-template-columns:34mm minmax(0,1fr);gap:2mm 3mm;margin:0}.report-opening dt{color:#594a53}.report-opening dd{margin:0;overflow-wrap:anywhere}'+
  '.report-opening figure{margin:12mm 0 0;text-align:center}.report-opening img{display:block;margin:auto;max-width:100%;max-height:115mm;object-fit:contain}'+
  '.report-opening table{width:100%;border-collapse:collapse}.report-opening th,.report-opening td{padding:2.5mm;border-bottom:1px solid #dfd5da;text-align:left;vertical-align:top;white-space:pre-wrap}.report-opening th{background:#f4eef0;color:#60414d}'+
- '.report-opening .report-toc{background:#f7f3f4;padding:5mm 7mm;margin:0;list-style:none}.report-opening .report-toc-page{float:right}.report-opening .report-toc li{border-bottom:1px dotted #d5c7cd;padding:1.3mm 0}.report-opening a{color:#3e2b35;text-decoration:none}.report-opening .report-toc .sub{margin-left:7mm;font-size:9pt}.report-opening .report-toc .sub2{margin-left:14mm;font-size:9pt}'+
+ '.report-opening .report-toc{background:#f7f3f4;padding:5mm 7mm;margin:0;list-style:none}.report-opening .report-toc-page{float:right;width:9mm;text-align:right;font-variant-numeric:tabular-nums}.report-opening .report-toc li{border-bottom:1px dotted #d5c7cd;padding:1.3mm 0}.report-opening a{color:#3e2b35;text-decoration:none}.report-opening .report-toc .sub{margin-left:7mm;font-size:9pt}.report-opening .report-toc .sub2{margin-left:14mm;font-size:9pt}'+
  '@media screen{.report-opening.report-print-only{display:none}}@media print{.report-opening.report-print-only{display:block!important}}'+
+ '.report-numbered-heading{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}'+
  '</style>';
 
 const loadUnits=/(?:^|\s|\()(?:kN(?:[·.\s]?m(?:\/m)?|\/(?:m(?:[²³23])?))?|N\/mm[²2])(?=$|[\s),;]|\/)/iu;
@@ -86,13 +87,22 @@ function headingList(body){
   const h=Number(heading.tagName.slice(1));
   if(h===2||!main){main++;sub=detail=0;}
   else if(h===3){sub++;detail=0;}
-  else detail++;
+  else {if(!sub)sub=1;detail++;}
   let anchor='rapport-'+(entries.length+1);
   while(used.has(anchor))anchor+='-';
   if(!heading.id)heading.id=anchor;
   used.add(heading.id);
+  const number=[main,sub||null,detail||null].filter(Boolean).join('.');
+  if(!heading.dataset.reportNumbered){
+   const prefix=heading.firstChild;
+   if(prefix?.nodeType===3)prefix.nodeValue=prefix.nodeValue.replace(/^\s*\d+(?:\.\d+)*[.\s]+/,'');
+   heading.prepend(heading.ownerDocument.createTextNode(number+'. '));
+   heading.dataset.reportNumbered=number;
+  }
+  heading.classList.add('report-numbered-heading');
+  heading.dataset.reportAnchor=heading.id;
   entries.push({anchor:heading.id,text:appendix&&heading.closest('.annex-print-page')?'Annexes':text.replace(/^\d+(?:\.\d+)*[.\s]+/,''),
-   level:h,page:heading.dataset.reportPage,number:[main,sub||null,detail||null].filter(Boolean).join('.')});
+   level:h,page:heading.dataset.reportPage,number});
  }
  return entries;
 }
@@ -114,9 +124,9 @@ export function reportOpening(project={},title,record,entries=[]){
   info.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></div>'+image+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Vérification et révisions</h2>'+revisionTable(rows)+(r.length>rows.length?'<p>Versions antérieures dans l’historique en fin de rapport.</p>':'')+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Sommaire</h2>'+(entries.length?'<ol class="report-toc">'+entries.map(e=>
-   '<li class="'+(e.level===3?'sub':e.level===4?'sub2':'')+'"><a href="#'+esc(e.anchor)+'">'+esc(e.number)+' · '+esc(e.text)+'</a>'+(e.page?'<span class="report-toc-page">'+esc(e.page)+'</span>':'')+'</li>').join('')+
-   (r.length>rows.length?'<li><a href="#report-revision-archive">Historique des versions antérieures</a></li>':'')+'</ol>':'<p>Note de calcul</p>')+'</section></div>';
- return {front,archive:r.length>rows.length?'<section class="report-opening" id="report-revision-archive" style="break-before:page"><h2>Historique des versions antérieures</h2>'+revisionTable(r.slice(0,-rows.length))+'</section>':''};
+   '<li class="'+(e.level===3?'sub':e.level===4?'sub2':'')+'"><a href="#'+esc(e.anchor)+'">'+esc(e.number)+' · '+esc(e.text)+'</a>'+'<span class="report-toc-page" data-report-page-for="'+esc(e.anchor)+'">'+esc(e.page??'')+'</span>'+'</li>').join('')+
+   (r.length>rows.length?'<li><a href="#report-revision-archive">Historique des versions antérieures</a><span class="report-toc-page" data-report-page-for="report-revision-archive"></span></li>':'')+'</ol>':'<p>Note de calcul</p>')+'</section></div>';
+ return {front,archive:r.length>rows.length?'<section class="report-opening" id="report-revision-archive" data-report-anchor="report-revision-archive" style="break-before:page"><h2>Historique des versions antérieures</h2>'+revisionTable(r.slice(0,-rows.length))+'</section>':''};
 }
 
 export function openReportContent(container,project,title,record){

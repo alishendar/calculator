@@ -1,3 +1,4 @@
+import {paginateReport} from './report-pagination.mjs';
 import {openReportContent} from './report-opening.mjs';
 import {annexMarkup} from './plan-annexes.mjs';
 import {mountFacade,supportLocks} from './facade-editor.mjs';
@@ -47,11 +48,12 @@ export function geometryReport(project,element,view,{heading="Géométrie de l�
 export function printReport(project,title,markup,{showMeta=true,record,opening=showMeta}={}){
  const frame=document.createElement('iframe');
  frame.setAttribute('title',title);
- Object.assign(frame.style,{position:'fixed',width:'0',height:'0',border:'0'});
+ Object.assign(frame.style,{position:'fixed',width:'210mm',height:'297mm',left:'-10000px',top:'0',border:0});
  frame.onload=async()=>{
   const target=frame.contentWindow;
   target.addEventListener('afterprint',()=>frame.remove(),{once:true});
   await Promise.allSettled([...target.document.images].map(img=>img.decode()));
+  try{await paginateReport(target);}catch(error){console.error('Pagination du sommaire indisponible',error);}
   target.focus();
   target.print();
  };

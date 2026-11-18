@@ -1,3 +1,4 @@
+import {printPaginatedClone} from '../report-pagination.mjs';
 import {mountToolManual} from '../tool-manuals.mjs';
 import {installReportOpening,localReportContext,reportLoad} from '../report-opening.mjs';
 import {aluminium} from './materials.mjs';
@@ -415,8 +416,7 @@ $('print').addEventListener('click',async ()=>{
   installReportOpening(main,project,'Note de calcul · Poutre'+(params.get('elementLabel')?' · '+params.get('elementLabel'):''),record);
   await Promise.allSettled([...main.querySelectorAll('.report-opening img')].map(img=>img.decode()));
   const restore=()=>{printSummary.remove();resultsHeading.remove();delete rest.dataset.tocExclude;originalInputs.forEach(el=>{delete el.dataset.tocExclude;el.classList.remove('beam-input-original');});main.querySelectorAll(':scope > .report-opening,:scope > [data-report-opening-style]').forEach(el=>el.remove());sections.forEach((d,i)=>d.open=previous[i]);$('beam-print-annexes').replaceChildren();};
-  window.addEventListener('afterprint',restore,{once:true});
-  window.print();
+  try{await printPaginatedClone(window);}finally{restore();}
  }catch(error){toast('Impression interrompue. '+error.message);}
  finally{delete control.dataset.printing;}
 });
