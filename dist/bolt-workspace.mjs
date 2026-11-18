@@ -32,22 +32,69 @@ export function calculate(d,points,c){
   const vx=totalX/n-(polar?moment*y/polar:0),vy=c.vy/n+(polar?moment*x/polar:0),v=Math.hypot(vx,vy);
   return {i,vx,vy,v,ratio:Math.max(v/vr,tension/tr,v/vr+tension/(1.4*tr))};
  });
- return {rows,vr,tr,tension,force:Math.hypot(totalX,c.vy),moment:moment/1000};
+ return {rows,vr,tr,tension,force:Math.hypot(totalX,c.vy),moment:moment/1000,forceX:totalX,forceY:c.vy,points};
 }
 
 const gridFields=[['columns','Colonnes'],['rows','Rangées'],['startX','Origine X (mm)'],['startY','Origine Y (mm)'],['pitchX','Entraxe X (mm)'],['pitchY','Entraxe Y (mm)']];
-const plateFields=[['thickness','Épaisseur (mm)'],['fy','fy / f₀ (MPa)'],['fu','fu (MPa)'],['gm1','γ du terme de cisaillement'],['gm2','γM2'],['lt','Longueur nette en traction (mm)'],['lv','Longueur nette en cisaillement (mm)'],['bearing','Rd locale par trou (kN, facultatif)']];
-const blankPlate=()=>({material:'Acier',thickness:null,fy:null,fu:null,gm1:null,gm2:null,lt:null,lv:null,bearing:null});
+const plateFields=[['thickness','Épaisseur (mm)'],['fy','fy / f₀ (MPa)'],['fu','fu (MPa)'],['gm1','γ du terme de cisaillement'],['gm2','γM2'],['bearing','Rd locale par trou (kN, facultatif)']];
+const blankPlate=()=>({material:'Acier',grade:'Personnalisé',hole:null,thickness:null,fy:null,fu:null,gm1:null,gm2:null,lt:null,lv:null,bearing:null});
+const plateCatalog={
+ 'S235':{material:'Acier',gm1:1,bands:[[40,235,360],[80,215,360]]},
+ 'S275':{material:'Acier',gm1:1,bands:[[40,275,390],[80,245,370]]},
+ 'S355':{material:'Acier',gm1:1,bands:[[40,355,490],[80,325,470]]},
+ '1.4301 · laminé à froid':{material:'Inox',gm1:1.1,bands:[[6,230,540]]},
+ '1.4404 · laminé à froid':{material:'Inox',gm1:1.1,bands:[[6,240,530]]},
+ 'EN AW-6082 T6 · laminé':{material:'Aluminium',gm1:1.1,bands:[[6,260,310],[12.5,255,300],[100,240,295]]}
+};
+export function plateProperties(plate){
+ const grade=plateCatalog[plate.grade];
+ if(!grade)return plate;
+ const band=grade.bands.find(([max])=>plate.thickness>0&&plate.thickness<=max);
+ return {...plate,material:grade.material,fy:band?.[1],fu:band?.[2],gm1:grade.gm1,gm2:1.25};
+}
+
+export function blockPaths(points,width,height,hole,axis){
+ const stations=[...new Set(points.map(p=>p[axis]))].sort((a,b)=>a-b);
+ const lines=[...new Set(points.map(p=>p[1-axis]))].sort((a,b)=>a-b);
+ if(stations.length*lines.length!==points.length)return [];
+ const bounds=axis?[height,width]:[width,height];
+ const spaced=values=>values.every((v,i)=>i===0||v-values[i-1]>hole);
+ if(!spaced(stations)||!spaced(lines)||[stations,lines].some((v,i)=>v[0]<=hole/2||v.at(-1)>=bounds[i]-hole/2))return [];
+ const paths=[];
+ for(const end of [0,1]){
+  const longitudinal=end?[...stations].reverse():stations;
+  for(const [i,last] of longitudinal.entries()){
+   const shear=Math.abs(end*bounds[0]-last)-(i+.5)*hole;
+   for(let j=0;j<lines.length;j++){
+    for(let k=j;k<lines.length;k++){
+     const number=k-j+1,bolts=(i+1)*number;
+     if(k>j)paths.push({axis,end,first:j,last:k,depth:i+1,type:'Deux branches',lt:lines[k]-lines[j]-(number-1)*hole,lv:2*shear,bolts});
+     if(j===0)paths.push({axis,end,first:j,last:k,depth:i+1,type:'Coin −',lt:lines[k]-(number-.5)*hole,lv:shear,bolts});
+     if(k===lines.length-1)paths.push({axis,end,first:j,last:k,depth:i+1,type:'Coin +',lt:bounds[1]-lines[j]-(number-.5)*hole,lv:shear,bolts});
+    }
+   }
+  }
+ }
+ return paths.filter(p=>p.lt>0&&p.lv>0);
+}
+
 export function plateRows(data,result){
- return data.plates.slice(0,Number(data.stack)).map((p,i)=>{
-  const share=data.stack==='3'&&i!==1?.5:1;
-  const force=result.force*share;
+ return data.plates.slice(0,Number(data.stack)).map((input,i)=>{
+  const p=plateProperties(input),share=data.stack==='3'&&i!==1?.5:1,force=result.force*share;
   const local=Math.max(...result.rows.map(r=>r.v))*share;
-  const positive=['thickness','fy','fu','gm1','gm2','lt','lv'].every(k=>Number.isFinite(p[k])&&p[k]>0);
-  const rd=positive?.5*p.fu*p.lt*p.thickness/(1000*p.gm2)+p.fy*p.lv*p.thickness/(1000*Math.sqrt(3)*p.gm1):null;
-  const block=rd!==null&&Math.abs(result.moment)<1e-9?fmt(100*force/rd,1)+' %':'À vérifier';
+  const properties=['thickness','fy','fu','gm1','gm2'].every(k=>Number.isFinite(p[k])&&p[k]>0);
+  const axis=Math.abs(result.forceY)>1e-9?1:0;
+  const centered=Math.abs(result.moment)<1e-9&&(Math.abs(result.forceX)<1e-9||Math.abs(result.forceY)<1e-9);
+  const geometry=p.hole>Number(data.diameter)?blockPaths(result.points,data.width,data.height,p.hole,axis):[];
+  const candidates=properties&&centered?geometry.map(path=>{
+   const rd=p.thickness*(.5*p.fu*path.lt/p.gm2+p.fy*path.lv/(Math.sqrt(3)*p.gm1))/1000;
+   const demand=force*path.bolts/result.points.length;
+   return {...path,rd,demand,ratio:demand/rd};
+  }).sort((a,b)=>b.ratio-a.ratio||a.rd-b.rd):[];
+  const worst=candidates[0];
+  const block=worst?fmt(100*worst.ratio,1)+' %':'À vérifier';
   const hole=p.bearing>0?fmt(100*local/p.bearing,1)+' %':'À vérifier';
-  return [i+1,p.material,fmt(p.thickness),fmt(force),fmt(rd),block,fmt(local),hole];
+  return {row:[i+1,p.material,fmt(p.thickness),fmt(force),fmt(worst?.rd),block,fmt(local),hole],candidates};
  });
 }
 
@@ -78,8 +125,15 @@ export function mountBolts(host,project){
    throw Error('Vérifie les rangées, les colonnes et les entraxes.');
   return Array.from({length:rows},(_,y)=>Array.from({length:columns},(_,x)=>[startX+x*pitchX,startY+y*pitchY])).flat();
  };
- const plateResults=r=>'<h3>Contrôle des plaques</h3><p>Déchirure en bloc selon EN 1993-1-8 §3.10.2 ou EN 1999-1-1 §8.2.2, avec coefficient de traction 0,5. Saisis les longueurs après déduction des trous pour le chemin de rupture du groupe. Un moment au centre impose une vérification séparée du chemin de rupture. La pression locale compare l’effort maximal à la résistance par trou saisie.</p>'+
-  table(['Plaque','Matériau','t (mm)','Effort global (kN)','Bloc Rd (kN)','Déchirure','Effort local (kN)','Pression locale'],plateRows(data,r),row=>[row[5],row[7]].some(v=>parseFloat(v.replace(',','.'))>100));
+ const plateResults=r=>{
+  const checks=plateRows(data,r);
+  return '<h3>Contrôle des plaques</h3><p>La déchirure en bloc est vérifiée pour une trame orthogonale complète sous effort centré suivant X ou Y. Les chemins droits sont évalués depuis les deux bords, avec déduction des trous. Résistance selon EN 1993-1-8 §3.10.2 pour l’acier et l’inox, ou EN 1999-1-1 §8.2.2 pour l’aluminium. La pression locale utilise la résistance par trou saisie.</p>'+
+   table(['Plaque','Matériau','t (mm)','Effort global (kN)','Bloc Rd (kN)','Déchirure','Effort local (kN)','Pression locale'],checks.map(c=>c.row),row=>[row[5],row[7]].some(v=>parseFloat(v.replace(',','.'))>100))+
+   checks.map(({row,candidates})=>candidates.length?'<details><summary>Plaque '+row[0]+' · '+candidates.length+' chemins calculés</summary>'+
+    table(['Bord','Chemin','Rangées transversales','Profondeur (rangs)','L nette traction (mm)','L nette cisaillement (mm)','Ed / Rd (kN)','Utilisation'],candidates.map(p=>[
+     (p.axis?'Y':'X')+(p.end?' max':' min'),p.type,(p.first+1)+' à '+(p.last+1),p.depth,fmt(p.lt),fmt(p.lv),fmt(p.demand,2)+' / '+fmt(p.rd,2),fmt(p.ratio*100,1)+' %'
+    ]))+'</details>':'').join('');
+ };
  const results=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
   table(['Vis','Vx (kN)','Vy (kN)','V (kN)','T (kN)','Utilisation'],r.rows.map(v=>[v.i+1,fmt(v.vx,2),fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1)+plateResults(r);
  function refresh(){
@@ -101,6 +155,14 @@ export function mountBolts(host,project){
  }
  function render(){
   const c=data.cases[active];
+  const plateInput=(input,i)=>{
+   const plate=plateProperties(input),preset=Boolean(plateCatalog[input.grade]);
+   return '<fieldset data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="form-grid">'+
+    '<label class="field">Nuance<select data-key="grade">'+['Personnalisé',...Object.keys(plateCatalog)].map(g=>'<option'+((input.grade??'Personnalisé')===g?' selected':'')+'>'+g+'</option>').join('')+'</select></label>'+
+    (preset?'<p>'+plate.material+'</p>':'<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>')+
+    field('hole','Diamètre réel du trou (mm)',plate.hole)+
+    plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??'Hors plage')+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
+  };
   host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor"><section class="panel"><h2>Géométrie et visserie</h2>'+
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
    select('diameter','Diamètre métrique à pas gros',diameters)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
@@ -108,9 +170,7 @@ export function mountBolts(host,project){
    '<label class="field">Plans de cisaillement<select data-key="stack">'+
    [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>
     '<option value="'+value+'"'+(data.stack===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-   data.plates.slice(0,Number(data.stack)).map((plate,i)=>'<fieldset data-plate="'+i+'"><legend>Plaque '+(i+1)+(data.stack==='3'&&i===1?' · centrale':'')+'</legend><div class="form-grid">'+
-    '<label class="field">Matériau<select data-key="material">'+['Acier','Inox','Aluminium'].map(m=>'<option'+(plate.material===m?' selected':'')+'>'+m+'</option>').join('')+'</select></label>'+
-    plateFields.map(([k,label])=>field(k,label,plate[k])).join('')+'</div></fieldset>').join('')+
+   data.plates.slice(0,Number(data.stack)).map(plateInput).join('')+
    '<h2>Disposition des vis</h2>'+select('layout','Type de disposition',['Trame','Coordonnées'])+
    (data.layout==='Trame'?'<div class="form-grid" data-grid>'+gridFields.map(([k,label])=>field(k,label,data.grid[k])).join('')+'</div>':
     '<div data-points><table><thead><tr><th>Vis</th><th>X (mm)</th><th>Y (mm)</th></tr></thead><tbody>'+
@@ -142,7 +202,7 @@ export function mountBolts(host,project){
   host.querySelector('[role=status]').textContent='';
   if(target!==data&&key==='name')host.querySelector('[data-case]').options[active].textContent=input.value;
   save();
-  if(key==='stack'||key==='layout'){render();return;}
+  if(key==='stack'||key==='layout'||plate&&(key==='grade'||key==='thickness'&&plateCatalog[target.grade])){render();return;}
   refresh();
  };
  host.onclick=async event=>{
@@ -171,7 +231,7 @@ export function mountBolts(host,project){
    if(!passed)throw Error('Valide le contrôle de plausibilité avant l’impression.');
    const all=data.cases.map(c=>results(c,calculate(data,p,c))).join('');
    const geometry=table(['Paramètre','Valeur'],[['Platine (mm)',data.width+' × '+data.height],['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
-   const plates=table(['Plaque','Matériau',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map((p,i)=>[i+1,p.material,...plateFields.map(([k])=>p[k]??'—')]));
+   const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',p.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
    const coords=table(['Vis','X (mm)','Y (mm)'],p.map(([x,y],i)=>[i+1,x,y]));
    const cases=table(['Cas',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,...loads.map(([k])=>c[k])]));
    const plan=host.querySelector('[data-out] svg')?.outerHTML??'';
