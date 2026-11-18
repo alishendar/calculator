@@ -176,7 +176,7 @@ input('siaCategory','Catégorie SIA 260 · tableau 2','select',{options:options(
  input('source','Provenance'),input('notes','Composition, couches et épaisseurs','textarea',req)
  ]},
  elements:{title:'Éléments',single:'Élément',fields:[
- input('name','Numéro de l’élément','text',req),input('elementName','Nom de l’élément'),input('definedAt','Date de définition','date'),input('kind','Type','select',{options:options('Panneau de façade','Poutre','Façade ventilée','Garde-corps','Verrière','Autre'),...req}),
+ input('name','Numéro de l’élément','text',req),input('elementName','Nom de l’élément'),input('quantity','Nombre d’éléments','number',{min:1,step:1,defaultValue:1,...req}),input('definedAt','Date de définition','date'),input('kind','Type','select',{options:options('Panneau de façade','Poutre','Façade ventilée','Garde-corps','Verrière','Autre'),...req}),
  input('facade','Façade / niveau'),input('zone','Zone de charge','select',{lookup:'zones'}),
  input('width','Largeur (mm)','number',positive),input('height','Hauteur / longueur (mm)','number',positive),
  input('orientation','Orientations','compass'),input('profile','Profilé principal / montant','select',{lookup:'profiles'}),
@@ -248,7 +248,7 @@ function fields(list,data={}){
  return list.map(f=>{
   const length=f.type==='number'&&f.label.includes('(mm)');
   const scale=length?lengthScale(p):1;
-  const value=length&&data[f.key]!=null&&data[f.key]!==''?Number(data[f.key])/scale:data[f.key]??'';
+  const value=length&&data[f.key]!=null&&data[f.key]!==''?Number(data[f.key])/scale:data[f.key]??f.defaultValue??'';
   if(f.type==='compass')return compassField(value);
   const attrs=' name="'+f.key+'"'+(f.required?' required':'');
   let control;
@@ -260,7 +260,7 @@ function fields(list,data={}){
   }else if(f.type==='textarea'){
    control='<textarea'+attrs+'>'+esc(value)+'</textarea>';
   }else{
-   control='<input'+attrs+' type="'+f.type+'" value="'+esc(value)+'"'+(f.type==='number'?' step="any"':'')+(f.min==null?'':' min="'+f.min/scale+'"')+'>';
+   control='<input'+attrs+' type="'+f.type+'" value="'+esc(value)+'"'+(f.type==='number'?' step="'+(f.step??'any')+'"':'')+(f.min==null?'':' min="'+f.min/scale+'"')+'>';
   }
   return '<label class="field'+(f.type==='textarea'?' wide':'')+'">'+esc(length?f.label.replace('(mm)','('+(lengthUnit(p)??'mm')+')'):f.label)+control+'</label>';
  }).join('');
@@ -290,11 +290,12 @@ function summary(group,r,p){
    Number.isFinite(ug)&&'Ug '+format.format(ug)+' W/m²·K',
    Number.isFinite(solar)&&'g '+format.format(solar)+' %'].filter(Boolean).join(' · ');
  }
- if(['Poutre','Façade ventilée'].includes(r.kind))return [r.kind,r.orientation,r.definedAt].filter(Boolean).join(' · ');
- if(r.corner)return [r.kind,displayMm(r.corner.widthA,p)+' / '+displayMm(r.corner.widthB,p)+' '+(lengthUnit(p)??'mm'),r.corner.angle+'°'].join(' · ');
- if(r.grid)return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
+ const quantity=(r.quantity??1)+' '+(Number(r.quantity??1)===1?'élément':'éléments');
+ if(['Poutre','Façade ventilée'].includes(r.kind))return [r.kind,quantity,r.orientation,r.definedAt].filter(Boolean).join(' · ');
+ if(r.corner)return [r.kind,quantity,displayMm(r.corner.widthA,p)+' / '+displayMm(r.corner.widthB,p)+' '+(lengthUnit(p)??'mm'),r.corner.angle+'°'].join(' · ');
+ if(r.grid)return [r.kind,quantity,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),Object.keys(r.grid.fills).length+' baie(s)',r.orientation,r.definedAt].filter(Boolean).join(' · ');
  const ref=(group,id)=>p[group].find(x=>x.id===id)?.name;
- return [r.kind,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
+ return [r.kind,quantity,displayMm(r.width,p)+' × '+displayMm(r.height,p)+' '+(lengthUnit(p)??'mm'),r.zone,ref('profiles',r.profile),ref('fills',r.fill)].filter(Boolean).join(' · ');
 }
 
 function recordSnapshot(record){
@@ -312,7 +313,7 @@ function showRecordHistory(group,id){
  const select=form.querySelector('[data-version]');
  const stringify=value=>typeof value==='object'?JSON.stringify(value,null,2):String(value??'');
  function compare(){
-  const before=versions[Number(select.value)], fields=group==='fills'?[['name','Référence'],['kind','Type'],['source','Provenance'],['notes','Notes'],['thickness','Épaisseur (mm)'],['mass','Masse surfacique (kg/m²)'],['glassMass','Masse de verre (kg/m²)'],['fillMode','Mode de définition'],['layers','Couches'],['climate','Conditions aux limites'],['glazing','Composition du vitrage'],['performances','Performances']]:[['name','Numéro'],['elementName','Nom'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches'],['corner','Géométrie et attaches de l’angle']];
+  const before=versions[Number(select.value)], fields=group==='fills'?[['name','Référence'],['kind','Type'],['source','Provenance'],['notes','Notes'],['thickness','Épaisseur (mm)'],['mass','Masse surfacique (kg/m²)'],['glassMass','Masse de verre (kg/m²)'],['fillMode','Mode de définition'],['layers','Couches'],['climate','Conditions aux limites'],['glazing','Composition du vitrage'],['performances','Performances']]:[['name','Numéro'],['elementName','Nom'],['quantity','Nombre d’éléments'],['definedAt','Date de définition'],['width','Largeur (mm)'],['height','Hauteur (mm)'],['orientation','Orientations'],['notes','Commentaires'],['grid','Trame et références'],['facade','Données de façade et attaches'],['corner','Géométrie et attaches de l’angle']];
   const rows=fields.filter(([key])=>stringify(before[key])!==stringify(active[key]));
   form.querySelector('[data-comparison]').innerHTML=rows.length?'<div class="element-comparison"><table><thead><tr><th>Champ</th><th>Version '+(Number(select.value)+1)+'</th><th>Version active</th></tr></thead><tbody>'+rows.map(([key,label])=>'<tr><th>'+label+'</th><td><pre>'+esc(stringify(before[key]))+'</pre></td><td><pre>'+esc(stringify(active[key]))+'</pre></td></tr>').join('')+'</tbody></table></div>':'<p>Aucune différence dans les champs comparés.</p>';
  }
@@ -681,11 +682,11 @@ window.addEventListener('message',async event=>{
   const project=current(),id=frame.dataset.annexElement;
   const element=project?.elements.find(e=>e.id===id);
   if(!element)return;
-  const {fingerprint,registerPlausibility,clearPlausibility,validationFor}=await import('./plausibility.mjs');
+  const {elementValidationContext,registerPlausibility,clearPlausibility,validationFor}=await import('./plausibility.mjs');
   if(project.id!==current()?.id||frame!==$('sottas-ventile-frame'))return;
   const {signature,validated}=event.data;
   const check={project:project.id,id,tool:'Façade ventilée',label:[element.name,element.elementName].filter(Boolean).join(' · '),
-   href:'#atelier-ventile/'+encodeURIComponent(id),context:fingerprint(element),signature};
+   href:'#atelier-ventile/'+encodeURIComponent(id),context:elementValidationContext(element),signature};
   if(typeof signature==='string'&&/^[a-z0-9:-]{3,40}$/.test(signature)&&validated===true){
    if(!validationFor(check))registerPlausibility(check);
   }else clearPlausibility(check);
@@ -1454,6 +1455,8 @@ async function openEditor(group,id,category,mode){
   if(!data.name){message('Saisissez un nom ou un repère.');return}
   const list=editorFields;
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
+  const quantity=Number(data.quantity);
+  if(group==='elements'&&(!Number.isSafeInteger(quantity)||quantity<1)){message('Saisissez un nombre entier d’éléments supérieur ou égal à 1.');return;}
   const record={...old,id:mode==='duplicate'?uid():id??uid()};
   if(mode==='duplicate')delete record.history;
   if(mode==='version'){record.history=[...(original.history??[]),recordSnapshot(original)];record.revisionDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());}
@@ -1461,6 +1464,7 @@ async function openEditor(group,id,category,mode){
   if(category&&group!=='elements')record.category=category;
   if(manualProfile)record.insulatedInput='manual';
   for(const f of list)record[f.key]=f.type==='compass'?new FormData(form).getAll(f.key).join(', '):f.type==='number'&&f.label.includes('(mm)')&&data[f.key]!==''?String(Number(data[f.key])*lengthScale(p)):data[f.key];
+  if(group==='elements')record.quantity=quantity;
   if(readFacade){try{Object.assign(record,{grid:null},readFacade())}catch(error){message(error.message);return}}
   if(readCorner){try{Object.assign(record,readCorner())}catch(error){message(error.message);return}}
   if(readGlass){try{Object.assign(record,readGlass())}catch(error){message(error.message);return}}

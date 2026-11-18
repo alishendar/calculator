@@ -11,7 +11,10 @@ export function fingerprint(value){
  }
  return a.toString(36)+':'+b.toString(36);
 }
-export function facadeValidationContext(project,element,study,actions){
+export function elementValidationContext({quantity,...element}){
+ return fingerprint(element);
+}
+export function facadeValidationContext(project,{quantity,...element},study,actions){
  return fingerprint([element,study,project.profiles,project.fills,actions.map(a=>[a.id,a.value,a.unit,a.source,a.normal,a.exteriorOnly,a.zone,a.family])]);
 }
 export function beamValidationContext(height,profile){
@@ -48,7 +51,7 @@ export function currentValidations(project,availableActions,studies=[],siaSignat
 function currentElementValidation(record,project,availableActions){
   const element=project.elements.find(e=>e.id===record.id);
   if(!element)return false;
-  if(record.tool==='Façade ventilée')return element.kind==='Façade ventilée'&&record.context===fingerprint(element);
+  if(record.tool==='Façade ventilée')return element.kind==='Façade ventilée'&&record.context===elementValidationContext(element);
   if(record.tool==='Angle 3D')return Boolean(element.corner)&&record.signature===cornerSignature(project,element,project.cornerStudies?.[element.id]??[]);
   if(record.tool==='Façade'){
    const study=project.facadeStudies?.[element.id];
