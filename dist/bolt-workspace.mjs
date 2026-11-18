@@ -30,7 +30,7 @@ export function calculate(d,points,c){
  const tension=c.t+c.n/n;
  const rows=arms.map(([x,y],i)=>{
   const vx=totalX/n-(polar?moment*y/polar:0),vy=c.vy/n+(polar?moment*x/polar:0),v=Math.hypot(vx,vy);
-  return {i,vx,vy,v,ratio:Math.max(v/vr,tension/tr,v/vr+tension/(1.4*tr))};
+  return {i,x,y,vx,vy,v,mx:vx-totalX/n,my:vy-c.vy/n,ratio:Math.max(v/vr,tension/tr,v/vr+tension/(1.4*tr))};
  });
  return {rows,vr,tr,tension,force:Math.hypot(totalX,c.vy),moment:moment/1000,forceX:totalX,forceY:c.vy,points};
 }
@@ -107,7 +107,7 @@ export function mountBolts(host,project){
  data.grid??={columns:2,rows:2,startX:40,startY:40,pitchX:70,pitchY:70};
  data.layout??=data.points==='40 40\n110 40\n40 110\n110 110'?'Trame':'Coordonnées';
  for(const c of data.cases){if(Number.isFinite(c.nx)&&Number.isFinite(c.vx)){c.vx+=c.nx;delete c.nx;}c.n??=0;}
- let active=0,passed=false;
+ let active=0,passed=false,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const field=(key,label,value,type='number')=>'<label class="field">'+label+'<input data-key="'+key+'" type="'+type+'" step="any" value="'+esc(value)+'"></label>';
  const select=(key,label,list)=>'<label class="field">'+label+'<select data-key="'+key+'">'+list.map(v=>'<option'+(String(data[key])===v?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
@@ -134,12 +134,54 @@ export function mountBolts(host,project){
      (p.axis?'Y':'X')+(p.end?' max':' min'),p.type,(p.first+1)+' à '+(p.last+1),p.depth,fmt(p.lt),fmt(p.lv),fmt(p.demand,2)+' / '+fmt(p.rd,2),fmt(p.ratio*100,1)+' %'
     ]))+'</details>':'').join('');
  };
- const results=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
-  table(['Vis','Vx (kN)','Vy (kN)','V (kN)','T (kN)','Utilisation'],r.rows.map(v=>[v.i+1,fmt(v.vx,2),fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1)+plateResults(r);
+ const forceResults=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
+  table(['Vis','X / Y depuis G (mm)','Vx,M / Vy,M (kN)','Vx / Vy (kN)','V résultante (kN)','N (kN)','Utilisation'],r.rows.map(v=>[v.i+1,fmt(v.x,2)+' / '+fmt(v.y,2),fmt(v.mx,2)+' / '+fmt(v.my,2),fmt(v.vx,2)+' / '+fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1);
+ const results=(c,r)=>forceResults(c,r)+plateResults(r);
+ function cutViews(r){
+  viewPlate=Math.min(viewPlate,Number(data.stack)-1);
+  const plate=plateProperties(data.plates[viewPlate]),hole=plate.hole;
+  if(!(hole>Number(data.diameter))||!(plate.thickness>0))return [];
+  const key=p=>[p.axis,p.end,p.first,p.last,p.depth,p.type].join('|');
+  const checks=new Map(plateRows(data,r)[viewPlate].candidates.map(c=>[key(c),c]));
+  return [0,1].flatMap(axis=>{
+   const stations=[...new Set(r.points.map(p=>p[axis]))].sort((a,b)=>a-b);
+   const lines=[...new Set(r.points.map(p=>p[1-axis]))].sort((a,b)=>a-b);
+   const size=axis?[data.height,data.width]:[data.width,data.height],xy=(a,b)=>axis?[b,a]:[a,b];
+   const letter=axis?'Y':'X',prefix='P'+(viewPlate+1)+'-';
+   const nets=stations.flatMap((station,i)=>{
+    const holes=r.points.filter(p=>p[axis]===station).map(p=>p[1-axis]).sort((a,b)=>a-b);
+    if(station<=hole/2||station>=size[0]-hole/2||holes.some((v,j)=>v<=hole/2||v>=size[1]-hole/2||j>0&&v-holes[j-1]<=hole))return [];
+    return [{id:prefix+'N'+letter+(i+1),name:'Section nette',area:(size[1]-holes.length*hole)*plate.thickness,points:[xy(station,0),xy(station,size[1])]}];
+   });
+   const blocks=blockPaths(r.points,data.width,data.height,hole,axis).map(path=>{
+    const {end,first,last,depth,type}=path,a=stations[end?stations.length-depth:depth-1],from=end*size[0];
+    const low=lines[first],high=lines[last];
+    const outline=type==='Deux branches'?[[from,low],[a,low],[a,high],[from,high]]:
+     type==='Coin -'?[[from,high],[a,high],[a,0]]:[[from,low],[a,low],[a,size[1]]];
+    const check=checks.get(key(path));
+    return {id:prefix+'B'+letter+(end?'+':'−')+'-'+depth+'-'+(first+1)+':'+(last+1)+' '+type,name:'Déchirement en bloc',
+     area:path.lt*plate.thickness,shear:path.lv*plate.thickness,points:outline.map(([x,y])=>xy(x,y)),check};
+   });
+   return [...nets,...blocks];
+  });
+ }
+ const step=(n,title)=>'<div class="bolt-step"><span>'+n+'</span><h2>'+title+'</h2></div>';
+ const option=(value,label,chosen)=>'<option value="'+esc(value)+'"'+(chosen?' selected':'')+'>'+esc(label)+'</option>';
+ function cutPanel(cuts){
+  return '<section class="panel bolt-card">'+step('04','Sections nettes & déchirement en bloc')+
+   '<p>Choisis une coupe dans la liste ou dans le tableau pour afficher son contour en pointillés sur le plan. Les sections nettes donnent l’aire géométrique. Les taux de déchirement reprennent le domaine du contrôle des plaques.</p>'+
+   (cuts.length?'<p>Plaque '+(viewPlate+1)+' · '+cuts.length+' coupes et contours</p><div class="bolt-sections"><table><thead><tr><th>Coupe</th><th>Aires nettes (mm²)</th><th>Ed / Rd (kN)</th><th>η / couverture</th></tr></thead><tbody>'+
+    cuts.map(c=>'<tr class="'+(c.id===viewCut?'selected':'')+'"><td><button type="button" data-cut-id="'+esc(c.id)+'" aria-pressed="'+(c.id===viewCut)+'"><strong>'+esc(c.id)+'</strong><small>'+c.name+'</small></button></td><td>'+fmt(c.area,1)+(c.shear?' / '+fmt(c.shear,1):'')+'</td><td>'+
+     (c.check?fmt(c.check.demand,2)+' / '+fmt(c.check.rd,2):'—')+'</td><td>'+(c.check?fmt(c.check.ratio*100,1)+' %':'À vérifier')+'</td></tr>').join('')+
+    '</tbody></table></div>':'<p>Renseigne l’épaisseur de la plaque et le diamètre du trou pour afficher les coupes.</p>')+'</section>';
+ }
  function refresh(){
   const out=host.querySelector('[data-out]');
   try{
    const p=points(),c=data.cases[active],r=calculate(data,p,c),worst=r.rows.reduce((a,b)=>a.ratio>=b.ratio?a:b);
+   const cuts=cutViews(r);
+   if(viewCut!==''&&!cuts.some(c=>c.id===viewCut))viewCut=cuts[0]?.id??'';
+   const cut=cuts.find(c=>c.id===viewCut);
    const minX=Math.min(0,c.x),maxX=Math.max(data.width,c.x),minY=Math.min(0,c.y),maxY=Math.max(data.height,c.y);
    const scale=Math.min(380/(maxX-minX),280/(maxY-minY)),w=(maxX-minX)*scale,h=(maxY-minY)*scale;
    const plot=([x,y])=>[82+(x-minX)*scale,70+(maxY-y)*scale];
@@ -148,11 +190,37 @@ export function mountBolts(host,project){
    const arrow=(dx,dy,label,value)=>value===0?'':'<line x1="'+lx+'" y1="'+ly+'" x2="'+(lx+dx)+'" y2="'+(ly+dy)+'" stroke="#9a4329" stroke-width="2.4" marker-end="url(#bolt-load-arrow)"/><text x="'+(lx+dx+Math.sign(dx)*4)+'" y="'+(ly+dy+(dy>0?13:-6))+'" text-anchor="'+(dx<0?'end':dx>0?'start':'middle')+'" font-size="11" fill="#74331e">'+label+' '+fmt(value,2)+'</text>';
    const loadArrows=arrow(Math.sign(c.vx)*42,0,'Vx',c.vx)+arrow(0,-Math.sign(c.vy)*40,'Vy',c.vy)+
     (c.n?'<circle cx="'+lx+'" cy="'+ly+'" r="9" fill="white" stroke="#9a4329" stroke-width="2"/><circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/><text x="'+(lx+12)+'" y="'+(ly+22)+'" fill="#74331e" font-size="11">N '+fmt(c.n,2)+'</text>':'<circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/>');
-   out.innerHTML='<svg viewBox="0 0 '+(w+164)+' '+(h+140)+'" style="max-height:380px" aria-label="Plan de la platine et efforts appliqués">'+marker+
-    '<rect x="'+left+'" y="'+top+'" width="'+data.width*scale+'" height="'+data.height*scale+'" fill="#e8eef0" stroke="#355966"/>'+
-    p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="10" fill="'+(i===worst.i?'#ac2036':'#355966')+'"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" fill="white" font-size="11">'+(i+1)+'</text>';}).join('')+
-    loadArrows+'</svg><p>Efforts en kN · ⊙ traction normale sortant du plan. Le point orange indique l’application de la charge.</p>'+
-    '<p><strong>Vis dimensionnante '+(worst.i+1)+' · '+fmt(worst.ratio*100,1)+' %</strong></p>'+results(c,r)+
+   const outline=cut?'<polyline points="'+cut.points.map(plot).map(pt=>pt.join(',')).join(' ')+'" fill="none" stroke="'+(cut.shear?'#c48119':'#c5344b')+'" stroke-width="2.5" stroke-dasharray="5 4"/>':'';
+   const maxForce=Math.max(.001,...r.rows.map(v=>v.v));
+   const pointForces=showForces?r.rows.filter(v=>v.v>1e-9).map(v=>{
+    const [x,y]=plot(p[v.i]);
+    return '<line x1="'+x+'" y1="'+y+'" x2="'+(x+v.vx/maxForce*32)+'" y2="'+(y-v.vy/maxForce*32)+'" stroke="#a71930" marker-end="url(#bolt-load-arrow)"/>';
+   }).join(''):'';
+   const controls='<div class="bolt-view-controls"><label>Plaque <select data-view-plate>'+
+    data.plates.slice(0,Number(data.stack)).map((p,i)=>option(i,'P'+(i+1)+' · '+(p.grade==='Personnalisé'?p.material:p.grade??p.material),i===viewPlate)).join('')+
+    '</select></label><label>Coupe <select data-view-cut>'+option('','Choisir',!viewCut)+cuts.map(c=>option(c.id,c.id,c.id===viewCut)).join('')+
+    '</select></label><label><input type="checkbox" data-view-forces '+(showForces?'checked':'')+'> Efforts par vis</label></div>';
+   const [gx,gy]=plot([p[0][0]-r.rows[0].x,p[0][1]-r.rows[0].y]);
+   const centre='<path d="M'+(gx-5)+' '+gy+'h10 M'+gx+' '+(gy-5)+'v10" stroke="#54404b"/><text x="'+(gx+6)+'" y="'+(gy-6)+'" font-size="10" fill="#54404b">G</text>';
+   const drawing='<svg viewBox="0 0 '+(w+164)+' '+(h+140)+'" aria-label="Plan de la platine et efforts appliqués">'+marker+
+    '<defs><pattern id="bolt-plan-grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#e8dfe0"/></pattern></defs><rect width="100%" height="100%" fill="url(#bolt-plan-grid)"/>'+
+    '<rect x="'+(left-5)+'" y="'+(top+5)+'" width="'+data.width*scale+'" height="'+data.height*scale+'" fill="#dfdadd" stroke="#aaa1a6"/>'+
+    '<rect x="'+left+'" y="'+top+'" width="'+data.width*scale+'" height="'+data.height*scale+'" fill="#f0e2e5" stroke="#bb8d97"/>'+
+    '<text x="'+(left+data.width*scale/2)+'" y="'+(top-14)+'" text-anchor="middle" fill="#854354" font-size="12">L = '+fmt(data.width)+' mm</text>'+
+    '<text x="'+(left+data.width*scale+8)+'" y="'+(top+data.height*scale/2)+'" fill="#854354" font-size="11">'+fmt(data.height)+' mm</text>'+outline+
+    p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+(i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle>';}).join('')+
+    centre+pointForces+loadArrows+'</svg>';
+   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>[
+    ...(candidates.length?[['P'+row[0]+' · Bloc',candidates[0].ratio]]:[]),
+    ...(data.plates[row[0]-1].bearing>0?[['P'+row[0]+' · Pression locale',Math.max(...r.rows.map(v=>v.v))*(data.stack==='3'&&row[0]!==2?.5:1)/data.plates[row[0]-1].bearing]]:[])
+   ]);
+   const utilization=[['V'+(worst.i+1)+' · Fixation',worst.ratio],...checkRows].sort((a,b)=>b[1]-a[1]);
+   out.innerHTML='<section class="panel bolt-card bolt-drawing"><div class="bolt-drawing-head"><div><small>VUE EN PLAN</small><h2>Votre assemblage</h2></div><span>'+data.stack+' plaques / '+(Number(data.stack)-1)+' plan(s)</span></div>'+
+    controls+drawing+'<p class="bolt-legend">● Vis déterminante · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>'+
+    '<section class="panel bolt-card">'+step('02','Répartition des efforts par vis')+forceResults(c,r)+'</section>'+
+    '<section class="panel bolt-card">'+step('03','Résultats du pré-dimensionnement')+'<div class="bolt-summary"><div><small>TAUX D’UTILISATION MAXIMAL CALCULÉ</small><strong>'+fmt(utilization[0][1]*100,1)+' %</strong><p>'+utilization[0][0]+'</p></div><span>Contrôles à compléter</span></div>'+
+    utilization.map(([label,ratio])=>'<div class="bolt-ratio"><div>'+label+'<strong>'+fmt(ratio*100,1)+' %</strong></div><progress max="100" value="'+Math.min(100,ratio*100)+'"></progress></div>').join('')+'</section>'+
+    cutPanel(cuts)+'<details class="panel bolt-card"><summary>Contrôle des plaques · détail par plaque</summary>'+plateResults(r)+'</details>'+
     '<details><summary>Comparer les diamètres et classes sur tous les cas</summary>'+table(['Diamètre M','Classe','Utilisation maximale'],diameters.flatMap(diameter=>Object.keys(grades).flatMap(grade=>{
      try{return [[diameter,grade,fmt(Math.max(...data.cases.flatMap(load=>calculate({...data,diameter,grade},p,load).rows.map(v=>v.ratio)))*100,1)+' %']];}catch{return [];}
     })))+'</details>';
@@ -168,7 +236,7 @@ export function mountBolts(host,project){
     field('hole','Diamètre réel du trou (mm)',plate.hole)+
     plateFields.map(([k,label])=>preset&&['fy','fu','gm1','gm2'].includes(k)?'<p>'+label+' · '+(plate[k]??(plate.thickness==null?'Renseigne l’épaisseur':plate.thickness<=0?'Épaisseur positive requise':'Hors plage'))+'</p>':field(k,label,plate[k])).join('')+'</div></fieldset>';
   };
-  host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor"><section class="panel"><h2>Géométrie et visserie</h2>'+
+  host.innerHTML='<h1>Assemblages vissés</h1><div class="facade-editor bolt-workspace-grid"><section class="panel"><h2>Géométrie et visserie</h2>'+
    field('name','Nom',data.name,'text')+'<div class="form-grid">'+dimensions.map(([k,label])=>field(k,label,data[k])).join('')+
    select('diameter','Diamètre métrique à pas gros',diameters)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+
    '<label class="check"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> Filetage dans le plan de cisaillement</label></div>'+
@@ -186,12 +254,21 @@ export function mountBolts(host,project){
    field('name','Nom du cas',c.name,'text')+'<div class="form-grid">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
    '</div></div><h2>Plausibilité</h2><p>Calcule le moment total au centre du groupe pour le cas affiché, en kN·m.</p>'+
    '<input type="number" step="any" aria-label="Moment total" data-answer><button data-check>Vérifier</button> <button data-print>Imprimer le rapport</button><p role="status"></p></section>'+
-   '<section class="panel"><h2>Plan et résultats</h2>'+assumptions+'<div data-out></div></section></div>'+(project?'<section class="panel" data-annex></section>':'');
+   '<section class="bolt-reference"><div data-out></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+assumptions+'</details></section></div>'+(project?'<section class="panel" data-annex></section>':'');
   if(project)mountAnnexes(host.querySelector('[data-annex]'),project.id,'assemblages-visses').catch(error=>{host.querySelector('[role=status]').textContent=error.message;});
   refresh();
  }
  host.onchange=event=>{
   const input=event.target;
+  if(input.matches('[data-view-plate],[data-view-cut],[data-view-forces]')){
+   if(input.matches('[data-view-plate]')){viewPlate=Number(input.value);viewCut=null;}
+   if(input.matches('[data-view-cut]'))viewCut=input.value;
+   if(input.matches('[data-view-forces]'))showForces=input.checked;
+   const selector='[data-view-'+(input.matches('[data-view-plate]')?'plate':input.matches('[data-view-cut]')?'cut':'forces')+']';
+   refresh();
+   host.querySelector(selector)?.focus();
+   return;
+  }
   if(input.matches('[data-case]')){active=Number(input.value);passed=false;render();return;}
   const key=input.dataset.key;
   if(input.closest('[data-points]')){
@@ -212,6 +289,14 @@ export function mountBolts(host,project){
  };
  host.onclick=async event=>{
   const b=event.target.closest('button');
+  if(b?.dataset.cutId){
+   const scroller=b.closest('.bolt-sections'),offset=scroller.scrollTop;
+   viewCut=b.dataset.cutId;refresh();
+   const list=host.querySelector('.bolt-sections');
+   list.scrollTop=offset;
+   list.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+   return;
+  }
   if(!b?.matches('[data-add],[data-remove],[data-check],[data-print],[data-point-add],[data-point-remove]'))return;
   const status=host.querySelector('[role=status]');
   try{

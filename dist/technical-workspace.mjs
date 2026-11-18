@@ -33,12 +33,16 @@ const anchorCaseLabels=(study,anchor)=>anchor.cases.map(ref=>{
  return current?current.name+' · '+current.state:'Cas supprimé';
 });
 const anchorTitle=(anchor,i)=>anchor.name.trim()||'Ancrage '+(i+1);
-const anchorPDFs=study=>(study.anchors??[]).filter(a=>a.pdf);
+const hasProduct=p=>p.it?.trim()||p.label?.trim();
+const usedAnchors=study=>(study.anchors??[]).filter(a=>a.name.trim()||a.cases.length||a.image||a.pdf||a.comment.trim()||a.products.some(hasProduct));
+const anchorPDFs=study=>usedAnchors(study).filter(a=>a.pdf);
+const blankProduct=()=>({label:'',it:''});
+const blankAnchor=()=>({id:id(),name:'',caption:'',comment:'',cases:[],products:[blankProduct()]});
 async function printAnchors(study){
  const pdfs=anchorPDFs(study);
- return (await Promise.all((study.anchors??[]).map(async(a,i)=>
-  '<h3>'+esc(anchorTitle(a,i))+'</h3><p>Cas analysés · '+esc(anchorCaseLabels(study,a).join(', ')||'Non renseignés')+'</p>'+
-  (a.products.length?table(['Type','Désignation','Référence IT'],a.products.map(p=>[p.type,p.label,p.it])):'')+
+ return (await Promise.all(usedAnchors(study).map(async a=>
+  '<h3>'+esc(anchorTitle(a,study.anchors.indexOf(a)))+'</h3><p>Cas analysés · '+esc(anchorCaseLabels(study,a).join(', ')||'Non renseignés')+'</p>'+
+  (a.products.some(hasProduct)?table(['Code d’article','Désignation'],a.products.filter(hasProduct).map(p=>[p.it,p.label])):'')+
   await figure(a.image,a.caption||'Détail de l’ancrage')+note(a.comment)+
   (a.pdf?'<p>Annexe ancrage '+(pdfs.indexOf(a)+1)+' · '+esc(a.pdf.name)+'</p>':'')))).join('')||'<p>Aucune fiche d’ancrage renseignée.</p>';
 }
@@ -295,8 +299,11 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  }
  const anchorFor=target=>draft.anchors?.find(a=>a.id===target.closest('[data-anchor]')?.dataset.anchor);
  function anchorPane(){
+  draft.anchors??=[];
+  if(!draft.anchors.length)draft.anchors.push(blankAnchor());
+  for(const anchor of draft.anchors)if(!anchor.products.length)anchor.products.push(blankProduct());
   return header('Ancrage béton')+
-   '<p><a href="https://profisengineering.hilti.com/" target="_blank" rel="noopener noreferrer">Ouvrir Hilti PROFIS Engineering ↗</a></p>'+
+   '<p><a class="technical-profis-link" href="https://profisengineering.hilti.com/" target="_blank" rel="noopener noreferrer">Ouvrir Hilti PROFIS Engineering <span aria-hidden="true">↗</span></a></p>'+
    '<button type="button" data-anchor-add>Ajouter une fiche d’ancrage</button>'+
    (draft.anchors??[]).map((a,i)=>{
     const field=(key,label)=>'<label class="field">'+label+'<input data-anchor-key="'+key+'" value="'+esc(a[key])+'"></label>';
@@ -308,11 +315,10 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
       '<label class="facade-action"><input type="checkbox" data-anchor-case="'+esc(c.id)+'"'+(a.cases.includes(c.id)?' checked':'')+'>'+esc(c.name+' · '+c.state)+'</label>').join('')||'<p>Ajoute les cas dans Cas de charges ELU / ELS.</p>')+'</fieldset>'+
      '<h3>Image</h3>'+file('image','Ajouter une image',imageTypes.join(','))+field('caption','Légende')+
      (a.image?'<img data-anchor-image alt="Détail de l’ancrage" style="max-width:100%;max-height:300px">':'')+
-     '<h3>Références IT</h3>'+a.products.map((product,j)=>'<div class="form-grid" data-anchor-product="'+j+'">'+
-      '<label class="field">Type<select data-product-key="type">'+options(['Ancrage','Scellement','Autre'].map(v=>[v,v]),product.type)+'</select></label>'+
-      [['label','Désignation'],['it','Référence IT']].map(([key,label])=>'<label class="field">'+label+'<input data-product-key="'+key+'" value="'+esc(product[key])+'"></label>').join('')+
-      '<button type="button" data-product-remove="'+j+'">Retirer le produit</button></div>').join('')+
-     '<button type="button" data-product-add>Ajouter une référence IT</button>'+
+     '<h3>Articles</h3>'+a.products.map((product,j)=>'<div class="form-grid" data-anchor-product="'+j+'">'+
+      [['it','Code d’article'],['label','Désignation']].map(([key,label])=>'<label class="field">'+label+'<input data-product-key="'+key+'" value="'+esc(product[key])+'"></label>').join('')+
+      (a.products.length>1?'<button type="button" data-product-remove="'+j+'">Retirer cet article</button>':'')+'</div>').join('')+
+     '<button type="button" data-product-add>Ajouter un article</button>'+
      '<h3>Rapport statique</h3>'+file('pdf','Importer le rapport PDF','application/pdf,.pdf')+
      (a.pdf?'<button type="button" data-anchor-open>Ouvrir le PDF original</button><figure><img data-anchor-pdf alt="Première page du rapport" style="max-width:100%;max-height:390px"><figcaption data-anchor-pages></figcaption></figure>':'')+
      '<label class="field">Commentaire<textarea data-anchor-key="comment">'+esc(a.comment)+'</textarea></label>'+
@@ -521,10 +527,10 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   }
   if(d.anchorAdd!=null||d.anchorRemove!=null||d.anchorClear||d.productAdd!=null||d.productRemove!=null){
    draft.anchors??=[];
-   if(d.anchorAdd!=null)draft.anchors.push({id:id(),name:'',caption:'',comment:'',cases:[],products:[]});
+   if(d.anchorAdd!=null)draft.anchors.push(blankAnchor());
    else if(d.anchorRemove!=null){if(!confirm('Retirer cette fiche d’ancrage et ses justificatifs ?'))return;draft.anchors=draft.anchors.filter(a=>a!==anchor);}
    else if(d.anchorClear)delete anchor[d.anchorClear];
-   else if(d.productAdd!=null)anchor.products.push({type:'Ancrage',label:'',it:''});
+   else if(d.productAdd!=null)anchor.products.push(blankProduct());
    else anchor.products.splice(Number(d.productRemove),1);
    renderEditor();return;
   }

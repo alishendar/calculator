@@ -30,3 +30,32 @@
 .technical-gallery img{margin:0 auto 6px}
 .technical-gallery textarea{margin-top:4px}
 .technical-workspace [data-case-checks]{margin:12px 0}
+.bolt-reference{min-width:0;color:#4c3640}
+.bolt-reference .bolt-card{margin:0 0 14px;padding:20px;background:#fff;border:1px solid #eadde1;border-radius:10px;min-width:0}
+.bolt-reference .bolt-drawing{background:#fcf8f9}
+.bolt-drawing-head,.bolt-view-controls,.bolt-summary,.bolt-ratio>div{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+.bolt-view-controls{justify-content:flex-start;margin:12px 0;align-items:center}
+.bolt-view-controls label{display:flex;gap:5px;align-items:center}
+.bolt-view-controls select{width:auto;max-width:240px}
+.bolt-view-controls input[type=checkbox]{width:auto}
+.bolt-reference .bolt-drawing svg{max-height:470px}
+.bolt-reference .bolt-step{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.bolt-step>span,.bolt-summary>span,.bolt-drawing-head>span{background:#f5e8ec;border-radius:4px;padding:6px;color:#8b4f60;font-size:.78em}
+.bolt-reference h2{margin:0}
+.bolt-legend{text-align:center;color:#8b4f60;font-size:.8rem}
+.bolt-summary strong{display:block;font-size:2rem;font-weight:500}
+.bolt-ratio{margin:12px 0}
+.bolt-ratio progress{width:100%;height:6px;accent-color:#a71930}
+.bolt-reference table{width:100%;border-collapse:collapse}
+.bolt-reference th,.bolt-reference td{padding:8px;text-align:left;border-bottom:1px solid #f0e3e7}
+.bolt-reference th,.bolt-reference tr.selected{background:#f8f0f2}
+.bolt-reference .report-table,.bolt-sections{overflow:auto}
+.bolt-sections{max-height:360px}
+.bolt-sections button{border:0;background:transparent;text-align:left;padding:0;color:inherit}
+.bolt-sections small{display:block}
+
+.facade-editor.bolt-workspace-grid{grid-template-columns:minmax(285px,370px) minmax(0,1fr);align-items:start}
+@media(max-width:850px){.facade-editor.bolt-workspace-grid{grid-template-columns:minmax(0,1fr)}}
+
+.technical-profis-link{display:inline-flex;align-items:center;justify-content:space-between;gap:20px;min-height:54px;padding:12px 20px;background:#b9142a;color:white;font-weight:700;text-decoration:none;border-radius:4px}
+.technical-profis-link:hover,.technical-profis-link:focus-visible{background:#8e1022;color:white}
