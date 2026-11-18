@@ -1,8 +1,7 @@
-import {installBeamCombinations,modelForBeamCase} from './beam-combinations.mjs';
+import {aluminium} from './materials.mjs';
+import {installBeamCombinations,modelForBeamCase,characteristicBeamModel} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,reactionExercise,beamSignature,beamValidationContext} from '../plausibility.mjs';
-import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
-import{staticScheme}from'../static-scheme.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
 import{installCases,populateCases,readCases,renderCases,actionFields,readAction,syncAction,prepareActions}from'./load-cases-ui.mjs';
@@ -22,7 +21,7 @@ const numeric=el=>el.value.trim()===''?NaN:Number(el.value),stateKeys=['L','E','
 let projectProfiles=[],libraryReceived=false;
 const projectFamily=record=>record.category==='sottas-50'?projectFamilies[1]:projectFamilies[0];
 const params=new URLSearchParams(location.search),elementKey=params.get('sottasElement');
-const saveKey=elementKey?'atelier-poutres-v2:'+elementKey:'atelier-poutres-v2';let state=defaultModel(),calculation,kit,x=3,side='right',plane='3D',charts=[],selected={y:0,z:0},camera=null,combinedProjection,toastTimer,rafPending=false;
+const saveKey=elementKey?'atelier-poutres-v2:'+elementKey:'atelier-poutres-v2';let state=defaultModel(),calculation,kit,x=3,side='right',charts=[],selected={y:0,z:0},camera=null,combinedProjection,toastTimer,rafPending=false;
 installStability(()=>recalculate(),(pos,sd)=>{$('cut-choice').value='manual';x=pos;side=sd;$('side').value=sd;inspect();$('section-combined').scrollIntoView({behavior:'smooth',block:'center'});},()=>state);
 installExtensions(()=>recalculate(),p=>{invalidateStability();state.section=p;state.profile='custom';$('family').value='Tôle pliée';fillProfiles();$('profile').value='custom';sectionKeys.forEach(k=>$(k).value=p[k]??0);$('shape').value='FOLD';applyMaterial(false);recalculate();});
 installCases(()=>recalculate(),()=>state);
@@ -61,6 +60,12 @@ document.querySelector('.els-metrics').append($('maxD').closest('.metric'));
 const [annexProject,annexElement]=elementKey?.split(':')??['local','atelier-poutres'];
 const combinations=installBeamCombinations($('parameters'),()=>state,recalculate);
 const workspace=beamLayout.querySelector('.workspace'),beamPanel=workspace.querySelector('.beam-panel');
+const spatialCursor=$('spatial-section-position');
+spatialCursor.oninput=()=>{
+ $('cut-choice').value='manual';
+ x=spatialCursor.valueAsNumber;
+ inspect();
+};
 const beamHome=document.createComment('beam-panel');
 beamPanel.before(beamHome);
 const caseSlots=Object.fromEntries(['elu','els','stability'].map(pane=>{
@@ -150,7 +155,12 @@ function read(){
  return readTransparency(readCases(readStability(readExtensions(s))));
 }
 function applyMaterial(full=true){const key=$('material').value,m=materialData[key];if(full)for(const k of ['E','rho','nu'])$(k).value=m[k];$('fy').value=yieldStrength(key,read().section,$('materialForm').value);state.fyManual=false;}
-function loadComponents(){for(const type of ['points','distributed'])[...$(type).querySelectorAll('.load-card')].forEach((row,i)=>{const l=state[type][i],u=type==='points'?'kN':'kN/m',U=vector(l.m*l.gammaU,l.alpha,l.beta),S=vector(l.m*l.psiS,l.alpha,l.beta);row.querySelector('.components').textContent=`ELU (${fmt(l.gammaU,4)}) : X ${sgn(U.X,3)} · Y ${sgn(U.Y,3)} · Z ${sgn(U.Z,3)} ${u} ; ELS (${fmt(l.psiS,4)}) : X ${sgn(S.X,3)} · Y ${sgn(S.Y,3)} · Z ${sgn(S.Z,3)} ${u}`;});}
+function loadComponents(){
+ for(const type of ['points','distributed'])[...$(type).querySelectorAll('.load-card')].forEach((row,i)=>{
+  const l=state[type][i],u=type==='points'?'kN':'kN/m',v=vector(l.m,l.alpha,l.beta);
+  row.querySelector('.components').textContent='Ek · X '+sgn(v.X,3)+' · Y '+sgn(v.Y,3)+' · Z '+sgn(v.Z,3)+' '+u;
+ });
+}
 let beamCheck=null;
 function renderBeamPlausibility(){
  const saved=validationFor(beamCheck);
@@ -214,10 +224,12 @@ function recalculate(){
  let s=read();
  const fromProject=s.section.shape==='PROJECT';
  document.body.classList.toggle('beam-project-properties',fromProject);
+ const hideClassification=Object.hasOwn(aluminium,s.material)||s.section.shape==='FOLD';
+ for(const panel of document.querySelectorAll('.classification-input,.classification-report'))panel.hidden=hideClassification;
  for(const id of [...sectionKeys,'E','rho','nu'])$(id).readOnly=fromProject||id==='b'&&s.section.shape==='CHS';
  $('material').disabled=fromProject;
  $('shape').disabled=fromProject;
- if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(modelForBeamCase(s,'ELU'));solved.service=solve(modelForBeamCase(s,'ELS'));}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(modelForBeamCase(s,'ELU'));solved.service=solve(modelForBeamCase(s,'ELS'));solved.characteristic=solve(characteristicBeamModel(s));}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
  combinations.refresh(s);
  beamPanel.hidden=!!errors.length;
  refreshPlausibility(s,errors.length?null:solved);
@@ -254,39 +266,33 @@ function renderSIA(){
 function renderBeamActions(s,r){
  $('reactions').replaceChildren(...r.reactions.map(v=>{const card=document.createElement('div');const title=document.createElement('small');title.textContent=`${v.label} · x = ${fmt(v.a,3)} m · ${supportTypes[v.type]?.label??'Personnalisé'}`;const force=document.createElement('strong');force.textContent=`Rx ${sgn(v.X)} · Ry ${sgn(v.Y)} · Rz ${sgn(v.Z)} kN`;const moment=document.createElement('span');moment.textContent=`Mx ${sgn(v.MX)} · My ${sgn(v.MY)} · Mz ${sgn(v.MZ)} kNm`;card.append(title,force,moment);return card;}));
  const maxResidual=Math.max(...Object.values(r.residual).map(Math.abs));put('balance',maxResidual<1e-6?'Équilibre vérifié':'Résidu à examiner');put('residual',`Max. |ΣF| = ${fmt(Math.max(...['X','Y','Z'].map(k=>Math.abs(r.residual[k]))),8)} kN ; |ΣM| = ${fmt(Math.max(Math.abs(r.residual.Mx),Math.abs(r.residual.My),Math.abs(r.residual.Mz)),8)} kNm`);
- const formatted=value=>fmt(value,4)+' m';
- const loads=[
-  ...r.pts.map(p=>({label:p.label,position:p.a,sign:Math.sign(p.Z||p.Y||p.X)})),
-  ...r.qs.map(q=>({label:q.label,position:q.a,end:q.b,sign:Math.sign(q.Z||q.Y||q.X)})),
-  ...((r.axialValue)?[{label:'Fx',position:s.xC,sign:Math.sign(r.axialValue)}]:[]),
-  ...(r.torques??[]).map((t,i)=>({label:'Couple T'+(i+1),position:t.a,sign:Math.sign(t.m)})),
-  ...(r.torqueQs??[]).map((t,i)=>({label:'Torsion répartie '+(i+1),position:t.a,end:t.b,sign:Math.sign(t.m)}))
- ];
- $('beam-dimensions').innerHTML='<h3>Cotations depuis x = 0</h3>'+staticScheme({length:s.L,stations:r.reactions.map(a=>({label:a.label,position:a.a,kind:'support',locks:locksFromBeam(a.restraints)})),loads,formatLength:formatted});
+
 }
 function renderBeam(){
- const service=beamLayout.dataset.activePane==='els',r=service?calculation.service:calculation;
+ const pane=beamLayout.dataset.activePane,service=pane==='els',general=pane==='general';
+ const source=service?calculation.service:pane==='loads'?calculation.characteristic:calculation;
+ if(general&&renderBeam.geometrySource!==source){
+  const forces=['X','Y','Z','MX','MY','MZ'];
+  renderBeam.geometry={...source,pts:[],qs:[],torques:[],torqueQs:[],axialValue:0,loadLevel:'geometry',
+   reactions:source.reactions.map(v=>({...v,...Object.fromEntries(forces.map(k=>[k,0]))}))};
+  renderBeam.geometrySource=source;
+ }
+ const r=general?renderBeam.geometry:source;
  if(renderBeam.lastResult!==r){renderBeamActions(state,r);renderBeam.lastResult=r;}
- $('spatial-load-values').hidden=plane!=='3D';if(plane==='3D'){$('spatial-load-values').innerHTML=spatialLoadLegend(state,r);renderSpatial($('beam'),state,r,x);put('beam-caption','Vue 3D schématique · actions '+(service?'ELS':'ELU')+'. Coupe agrandie à l’abscisse inspectée, orientation réelle et axes globaux X/Y/Z. Cliquez sur la ligne de la barre pour déplacer la coupe. Les flèches ne sont pas à l’échelle.');return;}
- $('beam').setAttribute('viewBox','0 0 1000 285');
- const s=state,X=a=>70+860*a/s.L,k=plane;
- const arrow=(px,v,tail=65,kind='load')=>v===0?'':`<path d="M${px} ${v>0?134:tail}V${v>0?tail:134}" stroke="${kind==='load'?'#bd7740':'#087e80'}" stroke-width="2" marker-end="url(#${kind})"/>`;
- let loads='';r.qs.forEach((q,i)=>{if(q[k]===0)return;const y=42+(i%2)*22,a=X(q.a),b=X(q.b);loads+=`<path d="M${a} ${y}H${b}" stroke="#bd7740" fill="none"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="11" fill="#855b36">${q.label}${k} = ${sgn(q[k])} kN/m</text>`;for(let j=0;j<=Math.max(2,Math.round(14*(q.b-q.a)/s.L));j++){const n=Math.max(2,Math.round(14*(q.b-q.a)/s.L));loads+=arrow(a+(b-a)*j/n,q[k],y);}});
- r.pts.forEach((p,i)=>{if(p[k])loads+=arrow(X(p.a),p[k],82+(i%2)*18)+`<text x="${X(p.a)}" y="${74+(i%2)*18}" text-anchor="middle" font-size="11" fill="#855b36">${p.label}${k} ${sgn(p[k])} kN</text>`;});
- const axial=[...r.pts.filter(p=>p.X).map(p=>({a:p.a,value:p.X,label:p.label+'X'})),...(r.axialValue?[{a:s.xC,value:r.axialValue,label:'Fx pondéré'}]:[])];
- for(const p of axial){const a=X(p.a),dir=Math.sign(p.value);loads+=`<path d="M${a-dir*45} 141H${a-dir*4}" stroke="#bd7740" stroke-width="2.5" marker-end="url(#load)"/><text x="${Math.max(85,Math.min(915,a))}" y="165" text-anchor="middle" font-size="10" fill="#855b36">${p.label} ${sgn(p.value)}</text>`;}
- for(const q of r.qs.filter(l=>l.X)){const px=X((q.a+q.b)/2),dir=Math.sign(q.X);loads+=`<path d="M${px-dir*30} 158H${px+dir*30}" stroke="#bd7740" stroke-width="2" marker-end="url(#load)"/><text x="${px}" y="177" text-anchor="middle" font-size="10" fill="#855b36">${q.label}X ${sgn(q.X)} kN/m</text>`;}
- for(const t of r.torques??[]){const a=X(t.a);loads+=`<path d="M${a-13} 120a16 12 0 1 ${t.m>=0?1:0} 25 7" stroke="#95557b" fill="none" stroke-width="2" marker-end="url(#load)"/><text x="${a}" y="109" text-anchor="middle" font-size="10" fill="#95557b">T ${sgn(t.m)} kNm</text>`;}
- let drawings='';r.reactions.forEach(v=>{const px=X(v.a);
-  drawings+=restraintSymbol(px,141,locksFromBeam(v.restraints),{scale:2,label:v.label});
-  if(v[k])drawings+=`<path d="M${px} ${v[k]>0?228:194}V${v[k]>0?194:228}" stroke="#087e80" stroke-width="2" marker-end="url(#reaction)"/>`;
-  const moment=k==='Z'?v.MY:v.MZ;if(Math.abs(moment)>1e-9)drawings+=`<path d="M${px-23} 133a25 25 0 1 ${moment>0?1:0} 15 -19" fill="none" stroke="#087e80" stroke-width="1.6" marker-end="url(#reaction)"/>`;
-  drawings+=`<text x="${px+9}" y="211" fill="#087e80" font-size="11">${v.label}</text><text x="${px}" y="244" text-anchor="middle" fill="#607782" font-size="10">${fmt(v.a,3)} m</text>`;
- });
- $('beam').innerHTML=`<title>Projection X${k}, poutre de ${fmt(s.L)} m, ${r.reactions.length} appuis configurés.</title><defs><marker id="load" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#bd7740"/></marker><marker id="reaction" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#087e80"/></marker></defs><path d="M70 141H930" stroke="#1a3240" stroke-width="7" stroke-linecap="round"/>${drawings}${loads}<path d="M70 267H930 M70 260V274 M930 260V274" stroke="#8b9fa4"/><rect x="445" y="256" width="110" height="23" fill="#fff"/><text x="500" y="273" text-anchor="middle" font-size="12" fill="#607782">L = ${fmt(s.L)} m</text><line id="beam-cursor" y1="28" y2="234" stroke="#829b9f" stroke-dasharray="4 5"/><circle id="beam-dot" cy="141" r="5" fill="white" stroke="#087e80" stroke-width="2"/><text x="25" y="38" font-size="11" fill="#607782">+${k} ↑</text>`;
- put('beam-caption',`Projection ${k==='Z'?'verticale XZ : +Z vers le haut':'XY : +Y est représenté vers le haut de cette vue'}. Les flèches montrent les composantes ${k} et X ; l’autre composante se lit dans l’autre vue. Flèches schématiques, sans échelle d’intensité. Couples répartis : ${(r.torqueQs??[]).map(t=>`${sgn(t.m)} kNm/m sur [${fmt(t.a)} ; ${fmt(t.b)}] m`).join(' · ')||'aucun'}.`);
+ $('reactions').hidden=general;
+ document.querySelector('.balance-row').hidden=general;
+ document.querySelector('.support-note').hidden=general;
+ spatialCursor.max=state.L;
+ spatialCursor.step=state.L/10000;
+ spatialCursor.value=x;
+ put('spatial-section-value',fmt(x,3)+' m');
+ const view=pane==='loads'?'caractéristique':general?'géométrie':service?'ELS':'ELU';
+ $('spatial-load-values').hidden=general;
+ $('spatial-load-values').innerHTML=general?'':spatialLoadLegend(state,r);
+ renderSpatial($('beam'),state,r,x,view);
+ put('beam-caption',general?'Géométrie, appuis et coupe à l’abscisse sélectionnée.':'Vue 3D · charges '+(pane==='loads'?'caractéristiques':view)+' · flèches schématiques.');
 }
-const specs=[['T','T','Torsion autour de X','kNm',-1],['phi','φ','Rotation de torsion','°',-1],['N','Nx','Effort normal','kN',-1],['Vy','Vy','Effort tranchant · Y','kN',1],['Vz','Vz','Effort tranchant · Z','kN',1],['My','My','Flexion autour de Y','kNm',-1],['Mz','Mz','Flexion autour de Z','kNm',-1],['uy','uy','Déformée · profondeur Y','mm',-1],['uz','uz','Déformée · verticale Z','mm',-1]];
+
 function renderPlots(){
  charts=specs.map(([key,letter,title,unit,direction])=>{
   const source=['uy','uz','phi'].includes(key)?calculation.service:calculation,peak=Math.abs(source.extrema[key][key]),scale=peak>1e-12?43/peak:1,X=a=>58+864*a/state.L,Y=v=>65+direction*v*scale,points=[];
@@ -305,7 +311,7 @@ function chooseFibre(update=true){const p=state.section;selected=p.shape==='FOLD
 function inspect(){
  if(!calculation||$('calculation-results').hidden)return;const auto=kit&&$('cut-choice').value!=='manual'?criticalStation(state,calculation,$('cut-choice').value):null;if(auto){x=auto.x;side=auto.side;$('side').value=side;}x=Math.max(0,Math.min(state.L,x));const f=calculation.at(x,side),fs=calculation.service.at(x,side);$('inspect').value=x;$('inspect-exact').value=Number(x.toFixed(6));attr($('inspect-exact'),'aria-invalid',false);put('inspection-note',auto?`${auto.criterion} : x=${fmt(x,4)} m, ${side==='left'?'x⁻':'x⁺'}. La position est actualisée après chaque calcul. Une saisie de x repasse en mode manuel.`:'Aux sauts et appuis intermédiaires, choisissez x⁻ ou x⁺. Aux extrémités : coupe intérieure à la poutre.');state.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};put('stress-x',`${fmt(x,3)} m (${f.side==='right'?'x⁺':'x⁻'})`);
  for(const c of charts){const svg=c.row.querySelector('svg'),line=svg.querySelector('.plot-cursor'),dot=svg.querySelector('.plot-dot');attr(line,'x1',c.X(x));attr(line,'x2',c.X(x));attr(dot,'cx',c.X(x));attr(dot,'cy',c.Y((['uy','uz','phi'].includes(c.key)?fs:f)[c.key]));c.row.querySelector('.plot-value').innerHTML=`${sgn((['uy','uz','phi'].includes(c.key)?fs:f)[c.key],3)} <small>${c.unit} · + ${c.direction===1?'↓':'↑'}</small>`;}
- if(plane==='3D'){renderBeam();scheduleSurfaces();return;}const px=70+860*x/state.L;attr($('beam-cursor'),'x1',px);attr($('beam-cursor'),'x2',px);attr($('beam-dot'),'cx',px);scheduleSurfaces();
+ renderBeam();scheduleSurfaces();
 }
 function scheduleSurfaces(){if(rafPending)return;rafPending=true;requestAnimationFrame(()=>{rafPending=false;renderSurfaces();});}
 function renderSurfaces(){
@@ -317,7 +323,7 @@ function renderSurfaces(){
  if(!contains(p,selected.y,selected.z)){$('probe-values').textContent=`Le point local yₛ=${fmt(selected.y,3)}, zₛ=${fmt(selected.z,3)} mm n’est pas dans la matière. Encombrement local : yₛ ∈ [${fmt(p.yMin??-p.b/2)} ; ${fmt((p.yMin??-p.b/2)+p.b)}] mm ; zₛ ∈ [${fmt(p.zMin??-p.h/2)} ; ${fmt((p.zMin??-p.h/2)+p.h)}] mm. L’intérieur d’un tube et l’espace entre les semelles d’un I restent vides. Choisissez une fibre automatique ou des coordonnées dans la matière.`;return;}
  const v=kit.stress(f,selected.y,selected.z);$('probe-values').innerHTML=`<b>Au point local yₛ=${fmt(selected.y,2)}, zₛ=${fmt(selected.z,2)} mm</b><br>σNx ${sgn(v.N,3)} ; σMy ${sgn(v.My,3)} ; σMz ${sgn(v.Mz,3)} MPa<br>σx <b>${sgn(v.sigma,3)}</b> ; τxy ${sgn(v.shearY,3)} ; τxz ${sgn(v.shearZ,3)} ; |τT| ${fmt(Math.abs(v.T),3)} ; σVM <b>${fmt(v.vm,3)}</b> MPa`;
 }
-function chooseFromPointer(event,element,start,end){if(!calculation||$('calculation-results').hidden)return;const rect=element.getBoundingClientRect();if(!rect.width)return;$('cut-choice').value='manual';if(element.id==='beam'&&plane==='3D'){x=spatialAbscissa(event,rect,state.L);inspect();return;}const vw=element.id==='beam'?1000:980,px=(event.clientX-rect.left)/rect.width*vw;const raw=(px-start)/(end-start)*state.L;const snap=calculation.breaks.find(a=>Math.abs(a-raw)<state.L*.004);x=Math.max(0,Math.min(state.L,snap??raw));inspect();}
+function chooseFromPointer(event,element,start,end){if(!calculation||$('calculation-results').hidden)return;const rect=element.getBoundingClientRect();if(!rect.width)return;$('cut-choice').value='manual';if(element.id==='beam'){x=spatialAbscissa(event,rect,state.L);inspect();return;}const vw=element.id==='beam'?1000:980,px=(event.clientX-rect.left)/rect.width*vw;const raw=(px-start)/(end-start)*state.L;const snap=calculation.breaks.find(a=>Math.abs(a-raw)<state.L*.004);x=Math.max(0,Math.min(state.L,snap??raw));inspect();}
 $('parameters').addEventListener('submit',e=>e.preventDefault());
 $('parameters').addEventListener('input',e=>{
  if(e.target.id.startsWith('fold-'))return;
@@ -341,7 +347,7 @@ $('add-support').addEventListener('click',()=>{const count=$('supports').querySe
 $('cut-choice').addEventListener('change',()=>{inspect();try{localStorage.setItem(saveKey,JSON.stringify(state));}catch{}});$('fibre-choice').addEventListener('change',()=>{state.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};renderSurfaces();try{localStorage.setItem(saveKey,JSON.stringify(state));}catch{}});
 $('inspect').addEventListener('input',()=>{$('cut-choice').value='manual';x=Number($('inspect').value);inspect();});$('side').addEventListener('change',()=>{$('cut-choice').value='manual';side=$('side').value;inspect();});$('inspect-exact').addEventListener('change',()=>{const v=numeric($('inspect-exact'));if(!Number.isFinite(v)||v<0||v>state.L){attr($('inspect-exact'),'aria-invalid',true);put('inspection-note',`x doit être compris entre 0 et ${fmt(state.L)} m.`);return;}$('cut-choice').value='manual';x=v;inspect();});
 $('calculation-results').addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&!e.buttons)return;const svg=e.target.closest('svg[data-chart]');if(svg)chooseFromPointer(e,svg,58,922);});$('calculation-results').addEventListener('pointerdown',e=>{const svg=e.target.closest('svg[data-chart]');if(svg)chooseFromPointer(e,svg,58,922);});$('beam').addEventListener('pointerdown',e=>chooseFromPointer(e,$('beam'),70,930));
-for(const button of document.querySelectorAll('[data-plane]'))button.addEventListener('click',()=>{plane=button.dataset.plane;for(const b of document.querySelectorAll('[data-plane]'))b.classList.toggle('selected',b===button);if(calculation&&!$('calculation-results').hidden){renderBeam();inspect();}});
+
 for(const id of ['probe-y','probe-z'])$(id).addEventListener('change',()=>{const y=numeric($('probe-y')),z=numeric($('probe-z'));if(Number.isFinite(y)&&Number.isFinite(z)){$('fibre-choice').value='manual';selected={y,z};renderSurfaces();}else put('probe-values','Entrez deux coordonnées numériques.');});
 $('probe-center').addEventListener('click',()=>{$('fibre-choice').value='sigmaAbs';renderSurfaces();});$('section-combined').addEventListener('pointerdown',e=>{if(!combinedProjection)return;$('fibre-choice').value='manual';const c=$('section-combined'),rect=c.getBoundingClientRect(),p=combinedProjection.unproject((e.clientX-rect.left)*c.width/rect.width,(e.clientY-rect.top)*c.height/rect.height);selected={y:Number(p.y.toFixed(3)),z:Number(p.z.toFixed(3))};$('probe-y').value=selected.y;$('probe-z').value=selected.z;renderSurfaces();});
 function toast(msg){put('toast',msg);$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').hidden=true;},4500);}

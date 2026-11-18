@@ -1,4 +1,4 @@
-import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
+import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
 import {materialForms,materialReference,aluminium} from './sections/materials.mjs';
@@ -27,6 +27,21 @@ const readImage=file=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(new Error('Impossible de lire cette image.'));
  reader.readAsDataURL(file);
 });
+
+const anchorCaseLabels=(study,anchor)=>anchor.cases.map(ref=>{
+ const current=study.cases.find(c=>c.id===ref);
+ return current?current.name+' · '+current.state:'Cas supprimé';
+});
+const anchorTitle=(anchor,i)=>anchor.name.trim()||'Ancrage '+(i+1);
+const anchorPDFs=study=>(study.anchors??[]).filter(a=>a.pdf);
+async function printAnchors(study){
+ const pdfs=anchorPDFs(study);
+ return (await Promise.all((study.anchors??[]).map(async(a,i)=>
+  '<h3>'+esc(anchorTitle(a,i))+'</h3><p>Cas analysés · '+esc(anchorCaseLabels(study,a).join(', ')||'Non renseignés')+'</p>'+
+  (a.products.length?table(['Type','Désignation','Référence IT'],a.products.map(p=>[p.type,p.label,p.it])):'')+
+  await figure(a.image,a.caption||'Détail de l’ancrage')+note(a.comment)+
+  (a.pdf?'<p>Annexe ancrage '+(pdfs.indexOf(a)+1)+' · '+esc(a.pdf.name)+'</p>':'')))).join('')||'<p>Aucune fiche d’ancrage renseignée.</p>';
+}
 
 function openStore(){
  return new Promise((resolve,reject)=>{
@@ -190,10 +205,11 @@ async function printStudy(project,study){
   caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
   (others.length?subsection('4.'+(byCase.length+1),'Autres résultats')+others.join(''):'')+
   (!byCase.length&&!others.length?'<p>Aucun résultat importé.</p>':'')+
-  chapter(5,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
+  (acro?'':chapter(5,'Ancrage béton')+await printAnchors(study))+
+  chapter(acro?5:6,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
   (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
    (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- printReport(project,titles[study.kind]+' · '+study.name,out+await annexMarkup(project.id,study.id));
+ printReport(project,titles[study.kind]+' · '+study.name,out+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+await annexMarkup(project.id,study.id));
 }
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){
@@ -203,7 +219,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false;
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats','Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes'];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes'];
  const gallery=key=>key==='conclusion'?(draft.conclusionImages??=[]):draft.results.find(r=>r.id===key)?.images;
  const imageCount=key=>{
   const result=draft.results.find(r=>r.id===key);
@@ -277,6 +293,32 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     (!r.reference.startsWith('case:')||resultsFor(draft,r.reference.slice(5)).length>1?'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button>':'')+'</fieldset>').join('')+
    '<button type="button" data-add-result>Ajouter un autre résultat</button>';
  }
+ const anchorFor=target=>draft.anchors?.find(a=>a.id===target.closest('[data-anchor]')?.dataset.anchor);
+ function anchorPane(){
+  return header('Ancrage béton')+
+   '<p><a href="https://profisengineering.hilti.com/" target="_blank" rel="noopener noreferrer">Ouvrir Hilti PROFIS Engineering ↗</a></p>'+
+   '<button type="button" data-anchor-add>Ajouter une fiche d’ancrage</button>'+
+   (draft.anchors??[]).map((a,i)=>{
+    const field=(key,label)=>'<label class="field">'+label+'<input data-anchor-key="'+key+'" value="'+esc(a[key])+'"></label>';
+    const file=(key,label,accept)=>'<label class="field">'+label+'<input type="file" data-anchor-file="'+key+'" accept="'+accept+'"></label>'+
+     (a[key]?'<p>'+esc(a[key].name)+'</p><button type="button" data-anchor-clear="'+key+'">Retirer '+(key==='pdf'?'le PDF':'l’image')+'</button>':'');
+    return '<fieldset data-anchor="'+esc(a.id)+'"><legend>'+esc(anchorTitle(a,i))+'</legend>'+
+     field('name','Repère de l’ancrage')+
+     '<fieldset><legend>Cas de charge analysés</legend>'+(draft.cases.map(c=>
+      '<label class="facade-action"><input type="checkbox" data-anchor-case="'+esc(c.id)+'"'+(a.cases.includes(c.id)?' checked':'')+'>'+esc(c.name+' · '+c.state)+'</label>').join('')||'<p>Ajoute les cas dans Cas de charges ELU / ELS.</p>')+'</fieldset>'+
+     '<h3>Image</h3>'+file('image','Ajouter une image',imageTypes.join(','))+field('caption','Légende')+
+     (a.image?'<img data-anchor-image alt="Détail de l’ancrage" style="max-width:100%;max-height:300px">':'')+
+     '<h3>Références IT</h3>'+a.products.map((product,j)=>'<div class="form-grid" data-anchor-product="'+j+'">'+
+      '<label class="field">Type<select data-product-key="type">'+options(['Ancrage','Scellement','Autre'].map(v=>[v,v]),product.type)+'</select></label>'+
+      [['label','Désignation'],['it','Référence IT']].map(([key,label])=>'<label class="field">'+label+'<input data-product-key="'+key+'" value="'+esc(product[key])+'"></label>').join('')+
+      '<button type="button" data-product-remove="'+j+'">Retirer le produit</button></div>').join('')+
+     '<button type="button" data-product-add>Ajouter une référence IT</button>'+
+     '<h3>Rapport statique</h3>'+file('pdf','Importer le rapport PDF','application/pdf,.pdf')+
+     (a.pdf?'<button type="button" data-anchor-open>Ouvrir le PDF original</button><figure><img data-anchor-pdf alt="Première page du rapport" style="max-width:100%;max-height:390px"><figcaption data-anchor-pages></figcaption></figure>':'')+
+     '<label class="field">Commentaire<textarea data-anchor-key="comment">'+esc(a.comment)+'</textarea></label>'+
+     '<button type="button" data-anchor-remove>Retirer la fiche d’ancrage</button></fieldset>';
+   }).join('');
+ }
  function conclusionPane(){
   return header('Conclusion')+field('conclusion','Conclusion et remarques',draft.conclusion,'textarea')+galleryMarkup('conclusion',true);
  }
@@ -292,7 +334,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    ...(acro?[()=>header('Tôle et fixation')+'<div class="form-grid">'+sheetFields()+specs.filter(([key])=>key!=='sheet').map(([key,label,type])=>field(key,label,draft[key],type)).join('')+
     '<label class="field">Type de sous-construction<select data-value="fixing">'+options([['','Choisir'],...fixings.map(v=>[v,v])],draft.fixing)+'</select></label></div>'+
     field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')]:[]),
-   actionPane,casesPane,resultsPane,conclusionPane,
+   actionPane,casesPane,resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')]:[]),
    ()=>'<div data-technical-annexes></div>'
   ];
@@ -301,6 +343,15 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    '<section class="panel"><div class="row between"><button type="button" data-back>Retour à la liste</button><strong>'+esc(draft.name||'Nouvelle fiche')+'</strong>'+
    '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button><button type="button" data-print>Imprimer le rapport</button></div></div>'+
    '<p role="status"></p>'+content[pane]()+'</section></div>';
+  for(const img of host.querySelectorAll('[data-anchor-image]')){
+   readImage(anchorFor(img).image).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
+  }
+  for(const img of host.querySelectorAll('[data-anchor-pdf]')){
+   const caption=img.parentElement.querySelector('[data-anchor-pages]');
+   previewAnnexPDF(anchorFor(img).pdf).then(({src,pages})=>{
+    if(img.isConnected){img.src=src;caption.textContent='Aperçu de la première page · '+pages+' page(s)';}
+   }).catch(()=>{if(img.isConnected)caption.textContent='Aperçu indisponible.';});
+  }
   const annexHost=host.querySelector('[data-technical-annexes]');
   if(annexHost)mountAnnexes(annexHost,project.id,draft.id).catch(error=>{
    if(annexHost.isConnected)annexHost.textContent='Impossible de charger les annexes. '+error.message;
@@ -337,6 +388,8 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  }
  host.oninput=event=>{
   const {target}=event,d=target.dataset;
+  if(d.anchorKey){anchorFor(target)[d.anchorKey]=target.value;return;}
+  if(d.productKey){anchorFor(target).products[Number(target.closest('[data-anchor-product]').dataset.anchorProduct)][d.productKey]=target.value;return;}
   if(d.imageComment){
    const item=gallery('conclusion').find(item=>item.id===d.imageComment);
    if(item)item.comment=target.value;
@@ -360,6 +413,26 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  };
  host.onchange=async event=>{
   const {target}=event,d=target.dataset;
+  if(d.anchorCase){
+   const anchor=anchorFor(target);
+   anchor.cases=target.checked?[...new Set([...anchor.cases,d.anchorCase])]:anchor.cases.filter(ref=>ref!==d.anchorCase);
+   return;
+  }
+  if(d.anchorFile){
+   const file=target.files?.[0],anchor=anchorFor(target),editing=draft;
+   if(!file||busy)return;
+   busy=true;
+   try{
+    if(d.anchorFile==='pdf')await previewAnnexPDF(file);
+    else{
+     if(!imageTypes.includes(file.type))throw Error('Choisis une image PNG, JPEG ou WebP.');
+     const bitmap=await createImageBitmap(file);bitmap.close();
+    }
+    if(host.isConnected&&draft===editing){anchor[d.anchorFile]=file;renderEditor();}
+   }catch(error){target.value='';message(error.message||'Impossible de lire le fichier.');}
+   finally{busy=false;}
+   return;
+  }
   if(d.action){
    if(!selectAction(d.action,target.checked)){target.checked=true;return;}
    if(d.action==='G'){renderEditor();return;}
@@ -439,6 +512,22 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   }
   if(d.back!=null){renderList();return;}
   if(d.save!=null||d.print!=null){save(d.print!=null);return;}
+  const anchor=anchorFor(button);
+  if(d.anchorOpen!=null){
+   const url=URL.createObjectURL(anchor.pdf);
+   window.open(url,'_blank','noopener');
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   return;
+  }
+  if(d.anchorAdd!=null||d.anchorRemove!=null||d.anchorClear||d.productAdd!=null||d.productRemove!=null){
+   draft.anchors??=[];
+   if(d.anchorAdd!=null)draft.anchors.push({id:id(),name:'',caption:'',comment:'',cases:[],products:[]});
+   else if(d.anchorRemove!=null){if(!confirm('Retirer cette fiche d’ancrage et ses justificatifs ?'))return;draft.anchors=draft.anchors.filter(a=>a!==anchor);}
+   else if(d.anchorClear)delete anchor[d.anchorClear];
+   else if(d.productAdd!=null)anchor.products.push({type:'Ancrage',label:'',it:''});
+   else anchor.products.splice(Number(d.productRemove),1);
+   renderEditor();return;
+  }
   if(d.wind){
    if(!selectAction(d.wind,!draft.actions.some(a=>a.id===d.wind)))return;
    renderEditor();
@@ -460,6 +549,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   else if(d.addCase!=null)draft.cases.push({id:id(),name:'Cas '+(draft.cases.length+1),state:'ELU',factors:{},notes:''});
   else if(d.deleteCase){
    const linked=resultsFor(draft,d.deleteCase);
+   if((draft.anchors??[]).some(a=>a.cases.includes(d.deleteCase))){message('Retire ce cas des fiches d’ancrage qui le référencent avant de le supprimer.');return;}
    if(linked.some(r=>r.images.length||r.title.trim()||r.notes.trim()||Object.values(r.resistance??{}).some(Boolean))&&
       !confirm('Supprimer ce cas et les résultats qui lui sont associés ?'))return;
    draft.results=draft.results.filter(r=>!linked.includes(r));

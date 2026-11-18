@@ -49,11 +49,19 @@ async function pdfPage(pdf,n,pixelLimit,maxScale,intent){
 }
 export const annexStyle='<style>@page annex-landscape{size:A4 landscape;margin:13mm}@page annex-portrait{size:A4 portrait;margin:13mm}.annex-print-page{break-before:page}.annex-print-page.landscape{page:annex-landscape}.annex-print-page.portrait{page:annex-portrait}.annex-print-page img{display:block;max-width:100%;max-height:230mm;object-fit:contain;margin:auto}.annex-print-page.landscape img{max-height:150mm}.annex-print-page p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3mm 0}</style>';
 export async function annexMarkup(project,id){
- const records=await readAnnexes(project,id);
+ return annexRecordsMarkup(await readAnnexes(project,id));
+}
+export async function previewAnnexPDF(file){
+ if(!isPDF(file))throw Error('Choisis un rapport PDF.');
+ const {pdf,close}=await openPDF(file);
+ try{return {...await pdfPage(pdf,1,1000,1.5,'display'),pages:pdf.numPages};}
+ finally{await close();}
+}
+export async function annexRecordsMarkup(records,{heading='Annexe'}={}){
  if(!records.length)return '';
  const detail=(label,value)=>value?.trim()?'<p><strong>'+label+'</strong> · '+esc(value)+'</p>':'';
  const pageMarkup=(record,i,n,count,src,landscape)=>'<section class="annex-print-page '+(landscape?'landscape':'portrait')+
-  '"><h2>Annexe '+(i+1)+' · '+esc(record.file.name)+(count>1?' · Page '+n+' / '+count:'')+'</h2>'+
+  '"><h2>'+esc(heading)+' '+(i+1)+' · '+esc(record.file.name)+(count>1?' · Page '+n+' / '+count:'')+'</h2>'+
   (n===1?detail('Annotation',record.annotation)+detail('Commentaire',record.comment):'')+
   '<img src="'+esc(src)+'" alt="'+esc(record.file.name)+'"></section>';
  let output=annexStyle;

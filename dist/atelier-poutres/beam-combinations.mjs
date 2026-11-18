@@ -22,6 +22,10 @@ export function modelForBeamCase(s,state){
  return {...result,beamCaseFactors:active.terms};
 }
 
+export function characteristicBeamModel(s){
+ return {...s,beamCaseFactors:Object.fromEntries([...actions(s).map(a=>[a.id,1]),['axial',1]])};
+}
+
 export function installBeamCombinations(form,getState,recalculate){
  const panel=document.createElement('section');
  panel.dataset.beamPane='cases';

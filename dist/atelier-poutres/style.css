@@ -116,3 +116,13 @@
 @media screen and (max-width:1150px){.beam-layout[data-active-pane=loads] #parameters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media screen and (max-width:580px){.beam-layout[data-active-pane=loads] #parameters{grid-template-columns:1fr}}
 @media print{.beam-combinations,.beam-case-picker,[data-beam-pane=internal]{display:none!important}}
+.spatial-section-control{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 18px}
+.spatial-section-control input{width:min(100%,270px)}
+.beam-layout .action-settings .legacy-load-factors[hidden],
+.beam-layout .classification-input[hidden],.beam-layout .classification-report[hidden],
+.beam-layout .balance-row[hidden],.beam-layout #reactions[hidden]{display:none!important}
+.beam-layout .design-input{grid-column:1/-1}
+.beam-design-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;align-items:start}
+.beam-design-controls>.hint,.beam-design-controls>.check-label{grid-column:1/-1;margin:0}
+@media(max-width:650px){.beam-design-controls{grid-template-columns:1fr}}
+@media print{.spatial-section-control{display:none}}
