@@ -1,0 +1,9 @@
+.attestation-card{max-width:800px}.attestation-object{margin:5px 0 16px;color:#4c6170}
+.attestation-check{display:grid!important;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:12px;padding:18px 20px;margin:12px 0;border:1px solid #d7e0e3;background:#f5f8f9;border-radius:8px;font:400 .95rem/1.55 Arial,sans-serif;color:#243a46}
+.attestation-check input{width:18px!important;height:18px;margin:3px 0 0;accent-color:#17646b}
+.attestation-check span span{display:block}.attestation-check span span+span{margin-top:8px}
+.attestation-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}.attestation-actions p{margin:0}
+.attestation-save,.attestation-print{display:inline-block;padding:10px 16px;border:1px solid #17646b;border-radius:5px;background:#17646b!important;color:#fff!important;font-weight:700!important;cursor:pointer}
+.attestation-print{margin-top:14px}
+
+.tool-manual{margin:0 0 14px;padding:10px 14px;max-width:900px}.tool-manual summary{font-weight:700;cursor:pointer}.tool-manual p{margin:8px 0 0;line-height:1.55}.bolt-shell .bolt-content{min-width:0}.bolt-shell .bolt-nav{margin:0;display:flex;flex-direction:column;align-items:stretch}.bolt-shell .bolt-nav button{text-align:left}@media print{.tool-manual{display:none!important}}

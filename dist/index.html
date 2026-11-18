@@ -625,7 +625,7 @@ function facadeCalculationMarkup(project){
  }
 const embeddedTools={
  'atelier-poutres':{kind:'Poutre',title:'Atelier poutres',url:'./atelier-poutres/index.html'},
- 'atelier-ventile':{kind:'Façade ventilée',title:'Façades ventilées',url:'https://facade-profils-plies-elastique.bsp94.chatgpt.site/'}
+ 'atelier-ventile':{kind:'Façade ventilée',title:'Façade ventilée',url:'./facade-ventilee/index.html'}
 };
 window.addEventListener('message',event=>{
  const frame=$('sottas-beam-frame');
@@ -639,7 +639,7 @@ window.addEventListener('message',event=>{
 });
 window.addEventListener('message',async event=>{
  const frame=$('sottas-ventile-frame');
- if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(embeddedTools['atelier-ventile'].url).origin )return;
+ if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(embeddedTools['atelier-ventile'].url,location.href).origin )return;
  if(event.data?.type==='sottas-ventile-height'&&Number.isFinite(event.data.height)){frame.style.height=Math.max(500,event.data.height)+'px';return;}
  if(event.data?.type==='sottas-ventile-validation'){
   const project=current(),id=frame.dataset.annexElement;
@@ -671,7 +671,7 @@ window.addEventListener('message',async event=>{
  }
  if(event.data?.type!=='sottas-actions-ready')return;
  const selectedTab=frame.closest('.technical-workspace')?.querySelector('[data-ventile-tab][aria-current="page"]')?.dataset.ventileTab;
- if(selectedTab&&selectedTab!=='annexes')showVentileTab(frame,selectedTab);
+ if(selectedTab&&!['annexes','general'].includes(selectedTab))showVentileTab(frame,selectedTab);
  if(location.hash.split('/')[2]==='imprimer')history.replaceState(history.state,'',location.hash.replace(/[/]imprimer$/,''));
  const project=current();
  await loadAtelier();
@@ -679,8 +679,43 @@ window.addEventListener('message',async event=>{
  const actions=[...(window.facadeSiaActions?.()??[]),...project.actions].map(({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local})=>({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local}));
  event.source.postMessage({type:'sottas-project-actions',actions,language:window.sottasLanguage},event.origin);
 });
+const legacyVentileOrigin='https://facade-profils-plies-elastique.bsp94.chatgpt.site';
+async function loadVentileFrame(frame,project){
+ if(frame.dataset.loading)return;
+ frame.dataset.loading='1';
+ const scope=project.id+':'+frame.dataset.annexElement;
+ const keys=['trame-elastic-v1:'+scope,'trame-study-v1:'+scope,'trame-elastic-v1:'+scope+':attestation'];
+ try{
+  if(!keys.some(key=>localStorage.getItem(key)!=null))await new Promise(resolve=>{
+   const bridge=document.createElement('iframe');
+   bridge.hidden=true;
+   function finish(){
+    clearTimeout(timer);
+    window.removeEventListener('message',receive);
+    bridge.remove();
+    resolve();
+   }
+   function receive(event){
+    if(event.source!==bridge.contentWindow||event.origin!==legacyVentileOrigin||event.data?.type!=='sottas-ventile-storage')return;
+    for(const key of keys){
+     const value=event.data.values?.[key];
+     if(typeof value==='string'&&localStorage.getItem(key)==null){
+      try{localStorage.setItem(key,value);}catch{}
+     }
+    }
+    finish();
+   }
+   const timer=setTimeout(finish,3500);
+   window.addEventListener('message',receive);
+   bridge.src=legacyVentileOrigin+'/legacy-storage.html?'+new URLSearchParams({scope});
+   document.body.append(bridge);
+  });
+ }finally{
+  if(frame.isConnected)frame.src=frame.dataset.src;
+ }
+}
 function showVentileTab(frame,tab){
- const origin=new URL(frame.src).origin;
+ const origin=new URL(frame.src,location.href).origin;
  if(tab==='review')frame.contentWindow.postMessage({type:'sottas-open-review'},origin);
  else frame.contentWindow.postMessage({type:'sottas-study-tab',tab},origin);
 }
@@ -695,15 +730,26 @@ function embeddedTool(page,p){
  }
  const query=new URLSearchParams(selected?{lang:window.sottasLanguage,sottasElement:p.id+':'+selected.id,elementLabel:[selected.name,selected.elementName].filter(Boolean).join(' · '),...(page==='atelier-poutres'&&location.hash.split('/')[2]==='imprimer'?{printReport:'1'}:{}),...(selected.kind==='Poutre'&&selected.height?{lengthMm:selected.height}:{}),...(page==='atelier-ventile'?{sottasAnnexes:'1',sottasMenu:'1',...(location.hash.split('/')[2]==='imprimer'?{printReport:'1'}:{})}:{})}:{}).toString();
  const heading=page==='atelier-ventile'?'<h1 class="ventile-heading">'+tool.title+'</h1>':page==='atelier-poutres'&&selected?'<h1 class="ventile-heading">'+tool.title+'</h1>':'<h1>'+tool.title+'</h1>';
- return heading+(p?'<section class="panel row between atelier-record"><div class="row">'+
-  (page==='atelier-poutres'?'<a href="#atelier-poutres">Toutes les poutres</a><strong>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':records.length?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+'</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
-  '</div><button class="primary" data-group="elements" data-category="'+esc(tool.kind)+'">'+(page==='atelier-poutres'?'Nouvelle poutre':'Nouvelle façade ventilée')+'</button></section>'+
-  (selected?(page==='atelier-ventile'?'<div class="technical-workspace atelier-record"><nav aria-label="Façades ventilées">'+
-    '<button type="button" data-ventile-tab="wind">Actions SIA</button><button type="button" data-ventile-tab="weight">Poids propre</button><button type="button" data-ventile-tab="cladding">Statique du revêtement</button><button type="button" data-ventile-tab="frame" aria-current="page">Calcul · ossature et consoles</button><button type="button" data-ventile-tab="annexes">Plans et annexes</button><button type="button" data-ventile-tab="review">Contrôle de plausibilité</button></nav><div style="min-width:0">'+
-    '<div id="ventile-calculation" class="atelier-embed"><iframe id="sottas-ventile-frame" data-annex-element="'+esc(selected.id)+'" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'+
-    '<section id="ventile-annexes" class="panel" hidden></section></div></div>':
-    '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>'):'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>'):
-  '<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>');
+ if(!p)return heading+'<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
+ if(page==='atelier-poutres')return heading+'<section class="panel row between atelier-record"><div class="row"><a href="#atelier-poutres">Toutes les poutres</a><strong>'+
+  esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+'</strong><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button></div>'+
+  '<button class="primary" data-group="elements" data-category="Poutre">Nouvelle poutre</button></section>'+
+  '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="'+tool.title+'" src="'+esc(tool.url+'?'+query)+'"></iframe></div>';
+ const general='<section id="ventile-general" class="panel"><h2>Données générales</h2><div class="row between"><div class="row">'+
+  (selected?'<label class="field">Élément<select data-tool-element>'+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected.id)).join('')+
+  '</select></label><button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'<p>Crée une fiche d’élément pour ouvrir le calcul.</p>')+
+  '</div><button class="primary" data-group="elements" data-category="Façade ventilée">Nouvelle façade ventilée</button></div>'+
+  (selected?'<dl class="form-grid">'+[['Numéro',selected.name],['Nom',selected.elementName],['Façade / niveau',selected.facade],['Orientations',selected.orientation],['Commentaires',selected.notes]]
+   .map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd style="margin:0;white-space:pre-wrap">'+val(value)+'</dd></div>').join('')+'</dl>':'')+'</section>';
+ if(!selected)return heading+general;
+ const printing=location.hash.split('/')[2]==='imprimer';
+ const tabs=[['general','Données générales'],['wind','Actions SIA'],['weight','Poids propre'],['cladding','Statique du revêtement'],
+  ['frame','Calcul · ossature et consoles'],['annexes','Plans et annexes'],['review','Contrôle de plausibilité']];
+ return heading+'<div class="technical-workspace atelier-record"><nav aria-label="Façade ventilée">'+
+  tabs.map(([key,label])=>'<button type="button" data-ventile-tab="'+key+'"'+((printing?'frame':'general')===key?' aria-current="page"':'')+'>'+esc(label)+'</button>').join('')+
+  '</nav><div style="min-width:0">'+(printing?general.replace('id="ventile-general"','id="ventile-general" hidden'):general)+
+  '<div id="ventile-calculation" class="atelier-embed"'+(printing?'':' hidden')+'><iframe id="sottas-ventile-frame" data-annex-element="'+esc(selected.id)+
+  '" data-src="'+esc(tool.url+'?'+query)+'" title="Façade ventilée"></iframe></div><section id="ventile-annexes" class="panel" hidden></section></div></div>';
 }
  function render(){
  const p=current(), page=route();
@@ -833,6 +879,8 @@ function embeddedTool(page,p){
   if(cornerHost.isConnected)mountCornerCalculation(cornerHost,p,studies=>current()?.id===p.id&&changeProject(project=>{project.cornerStudies=structuredClone(studies);}));
  }).catch(error=>{if(cornerHost.isConnected)cornerHost.textContent=error.message;});
 
+ const ventileFrame=$('sottas-ventile-frame');
+ if(ventileFrame&&location.hash.split('/')[2]==='imprimer')loadVentileFrame(ventileFrame,p);
  const technicalHost=$('technical-workspace');
  if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
   if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
@@ -1422,11 +1470,16 @@ $('main').addEventListener('click',e=>{
  if(button.dataset.ventileTab){
   const show=button.dataset.ventileTab==='annexes',annex=$('ventile-annexes');
   const frame=$('sottas-ventile-frame'),project=current();
-  $('ventile-calculation').hidden=show;annex.hidden=!show;
+  const tabName=button.dataset.ventileTab,calculation=!show&&tabName!=='general';
+  $('ventile-general').hidden=tabName!=='general';
+  $('ventile-calculation').hidden=!calculation;annex.hidden=!show;
   for(const tab of button.closest('nav').querySelectorAll('button')){
    if(tab===button)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
   }
-  if(!show)showVentileTab(frame,button.dataset.ventileTab);
+  if(calculation){
+   if(frame.getAttribute('src'))showVentileTab(frame,tabName);
+   else loadVentileFrame(frame,project);
+  }
   if(show&&!annex.dataset.mounted)import('./plan-annexes.mjs').then(({mountAnnexes})=>
    mountAnnexes(annex,project.id,frame.dataset.annexElement)).then(()=>{annex.dataset.mounted='true';}).catch(error=>{
     if(annex.isConnected)annex.textContent='Impossible de charger les annexes. '+error.message;

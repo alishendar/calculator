@@ -1,0 +1,10 @@
+import {initStudy} from './study.mjs';
+import * as Settings from './settings.mjs';
+import * as TrameI18n from './i18n.mjs';
+import {initProjects} from './projects.mjs';
+import * as ServiceKit from './service.mjs';
+window.ServiceKit=ServiceKit;
+import * as ProfileKit from './profiles.mjs';
+window.ProfileKit=ProfileKit;
+ProfileKit.installInputs();
+const app=document.createElement('script');app.src='./app.js';app.onload=async()=>{await initStudy();initProjects();TrameI18n.init();Settings.init();};document.body.append(app);
