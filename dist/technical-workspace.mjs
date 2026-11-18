@@ -1,4 +1,5 @@
-import {attestationText,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
+import {reportLoad} from './report-opening.mjs';
+import {plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
@@ -184,7 +185,7 @@ async function printStudy(project,study){
   const rows=study.actions.filter(a=>c.factors[a.id]!=null&&c.factors[a.id]!=='')
    .map(a=>{
     const value=a.value!=null&&a.value!==''?Number(a.value)*Number(c.factors[a.id]):NaN;
-    return [actionLabel(a),c.factors[a.id],Number.isFinite(value)?new Intl.NumberFormat('fr-CH',{maximumFractionDigits:6}).format(value)+' '+(a.unit??''):'—'];
+    return [actionLabel(a),c.factors[a.id],reportLoad(value,a.unit)];
    });
   return ['<h3>'+esc(c.name)+' · '+esc(c.state)+' · '+esc(modes[c.siaMode]??modes.manual)+'</h3>'+note(c.leading?'Action dominante : '+actionLabel(study.actions.find(a=>a.id===c.leading)??{}):'')+note(c.favourable&&c.siaMode?.startsWith('elu')?'Poids propre favorable':'')+table(['Action','Coefficient','Valeur pondérée'],rows)+note(c.notes)];
  });
@@ -204,7 +205,7 @@ async function printStudy(project,study){
   (associated.length?'<h3>Éléments associés</h3><ul>'+associated.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':'')+
   await figure(study.plan,'Plan ou capture de la situation initiale')+
   (acro&&study.fixingNotes?'<h3>Méthode de fixation</h3>'+note(study.fixingNotes):'')+
-  chapter(2,'Actions')+(study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),actionValue(a),a.source])):'<p>Aucune action renseignée.</p>')+
+  chapter(2,'Actions')+(study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),reportLoad(a.value,a.unit),a.source])):'<p>Aucune action renseignée.</p>')+
   chapter(3,'Cas de charge')+(cases.join('')||'<p>Aucun cas de charge renseigné.</p>')+
   chapter(4,'Résultats')+(study.parameters?'<h3>Paramètres et hypothèses de l’analyse</h3>'+note(study.parameters):'')+
   caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
@@ -214,7 +215,7 @@ async function printStudy(project,study){
   chapter(acro?5:6,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
   (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
    (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- printReport(project,titles[study.kind]+' · '+study.name,out+'<h2>Contrôle de plausibilité</h2>'+note(attestationText)+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+await annexMarkup(project.id,study.id));
+ printReport(project,titles[study.kind]+' · '+study.name,out+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+await annexMarkup(project.id,study.id));
 }
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){

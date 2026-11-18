@@ -38,6 +38,39 @@ export const reportOpeningStyle='<style>'+
  '@media screen{.report-opening.report-print-only{display:none}}@media print{.report-opening.report-print-only{display:block!important}}'+
  '</style>';
 
+const loadUnits=/(?:^|\s|\()(?:kN(?:[·.\s]?m(?:\/m)?|\/(?:m(?:[²³23])?))?|N\/mm[²2])(?=$|[\s),;]|\/)/iu;
+const loadFormat=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
+export function reportLoad(value,unit=''){
+ if(value==null||typeof value==='number'&&!Number.isFinite(value)||String(value).trim()==='')return '—';
+ const number=Number(String(value).replace(/[’\s]/g,'').replace(',','.'));
+ return (Number.isFinite(number)?loadFormat.format(number===0?0:number):String(value))+(unit?' '+unit:'');
+}
+export function formatReportLoads(root){
+ const inline=/(?<![\p{L}\d.,])([+−-]?(?:\d{1,3}(?:[’\u00a0\u202f]\d{3})+|\d+)[.,]\d+)(?=\s*(?:kN(?:m)?|N\/mm[²2])(?![\p{L}\d]))/gu;
+ const tokens=/^[+−-]?[\d’\s]+[.,]\d+$/u;
+ const normalize=value=>reportLoad(value.replace('−','-'));
+ for(const table of root.querySelectorAll('table')){
+  const header=[...(table.tHead?.rows[0]?.cells??[])];
+  const unitIndexes=header.flatMap((cell,i)=>loadUnits.test(cell.textContent)?[i]:[]);
+  const unitColumn=header.findIndex(cell=>/^unit[ée]$/i.test(cell.textContent.trim()));
+  if(!unitIndexes.length&&unitColumn<0)continue;
+  for(const row of table.tBodies)for(const tr of row.rows){
+   for(const [i,cell] of [...tr.cells].entries()){
+    if(!unitIndexes.includes(i)&&!(unitColumn>=0&&i!==unitColumn&&loadUnits.test(tr.cells[unitColumn]?.textContent??'')))continue;
+    const value=cell.textContent.trim();
+    if(!cell.children.length&&tokens.test(value))cell.textContent=normalize(value);
+   }
+  }
+ }
+ const walker=root.ownerDocument.createTreeWalker(root,4);
+ while(walker.nextNode()){
+  const node=walker.currentNode;
+  if(node.parentElement?.closest('style,script,textarea'))continue;
+  const formatted=node.nodeValue.replace(inline,(_,value)=>normalize(value));
+  if(formatted!==node.nodeValue)node.nodeValue=formatted;
+ }
+}
+
 function headingList(body){
  const used=new Set([...body.querySelectorAll('[id]')].map(el=>el.id));
  const entries=[];
@@ -87,6 +120,7 @@ export function reportOpening(project={},title,record,entries=[]){
 }
 
 export function openReportContent(container,project,title,record){
+ formatReportLoads(container);
  const entries=headingList(container);
  const {front,archive}=reportOpening(project,title,record,entries);
  return {front:reportOpeningStyle+front,archive};

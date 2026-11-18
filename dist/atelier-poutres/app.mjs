@@ -3,7 +3,7 @@ import {installReportOpening,localReportContext} from '../report-opening.mjs';
 import {aluminium} from './materials.mjs';
 import {installBeamCombinations,modelForBeamCase,characteristicBeamModel} from './beam-combinations.mjs';
 import {annexMarkup,mountAnnexes} from '../plan-annexes.mjs';
-import {attestationText,plausibilityMarkup,validationFor,savePlausibility,beamSignature,beamValidationContext} from '../plausibility.mjs';
+import {plausibilityMarkup,validationFor,savePlausibility,beamSignature,beamValidationContext} from '../plausibility.mjs';
 import{projectFamilies,projectProfileKey,projectSection}from'./project-profiles.mjs';
 import{installTransparency,populateTransparency,readTransparency,renderTransparency,statusClass}from'./transparency-ui.mjs';
 import{installCases,populateCases,readCases,renderCases,actionFields,readAction,syncAction,prepareActions}from'./load-cases-ui.mjs';
@@ -168,7 +168,7 @@ let beamCheck=null;
 function renderBeamPlausibility(){
  const saved=validationFor(beamCheck);
  $('beam-plausibility').innerHTML=plausibilityMarkup(beamCheck)+(saved?'<button type="button" class="attestation-print" data-validated-print>Imprimer la note de calcul</button>':'');
- $('beam-print-validation').textContent=saved?attestationText+' Attestation enregistrée le '+new Date(saved.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}):'';
+ $('beam-print-validation').textContent=saved?'':'';
  document.body.classList.toggle('beam-plausibility-validated',Boolean(saved));
 }
 function refreshPlausibility(model,result){

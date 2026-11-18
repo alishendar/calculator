@@ -1,7 +1,8 @@
+import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
-import {attestationCheckbox,attestationText} from './plausibility.mjs';
+import {attestationCheckbox} from './plausibility.mjs';
 import {esc,fmt,table,printReport} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
@@ -86,16 +87,25 @@ export function plateRows(data,result){
  return data.plates.slice(0,Number(data.stack)).map((input,i)=>{
   const p=plateProperties({...input,hole:data.hole}),share=data.stack==='3'&&i!==1?.5:1,force=result.force*share;
   const properties=['thickness','fy','fu','gm1','gm2'].every(k=>Number.isFinite(p[k])&&p[k]>0);
-  const axis=Math.abs(result.forceY)>1e-9?1:0;
   const centered=Math.abs(result.moment)<1e-9&&(Math.abs(result.forceX)<1e-9||Math.abs(result.forceY)<1e-9);
-  const geometry=p.hole>Number(data.diameter)?blockPaths(result.points,data.width,data.height,p.hole,axis):[];
-  const candidates=properties&&centered?geometry.map(path=>{
-   const rd=p.thickness*(.5*p.fu*path.lt/p.gm2+p.fy*path.lv/(Math.sqrt(3)*p.gm1))/1000;
-   const demand=force*path.bolts/result.points.length;
-   return {...path,rd,demand,ratio:demand/rd};
+  const candidates=properties&&p.hole>Number(data.diameter)?[0,1].flatMap(axis=>{
+   const stations=[...new Set(result.points.map(pt=>pt[axis]))].sort((a,b)=>a-b);
+   const lines=[...new Set(result.points.map(pt=>pt[1-axis]))].sort((a,b)=>a-b);
+   const component=axis?'vy':'vx';
+   return blockPaths(result.points,data.width,data.height,p.hole,axis).map(path=>{
+    const boundary=stations[path.end?stations.length-path.depth:path.depth-1];
+    const rd=p.thickness*(.5*p.fu*path.lt/p.gm2+p.fy*path.lv/(Math.sqrt(3)*p.gm1))/1000;
+    const demand=result.rows.reduce((sum,row)=>{
+     const pt=result.points[row.i];
+     const along=pt[axis],across=pt[1-axis];
+     const included=(path.end?along>=boundary:along<=boundary)&&across>=lines[path.first]&&across<=lines[path.last];
+     return sum+(included?Math.abs(row[component]):0);
+    },0)*share;
+    return {...path,rd,demand,ratio:demand/rd,partial:!centered};
+   });
   }).sort((a,b)=>b.ratio-a.ratio||a.rd-b.rd):[];
   const worst=candidates[0];
-  const block=worst?fmt(100*worst.ratio,1)+' %':'À vérifier';
+  const block=worst?fmt(100*worst.ratio,1)+' %'+(worst.partial?' · projection':''):'À vérifier';
   return {row:[i+1,p.material,fmt(p.thickness),fmt(force),fmt(worst?.rd),block],candidates};
  });
 }
@@ -157,11 +167,11 @@ export function mountBolts(host,project,availableActions=[]){
  };
  const plateResults=r=>{
   const checks=plateRows(data,r);
-  return '<h3>Contrôle des plaques</h3><p>La déchirure en bloc est vérifiée pour une trame orthogonale complète sous effort centré suivant X ou Y. Les chemins droits sont évalués depuis les deux bords, avec déduction des trous. Résistance selon EN 1993-1-8 §3.10.2 pour l’acier et l’inox, ou EN 1999-1-1 §8.2.2 pour l’aluminium.</p>'+
+  return '<h3>Contrôle des plaques</h3><p>Les chemins de déchirement en bloc sont calculés pour une trame orthogonale complète. Ed est la somme des composantes absolues, suivant l’axe du chemin, des efforts des vis comprises dans le bloc. Avec moment ou efforts biaxiaux, le taux par projection est indicatif et ne vérifie pas l’interaction. Les chemins droits sont évalués depuis les deux bords, avec déduction des trous. Résistance selon EN 1993-1-8 §3.10.2 pour l’acier et l’inox, ou EN 1999-1-1 §8.2.2 pour l’aluminium.</p>'+
    table(['Plaque','Matériau','t (mm)','Effort global (kN)','Bloc Rd (kN)','Déchirure'],checks.map(c=>c.row),row=>[row[5]].some(v=>parseFloat(v.replace(',','.'))>100))+
    checks.map(({row,candidates})=>candidates.length?'<details><summary>Plaque '+row[0]+' · '+candidates.length+' chemins calculés</summary>'+
     table(['Bord','Chemin','Rangées transversales','Profondeur (rangs)','L nette traction (mm)','L nette cisaillement (mm)','Ed / Rd (kN)','Utilisation'],candidates.map(p=>[
-     (p.axis?'Y':'X')+(p.end?' max':' min'),p.type,(p.first+1)+' à '+(p.last+1),p.depth,fmt(p.lt),fmt(p.lv),fmt(p.demand,2)+' / '+fmt(p.rd,2),fmt(p.ratio*100,1)+' %'
+     (p.axis?'Y':'X')+(p.end?' max':' min'),p.type,(p.first+1)+' à '+(p.last+1),p.depth,fmt(p.lt),fmt(p.lv),fmt(p.demand,2)+' / '+fmt(p.rd,2),fmt(p.ratio*100,1)+' %'+(p.partial?' · projection':'')
     ]))+'</details>':'').join('');
  };
  const forceResults=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
@@ -181,7 +191,10 @@ export function mountBolts(host,project,availableActions=[]){
    const nets=stations.flatMap((station,i)=>{
     const holes=r.points.filter(p=>p[axis]===station).map(p=>p[1-axis]).sort((a,b)=>a-b);
     if(station<=hole/2||station>=size[0]-hole/2||holes.some((v,j)=>v<=hole/2||v>=size[1]-hole/2||j>0&&v-holes[j-1]<=hole))return [];
-    return [{id:prefix+'N'+letter+(i+1),name:'Section nette',area:(size[1]-holes.length*hole)*plate.thickness,points:[xy(station,0),xy(station,size[1])]}];
+    const area=(size[1]-holes.length*hole)*plate.thickness;
+    const rd=plate.material==='Acier'&&[plate.fu,plate.gm2].every(v=>Number.isFinite(v)&&v>0)
+     ?.9*plate.fu*area/plate.gm2/1000:null;
+    return [{id:prefix+'N'+letter+(i+1),name:'Section nette',area,rd,points:[xy(station,0),xy(station,size[1])]}];
    });
    const blocks=blockPaths(r.points,data.width,data.height,hole,axis).map(path=>{
     const {end,first,last,depth,type}=path,a=stations[end?stations.length-depth:depth-1],from=end*size[0];
@@ -199,10 +212,10 @@ export function mountBolts(host,project,availableActions=[]){
  const option=(value,label,chosen)=>'<option value="'+esc(value)+'"'+(chosen?' selected':'')+'>'+esc(label)+'</option>';
  function cutPanel(cuts){
   return '<section class="panel bolt-card">'+step('04','Sections nettes & déchirement en bloc')+
-   '<p>Choisis une coupe dans la liste ou dans le tableau pour afficher son contour en pointillés sur le plan. Les sections nettes donnent l’aire géométrique. Les taux de déchirement reprennent le domaine du contrôle des plaques.</p>'+
+   '<p>Choisis une coupe dans la liste ou dans le tableau pour afficher son contour en pointillés sur le plan. Les sections nettes indiquent leur aire et, pour l’acier, la résistance de rupture en traction de la coupe. La sollicitation réelle de la coupe reste à justifier. Les taux de déchirement reprennent le domaine du contrôle des plaques.</p>'+
    (cuts.length?'<p>Plaque '+(viewPlate+1)+' · '+cuts.length+' coupes et contours</p><div class="bolt-sections"><table><thead><tr><th>Coupe</th><th>Aires nettes (mm²)</th><th>Ed / Rd (kN)</th><th>η / couverture</th></tr></thead><tbody>'+
     cuts.map(c=>'<tr class="'+(c.id===viewCut?'selected':'')+'"><td><button type="button" data-cut-id="'+esc(c.id)+'" aria-pressed="'+(c.id===viewCut)+'">'+esc(c.id)+'<small>'+c.name+'</small></button></td><td>'+fmt(c.area,1)+(c.shear?' / '+fmt(c.shear,1):'')+'</td><td>'+
-     (c.check?fmt(c.check.demand,2)+' / '+fmt(c.check.rd,2):'—')+'</td><td>'+(c.check?fmt(c.check.ratio*100,1)+' %':'À vérifier')+'</td></tr>').join('')+
+     (c.check?fmt(c.check.demand,2)+' / '+fmt(c.check.rd,2):c.rd!=null?'— / '+fmt(c.rd,2):'—')+'</td><td>'+(c.check?fmt(c.check.ratio*100,1)+' %'+(c.check.partial?' · projection':''):c.rd!=null?'Résistance seule':'À vérifier')+'</td></tr>').join('')+
     '</tbody></table></div>':'<p>Renseigne l’épaisseur de la plaque et le diamètre du trou pour afficher les coupes.</p>')+'</section>';
  }
  const casePicker=()=>'<label class="field">Cas de charge analysé<select data-result-case>'+data.cases.map((c,i)=>option(i,c.name+' · '+c.state,i===active)).join('')+'</select></label>';
@@ -242,7 +255,7 @@ export function mountBolts(host,project,availableActions=[]){
     '<text x="'+(left+data.width*scale+8)+'" y="'+(top+data.height*scale/2)+'" fill="#854354" font-size="11">'+fmt(data.height)+' mm</text>'+outline+
     p.map((pt,i)=>{const [x,y]=plot(pt);return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="'+(i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>Vis '+(i+1)+' · '+pt.join(' / ')+' mm</title></circle>';}).join('')+
     centre+pointForces+loadArrows+'</svg>';
-   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>candidates.length?[['P'+row[0]+' · Bloc',candidates[0].ratio]]:[]);
+   const checkRows=plateRows(data,r).flatMap(({row,candidates})=>candidates.length?[['P'+row[0]+' · Bloc'+(candidates[0].partial?' (projection)':''),candidates[0].ratio]]:[]);
    const utilization=[['V'+(worst.i+1)+' · Fixation',worst.ratio],...checkRows].sort((a,b)=>b[1]-a[1]);
    out.innerHTML='<section class="panel bolt-card bolt-drawing"><div class="bolt-drawing-head"><div><small>VUE EN PLAN</small><h2>Votre assemblage</h2></div><span>'+data.stack+' plaques / '+(Number(data.stack)-1)+' plan(s)</span></div>'+
     controls+drawing+'<p class="bolt-legend">● Vis déterminante · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>';
@@ -429,14 +442,14 @@ export function mountBolts(host,project,availableActions=[]){
    const geometry=table(['Paramètre','Valeur'],[['Platine (mm)',data.width+' × '+data.height],['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
    const plates=table(['Plaque','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>[i+1,p.material,p.grade??'Personnalisé',data.hole??'—',...plateFields.map(([k])=>p[k]??'—')]));
    const coords=table(['Vis','X (mm)','Y (mm)'],p.map(([x,y],i)=>[i+1,x,y]));
-   const cases=table(['Cas',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,...loads.map(([k])=>c[k])]));
+   const cases=table(['Cas',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,...loads.map(([k])=>['vx','vy','n','m','t'].includes(k)?reportLoad(c[k]):c[k])]));
    const previousTab=tab;
    tab=3;render();
    const plan=host.querySelector('[data-out] svg')?.outerHTML??'';
    tab=previousTab;render();
-   const actions=table(['Action','Valeur de référence'],data.actions.map(a=>[a.name,(a.value??'')+' '+(a.unit??'')]));
+   const actions=table(['Action','Valeur de référence'],data.actions.map(a=>[a.name,reportLoad(a.value,a.unit)]));
    const combinations=table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')]));
-   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p>'+situationFigure()+'<h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+assumptions+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
+   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p>'+situationFigure()+'<h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+'<h2>Géométrie et visserie</h2>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
   }catch(error){status.textContent=error.message;}
  };
  render();

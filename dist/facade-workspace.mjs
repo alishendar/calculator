@@ -1,6 +1,7 @@
+import {reportLoad} from './report-opening.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
-import {attestationText,plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext} from './plausibility.mjs';
+import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext} from './plausibility.mjs';
 import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
@@ -300,7 +301,7 @@ export function mountCalculation(host,project,availableActions,save){
     field('start',a.unit==='kN'?'Position depuis le début du profilé':'Début de charge depuis le début du profilé')+
     (a.unit==='kN/m'?field('end','Fin depuis le début du profilé'):'')+'<small>Origine au bas du montant ou à gauche de la traverse.</small></div>';
   };
-  const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':(hasValue(a)?fmt(Number(a.value))+' '+a.unit:'Valeur à renseigner')+' · '+a.source)+
+  const row=a=>'<label class="facade-action"><input type="checkbox" data-action="'+esc(a.id)+'" '+(study().actions.includes(a.id)?'checked':'')+'><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.id==='G'?'Calculé à partir des masses':(hasValue(a)?reportLoad(a.value,a.unit):'Valeur à renseigner')+' · '+a.source)+
    '</small>'+(supported(a)||assigned(a)?'':'<small>Application sur la façade à définir</small>')+'</span></label>'+placement(a);
   return '<p>Les actions sélectionnées apparaissent dans les cas ELU et ELS. Le vent agit suivant X. Une pression positive agit vers +X et une pression négative vers −X.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
    groups.map(group=>{
@@ -420,8 +421,8 @@ export function mountCalculation(host,project,availableActions,save){
  async function report(){
   const validated=validationFor(plausibility());
   if(!validated){step=7;render();return;}
-  let out=geometryReport(project,element(),geometry)+section('Contrôle de plausibilité','<p>'+esc(attestationText)+'</p><p>Validé le '+esc(new Date(validated.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>');
-  out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
+  let out=geometryReport(project,element(),geometry);
+  out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':reportLoad(a.value,a.unit),a.source])));
   out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{
    const current=results();

@@ -2,7 +2,7 @@ import {mountFacade} from './facade-editor.mjs';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
-import {attestationText,cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
+import {cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 const options=(entries,current)=>entries.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(current)?' selected':'')+'>'+esc(name)+'</option>').join('');
 const xyz=['X','Y','Z'],axes=[...xyz,...xyz.map(a=>'M'+a)],dimensions=[['widthA','Largeur face A (mm)'],['widthB','Largeur face B (mm)'],['height','Hauteur (mm)'],['angle','Angle en plan (°)']];
 const lengthFactor=p=>({m:1000,cm:10})[p.preferences?.lengthUnit]??1;
@@ -147,7 +147,7 @@ export function mountCornerCalculation(host,project,save){
  function results(c){
   const r=calculate(c);
   return '<h3>'+esc(c.name)+' · '+esc(c.state)+'</h3>'+table(['Charge','Cible','X','Y','Z','Unité'],c.loads.map(l=>[
-   l.kind==='node'?'Ponctuelle':'Uniforme',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v)),l.kind==='node'?'kN':'kN/m']))+
+   l.kind==='node'?'Ponctuelle':'Uniforme',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v,2)),l.kind==='node'?'kN':'kN/m']))+
    diagram(r,r.displacements)+
    '<h3>Réactions aux appuis (kN / kN·m)</h3>'+table(['Nœud',...axes],r.reactions.flatMap((row,i)=>
     r.supports[i]?.length?[[nodesNames[i],...row.map(n=>fmt(n))]]:[]))+
@@ -210,7 +210,7 @@ export function mountCornerCalculation(host,project,save){
    try{
     const selected=element,geometry=cornerGeometryReport(selected,project),details=cases().map(results).join('');
     const annexes=await annexMarkup(project.id,selected.id);
-    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p><h2>Résultats par cas</h2>'+details+annexes,{record:selected});
+    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Résultats par cas</h2>'+details+annexes,{record:selected});
    }catch(error){message=error.message;render();}
    finally{button.disabled=false;}
    return;
