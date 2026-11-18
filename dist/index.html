@@ -920,7 +920,9 @@ function embeddedTool(page,p){
    const alert=document.createElement('section');
    alert.className='panel calculation-review atelier-record';
    alert.innerHTML='<h2>Calcul à contrôler</h2>'+reasons(opened);
-   $('main').querySelector('h1')?.after(alert);
+   const heading=$('main').querySelector('h1');
+   if(heading)heading.after(alert);
+   else $('main').prepend(alert);
   }
   const staleIds=new Set(stale.map(record=>record.id));
   for(const row of controlRows)if(row.isConnected&&staleIds.has(row.dataset.controlElement)){
