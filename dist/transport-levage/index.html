@@ -882,7 +882,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 </head>
 <body>
 <div class="wrap">
-<div class="toprow"><h1 id="ptitle">Calculateur de grue</h1><nav class="tabs"><button data-t="grue" class="on">Levage · grues</button><button data-t="transport">Transport</button></nav><button id="brep" class="btn ghost sm" style="margin-left:auto" title="Rapport imprimable de l'onglet affiché">📄 Rapport</button></div>
+<div class="toprow"><h1 id="ptitle">Calculateur de grue</h1><nav class="tabs"><button data-t="grue" class="on">Levage · grues</button><button data-t="transport">Transport</button></nav><button id="brep" class="btn" type="button" style="margin-left:auto">Imprimer le rapport</button><button id="brep-preview" class="btn ghost" type="button">Aperçu technique</button></div>
 <p class="sub" id="psub">Pré-dimensionnement selon le manuel technique Emil Egger (handbuch.ete.ch) et les fiches techniques des constructeurs — grues mobiles hydrauliques, grues mobiles à tour, camions-grues, minigrues et grues sur chenilles Liebherr LR 1700 et LR 11000.</p>
 <div class="grid" id="tab-grue">
 <div>
@@ -2188,10 +2188,18 @@ async function repTransport(){
   $('rprint').disabled=$('rdl').disabled=false;
   r.dataset.fname='Rapport-transport-'+fname(d.q||'sans-destination');
 }
-$('brep').onclick=async ()=>{
- try{if(document.body.classList.contains('transport-view'))await repTransport();else repLevage();}
- catch(error){const message=$('rmsg');if(message)message.textContent=error.message;}
-};
+async function buildImplementationReport(print){
+ const button=print?$('brep'):$('brep-preview');
+ button.disabled=true;
+ try{
+  if(document.body.classList.contains('transport-view'))await repTransport();else repLevage();
+  const printButton=$('rprint');
+  if(print&&printButton&&!printButton.disabled)printButton.click();
+ }catch(error){const message=$('rmsg');if(message)message.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+$('brep').onclick=()=>buildImplementationReport(true);
+$('brep-preview').onclick=()=>buildImplementationReport(false);
 
 /* ================= Plan d'installation de chantier (PDF / DXF) ================= */
 const PL={bmp:null,mpp:null,pxm:null,crane:null,pose:null,ang:0,v:{s:1,tx:0,ty:0},mode:null,cal:[],name:'',kind:null,pdf:null,op:1,vw:800,vh:600,dxfu:null,dxfpp:null};

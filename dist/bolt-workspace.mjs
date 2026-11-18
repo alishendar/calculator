@@ -1,3 +1,4 @@
+import {etaSuggestions} from './eta-fasteners.mjs';
 import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
@@ -259,6 +260,23 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  const etaBasis=()=>JSON.stringify([data.product,data.etaReference,data.screwType,data.stack,data.diameter,data.hole,
   data.plates.slice(0,Number(data.stack)).map((plate,i)=>[plateGeometry(data,i),plate.material,plate.etaGrade,plate.thickness]),
   data.layout,data.layout==='Trame'?data.grid:data.points,data.etaShear,data.etaTension,data.etaGamma]);
+ const suggestions=()=>{
+  if(!variant)return [];
+  try{return etaSuggestions(route,data,points(),data.plates.slice(0,2).map((_,i)=>plateGeometry(data,i)));}
+  catch{return [];}
+ };
+ const etaCanConfirm=()=>Number.isFinite(data.etaGamma)&&data.etaGamma>=1;
+ const etaChoices=()=>{
+  const rows=suggestions();
+  return '<h4>Lignes ETA proposées</h4><p class="muted">'+(route==='assemblages-rives'?
+   'Propositions automatiques : annexes 3 à 8, tôles acier.' :
+   'Propositions automatiques : annexe 8, JT2-3-4,8 sans rondelle, cellules sans renvoi.')+'</p>'+(rows.length?
+   rows.map((item,i)=>'<div class="bolt-eta-option"><p><strong>'+esc(item.product)+'</strong> · Annexe '+item.annex+
+    ' · tI '+fmt(item.t1)+' / tII '+fmt(item.t2)+' mm</p><p>VRk '+fmt(item.v,3)+' kN · NRk '+fmt(item.n,3)+' kN</p><p>'+esc(item.note)+'</p>'+
+    '<a href="'+eta[1]+'#page='+item.page+'" target="_blank" rel="noopener">Voir la page '+item.page+'</a> '+
+    '<button type="button" class="compact" data-select-eta="'+i+'">'+(etaCanConfirm()?'Retenir et confirmer':'Retenir cette ligne')+'</button></div>').join(''):
+   '<p>Aucune ligne paramétrée pour cette combinaison. Saisis le diamètre, les épaisseurs et les nuances des deux plaques, ainsi que le perçage du rivet. Les autres cas restent accessibles dans le PDF.</p>');
+ };
  const etaReady=()=>Boolean(variant&&data.etaBasis===etaBasis()&&data.stack==='2');
  const etaRatios=(r,state)=>{
   if(state!=='ELU'||!etaReady())return '<p>Vérification ELU en attente d’une ligne ETA et de la confirmation du montage.</p>';
@@ -333,25 +351,35 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   const out=host.querySelector('[data-out]'),output=host.querySelector('[data-bolt-results]');
   if(!out||!output)return;
   const etaStatus=host.querySelector('[data-eta-status]');
+  const etaChoicesHost=host.querySelector('[data-eta-choices]');
+  if(etaChoicesHost)etaChoicesHost.innerHTML=etaChoices();
   if(etaStatus)etaStatus.textContent=etaReady()?'Ligne ETA confirmée.':'Ligne ETA à confirmer.';
   try{
    const p=points(),c=data.cases[active],model=modelFor(p);
    let r,errorMessage;
    try{r=calculate(model,p,c);}catch(error){
-    if(!hasSlots(model))throw error;
-    r=calculate(model,p,{...c,vx:0,vy:0,m:0,n:0,t:0});
+    if(variant){
+     const bounds=data.plates.slice(0,Number(data.stack)).map((_,i)=>plateGeometry(data,i));
+     if(!p.length||!bounds.every(g=>g.width>0&&g.height>0&&[g.width,g.height,g.originX,g.originY].every(Number.isFinite)))throw error;
+     const cx=p.reduce((sum,pt)=>sum+pt[0],0)/p.length,cy=p.reduce((sum,pt)=>sum+pt[1],0)/p.length;
+     r={points:p,rows:p.map(([x,y],i)=>({x:x-cx,y:y-cy,i,v:0,vx:0,vy:0}))};
+    }else{
+     if(!hasSlots(model))throw error;
+     r=calculate(model,p,{...c,vx:0,vy:0,m:0,n:0,t:0});
+    }
     errorMessage=error.message;
    }
    const worst=r.rows.reduce((a,b)=>variant?(a.v>=b.v?a:b):(a.ratio>=b.ratio?a:b));
-   const cuts=cutViews(r);
+   const cuts=errorMessage&&variant?[]:cutViews(r);
    if(viewCut!==''&&!cuts.some(c=>c.id===viewCut))viewCut=cuts[0]?.id??'';
    const cut=cuts.find(c=>c.id===viewCut);
    const plates=data.plates.slice(0,Number(data.stack)).map((_,i)=>plateGeometry(data,i)),plate=plates[viewPlate];
-   const minX=Math.min(0,c.x,...plates.map(p=>p.originX)),maxX=Math.max(c.x,...plates.map(p=>p.originX+p.width));
-   const minY=Math.min(0,c.y,...plates.map(p=>p.originY)),maxY=Math.max(c.y,...plates.map(p=>p.originY+p.height));
+   const loadX=Number.isFinite(c.x)?c.x:0,loadY=Number.isFinite(c.y)?c.y:0;
+   const minX=Math.min(0,loadX,...p.map(pt=>pt[0]),...plates.map(p=>p.originX)),maxX=Math.max(loadX,...p.map(pt=>pt[0]),...plates.map(p=>p.originX+p.width));
+   const minY=Math.min(0,loadY,...p.map(pt=>pt[1]),...plates.map(p=>p.originY)),maxY=Math.max(loadY,...p.map(pt=>pt[1]),...plates.map(p=>p.originY+p.height));
    const scale=Math.min(380/(maxX-minX),280/(maxY-minY)),w=(maxX-minX)*scale,h=(maxY-minY)*scale;
    const plot=([x,y])=>[82+(x-minX)*scale,70+(maxY-y)*scale];
-   const [lx,ly]=plot([c.x,c.y]),[left,top]=plot([plate.originX,plate.originY+plate.height]);
+   const [lx,ly]=plot([loadX,loadY]),[left,top]=plot([plate.originX,plate.originY+plate.height]);
    const marker='<defs><marker id="bolt-load-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#9a4329"/></marker></defs>';
    const arrow=(dx,dy,label,value)=>value===0?'':'<line x1="'+lx+'" y1="'+ly+'" x2="'+(lx+dx)+'" y2="'+(ly+dy)+'" stroke="#9a4329" stroke-width="2.4" marker-end="url(#bolt-load-arrow)"/><text x="'+(lx+dx+Math.sign(dx)*4)+'" y="'+(ly+dy+(dy>0?13:-6))+'" text-anchor="'+(dx<0?'end':dx>0?'start':'middle')+'" font-size="11" fill="#74331e">'+label+' '+fmt(value,2)+'</text>';
    const loadArrows=arrow(Math.sign(c.vx)*42,0,'Vx',c.vx)+arrow(0,-Math.sign(c.vy)*40,'Vy',c.vy)+
@@ -378,7 +406,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<text x="'+(left+plate.width*scale/2)+'" y="'+(top-14)+'" text-anchor="middle" fill="#854354" font-size="12">P'+(viewPlate+1)+' · '+fmt(plate.width)+' × '+fmt(plate.height)+' mm</text>'+outline+
     p.map((pt,i)=>{const [x,y]=plot(pt);const type=holeType(i),width=type==='x'?26:14,height=type==='y'?26:14;
      return '<rect x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" rx="7" fill="'+(!errorMessage&&i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>'+fastener+' '+(i+1)+' · '+holeTypes[type]+' · '+pt.join(' / ')+' mm</title></rect>';}).join('')+
-    axes+centre+pointForces+loadArrows+'</svg>';
+    axes+centre+pointForces+(errorMessage&&variant?'':loadArrows)+'</svg>';
    const checkRows=(variant?[]:plateRows(model,r)).flatMap(({row,candidates})=>{
     const governing=candidates[0];
     if(!governing)return [];
@@ -464,7 +492,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    field('etaGamma','Coefficient partiel γM applicable',data.etaGamma)+'</div><p><a href="'+eta[1]+'" target="_blank" rel="noopener">'+eta[0]+'</a></p>'+
    '<p>'+etaNotice+' Reporte les résistances caractéristiques du montage complet.</p>'+
    '<button type="button" data-confirm-eta>Confirmer la ligne ETA pour ce montage</button> <span role="status" data-eta-status>'+
-   (etaReady()?'Ligne ETA confirmée.':'Ligne ETA à confirmer.')+'</span></section>':
+   (etaReady()?'Ligne ETA confirmée.':'Ligne ETA à confirmer.')+'</span><div data-eta-choices></div></section>':
    '<section class="bolt-input-group"><h3>Vis et perçage</h3><div class="bolt-fields bolt-fastener-fields">'+
    '<div class="bolt-diameter-field"><label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+
    '<label class="check bolt-thread"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> <span>Filetage dans le plan de cisaillement</span></label></div>'+
@@ -558,6 +586,20 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  };
  host.onclick=async event=>{
   const b=event.target.closest('button');
+  if(b?.hasAttribute('data-select-eta')){
+   const selected=suggestions()[Number(b.dataset.selectEta)];
+   if(!selected)return;
+   Object.assign(data,{product:selected.product,etaReference:'Annexe '+selected.annex+' · p. '+selected.page+
+    ' · tI '+fmt(selected.t1)+' / tII '+fmt(selected.t2)+' mm',etaShear:selected.v,etaTension:selected.n});
+   delete data.etaBasis;
+   if(etaCanConfirm()){
+    try{const p=points();calculate(modelFor(p),p,data.cases[active]);data.etaBasis=etaBasis();}
+    catch{/* Le plan affiche le diagnostic et les valeurs restent à confirmer. */}
+   }
+   save();render();
+   host.querySelector('[data-confirm-eta]').focus({preventScroll:true});
+   return;
+  }
   if(b?.hasAttribute('data-confirm-eta')){
    const status=host.querySelector('[data-eta-status]');
    try{
