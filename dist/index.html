@@ -757,6 +757,12 @@ window.addEventListener('message',async event=>{
  const actions=[...(window.facadeSiaActions?.()??[]),...project.actions].map(({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local})=>({id,name,unit,value,family,source,normal,exteriorOnly,zone,angle,context,local}));
  event.source.postMessage({type:'sottas-project-actions',actions,language:window.sottasLanguage},event.origin);
 });
+window.addEventListener('message',event=>{
+ const frame=$('sottas-transport-frame');
+ if(!frame||event.source!==frame.contentWindow||event.origin!==location.origin||event.data?.type!=='sottas-transport-height')return;
+ const height=event.data.height;
+ if(Number.isFinite(height)&&height>0)frame.style.height=Math.ceil(height)+'px';
+});
 const legacyVentileOrigin='https://facade-profils-plies-elastique.bsp94.chatgpt.site';
 async function loadVentileFrame(frame,project){
  if(frame.dataset.loading)return;
@@ -933,7 +939,7 @@ function embeddedTool(page,p){
  }else if(page==='transport'||page==='levage'){
   const transport=page==='transport';
   const section=siteText(transport?'Transport':'Levage');
-  body='<h1>'+esc(section)+'</h1><div class="atelier-embed implementation-embed"><iframe title="'+esc(section)+
+  body='<h1>'+esc(section)+'</h1><div class="atelier-embed implementation-embed"><iframe '+(transport?'id="sottas-transport-frame" scrolling="no" ':'')+'title="'+esc(section)+
    '" src="./transport-levage/index.html?module='+(transport?'transport#transport':'grue#levage')+'"></iframe></div>';
  }else if(page==='physique-batiment'){
   body='<h1>Physique du bâtiment</h1>'+(p?'<div id="thermal-workspace"><p>Chargement des études thermiques…</p></div>':'<section class="panel"><p>Sélectionne un projet actif.</p><button class="primary" data-new>Nouveau projet</button></section>');

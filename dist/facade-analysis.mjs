@@ -24,25 +24,32 @@ const locks=['ux','uy','uz','rx','ry','rz'];
 const positive=n=>Number.isFinite(n)&&n>0;
 
 export function section(profile){
- const {area,iy,iz,iyz=0,nu}=profile??{};
+ const {area,iy,iz,nu}=profile??{};
+ const iyz=Number(profile?.iyz??0);
  const E=Number(profile?.E), J=Number(torsionConstant(profile));
  const v=Number(nu??.3);
- if(![area,iy,iz].every(x=>positive(Number(x)))||![E,J].every(positive)||Math.abs(iyz)>1e-8*Math.sqrt(iy*iz)||!(v>=0&&v<.5))
-  throw Error('Renseigner A, Iy, Iz, E et J pour chaque profilé. Le modèle exige des inerties exprimées dans les axes principaux.');
- return {EA:E*area/1000, EIy:E*iy*1e-9, EIz:E*iz*1e-9, GJ:E*J*1e-9/(2*(1+v))};
+ const missing=Object.entries({A:area,Iy:iy,Iz:iz,E,J}).filter(([,value])=>!positive(Number(value))).map(([key])=>key);
+ if(missing.length)throw Error('Propriétés manquantes ou non positives : '+missing.join(', ')+'.');
+ if(!Number.isFinite(iyz)||Math.abs(iyz)>=Math.sqrt(iy*iz))throw Error('Inerties incohérentes : |Iyz| doit être inférieur à √(Iy × Iz).');
+ if(!(v>=0&&v<.5))throw Error('Coefficient de Poisson invalide.');
+ return {EA:E*area/1000, EIy:E*iy*1e-9, EIz:E*iz*1e-9, EIyz:E*iyz*1e-9, GJ:E*J*1e-9/(2*(1+v))};
 }
 
-export function stiffness(L,{EA,EIy,EIz,GJ}){
+export function stiffness(L,{EA,EIy,EIz,EIyz=0,GJ}){
  const k=matrix(12);
  for(const [i,v] of [[0,EA/L],[3,GJ/L]]){
   k[i][i]=k[i+6][i+6]=v;
   k[i][i+6]=k[i+6][i]=-v;
  }
- for(const [a,b,EI,s] of [[1,5,EIz,1],[2,4,EIy,-1]]){
-  const indices=[a,b,a+6,b+6];
-  const q=12/L**3,r=s*6/L**2,t=4/L,u=2/L;
-  const values=[[q,r,-q,r],[r,t,-r,u],[-q,-r,q,-r],[r,u,-r,t]];
-  indices.forEach((i,m)=>indices.forEach((j,n)=>{k[i][j]=EI*values[m][n]}));
+ const q=12/L**3,r=6/L**2,t=4/L,u=2/L;
+ const bending=[[q,r,-q,r],[r,t,-r,u],[-q,-r,q,-r],[r,u,-r,t]];
+ const y=[1,5,7,11],z=[2,4,8,10],sign=[1,-1,1,-1];
+ for(let a=0;a<4;a++)for(let b=0;b<4;b++){
+  const value=bending[a][b];
+  k[y[a]][y[b]]=EIz*value;
+  k[z[a]][z[b]]=EIy*value*sign[a]*sign[b];
+  // With Iyz = ∫ yz dA, longitudinal bending strain is −y u_y″ − z u_z″.
+  k[y[a]][z[b]]=k[z[b]][y[a]]=EIyz*value*sign[b];
  }
  return k;
 }
@@ -352,8 +359,8 @@ export function analyseFacade(f,basis,profiles,terms){
    const t=i/16,h=[1-3*t*t+2*t**3,p.L*t*(1-t)**2,3*t*t-2*t**3,p.L*t*t*(t-1)];
    const correction=t*t*(1-t)**2*p.L**4/24;
    const local=[d[0]*(1-t)+d[6]*t+q[0]*p.L**2*t*(1-t)/(2*p.props.EA),
-    dot(h,[d[1],d[5],d[7],d[11]])+q[1]*correction/p.props.EIz,
-    dot(h,[d[2],-d[4],d[8],-d[10]])+q[2]*correction/p.props.EIy];
+    dot(h,[d[1],d[5],d[7],d[11]])+(q[1]*p.props.EIy-q[2]*p.props.EIyz)*correction/(p.props.EIz*p.props.EIy-p.props.EIyz**2),
+    dot(h,[d[2],-d[4],d[8],-d[10]])+(q[2]*p.props.EIz-q[1]*p.props.EIyz)*correction/(p.props.EIz*p.props.EIy-p.props.EIyz**2)];
    return [0,1,2].map(j=>dot(local,[p.T[0][j],p.T[1][j],p.T[2][j]]));
   });
  }

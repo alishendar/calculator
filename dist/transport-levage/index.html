@@ -147,10 +147,12 @@ thead th{position:sticky;top:0;z-index:4;background:var(--card);box-shadow:0 1px
 }
 @media (max-width:1000px){#tfigcard{position:sticky;top:0;z-index:5}}
 html:has(body.transport-view),body.transport-view{height:auto;overflow:auto}
-body.transport-view .wrap{height:auto;min-height:100vh}
+body.transport-view .wrap{height:auto;min-height:0}
 #tab-transport.grid{grid-template-rows:auto auto;flex:none}
 #tab-transport .route-wide{grid-column:1/-1;min-width:0}
-#tab-transport .route-wide :is(#lmap,#google-frame){width:100%;height:clamp(340px,62vh,650px);border:0;margin:8px 0}
+#tab-transport.grid>div,#tab-transport .tres,#tab-transport #tfigcard,#tab-transport #tscroller{max-height:none;height:auto;overflow-y:visible}
+html:has(body.transport-integrated),body.transport-integrated{overflow:hidden}
+#tab-transport .route-wide :is(#lmap,#google-frame){width:100%;height:clamp(340px,49vw,630px);border:0;margin:8px 0}
 #tab-transport .route-wide [hidden]{display:none!important}
 #route-metrics{font-size:1.07rem;font-weight:700}
 .map-views{display:flex;gap:8px;flex-wrap:wrap}
@@ -1760,6 +1762,16 @@ showTab(location.hash==='#transport'?'transport':'grue');
 </script>
 <script>
 const integratedMode=new URLSearchParams(location.search).get('module');
+if(integratedMode==='transport'){
+ document.getElementById('tab-transport').append(document.getElementById('tmapw'));
+ if(window.parent!==window){
+  document.body.classList.add('transport-integrated');
+  const wrap=document.querySelector('.wrap');
+  const reportSize=()=>window.parent.postMessage({type:'sottas-transport-height',height:Math.ceil(wrap.getBoundingClientRect().bottom+window.scrollY)+2},location.origin);
+  new ResizeObserver(reportSize).observe(wrap);
+  reportSize();
+ }
+}
 if(['transport','grue'].includes(integratedMode)){
  document.querySelector('.tabs').hidden=true;
  document.querySelector('.tabs').style.display='none';
