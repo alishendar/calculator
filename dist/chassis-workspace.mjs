@@ -106,8 +106,19 @@ function drawing(view,settings,kind,variableDimensions,translate,layout){
    '<text x="'+(font*2.5)+'" y="'+font+'">'+dimensions.format(value)+' mm</text></g>';
  }).join('');
  const scale=width/shape.width;
+ const datums=shape.placementDatums;
+ const datumZ=datums?.supportHeight;
+ const referenceLines=[];
+ if(layout&&datumZ!=null&&kind!=='top'){
+  const level=y+height-datumZ*scale;
+  referenceLines.push('M'+x+' '+level+'h'+width);
+ }
+ if(layout&&kind==='side'&&datums?.faces){
+  for(const offset of datums.faces)referenceLines.push('M'+(x+offset*scale)+' '+y+'v'+height);
+ }
+ const supports=referenceLines.length?'<path d="'+referenceLines.join('')+'" fill="none" stroke="#207148" stroke-width="1.1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>':'';
  const projections=(layout?.boxes??[]).flatMap(box=>{
-  const bottom=y+height-box.z*scale;
+  const bottom=y+height-(box.z-layout.supportHeight+(datumZ??layout.supportHeight))*scale;
   if(kind==='front')return [[x+box.x*scale,bottom-box.h*scale,box.l*scale,box.h*scale,box.side]];
   if(kind==='side')return [[x+box.y*scale,bottom-box.h*scale,box.d*scale,box.h*scale,box.side]];
   if(kind==='top')return [[x+box.x*scale,y+box.y*scale,box.l*scale,box.d*scale,box.side]];
@@ -128,7 +139,7 @@ function drawing(view,settings,kind,variableDimensions,translate,layout){
   '" fill="'+(side<0?'#ad145733':'#125b9833')+'" stroke="'+(side<0?'#ad1457':'#125b98')+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>').join('');
  return '<svg viewBox="'+[left,top,right-left,bottom-top].join(' ')+'" role="img" aria-label="Tracé du DXF">'+
   '<path d="'+shape.path+'" fill="none" stroke="#263c48" stroke-width="1" '+(isSchematic?'stroke-dasharray="5 4" ':'')+'vector-effect="non-scaling-stroke"/>'+
-  panels+shims+guides+'<g fill="#334955" font-size="'+font+'">'+lines.join('')+'</g><g fill="#683916" font-size="'+font+'">'+grips+'</g></svg>';
+  panels+shims+guides+supports+'<g fill="#334955" font-size="'+font+'">'+lines.join('')+'</g><g fill="#683916" font-size="'+font+'">'+grips+'</g></svg>';
 }
 
 export function measuredEnvelope(plan,settings){
@@ -137,6 +148,12 @@ export function measuredEnvelope(plan,settings){
  const measure=view=>view?adjustedChassisView(view,settings):null;
  const f=measure(front),s=measure(side),t=measure(top);
  return {length:t?.width??f?.width,depth:t?.height??s?.width,height:f?.height??s?.height};
+}
+
+export function placementDatums(plan){
+ const side=plan?.views.side?.placementDatums;
+ const front=plan?.views.front?.placementDatums;
+ return {supportHeight:side?.supportHeight??front?.supportHeight,faces:side?.faces};
 }
 
 export function placementDimensions(width,height,thickness,orientation,bearing){
@@ -176,11 +193,11 @@ export function storageMass({tare,bareMass,included={},quantity},fills){
 
 export function storageLayout(settings,element){
  const {length,depth,height,thickness,orientation,bearing,clearance,packing,spacing,
-  rackWidth,supportHeight,margin}=settings;
+  rackWidth,supportHeight,faces,margin}=settings;
  if(![element?.width,element?.height,thickness].every(positive))return null;
  const [l,d,h]=placementDimensions(Number(element.width),Number(element.height),Number(thickness),orientation,bearing);
  const nn=nonnegative;
- const M=nn(margin), z=nn(supportHeight)+nn(packing),halfRack=nn(rackWidth)/2;
+ const M=nn(margin), support=nn(supportHeight),z=support+nn(packing),halfRack=nn(rackWidth)/2;
  const quantities=sideCounts(settings);
  const stacks=quantities.map(n=>n?halfRack+nn(clearance)+n*d+(n-1)*nn(spacing):0);
  const envelopeKnown=[length,depth,height].every(positive);
@@ -192,11 +209,13 @@ export function storageLayout(settings,element){
  for(const [side,quantity] of quantities.map((quantity,i)=>[i?1:-1,quantity])){
   for(let i=0;i<quantity;i++){
    const offset=halfRack+nn(clearance)+i*(d+nn(spacing));
-   boxes.push({x,y:D/2+(side<0?-offset-d:offset),z,l,d,h,side});
+   const reference=faces?.[side<0?0:1]??(D/2+side*halfRack);
+   const gap=offset-halfRack;
+   boxes.push({x,y:reference+side*gap-(side<0?d:0),z,l,d,h,side});
   }
  }
  const fits=boxes.every(b=>b.x>=M&&b.y>=M&&b.x+b.l+M<=L&&b.y+b.d+M<=D&&b.z+b.h+M<=H);
- return {boxes,fits,envelopeKnown,length:L,depth:D,height:H,packing:nn(packing),clearance:nn(clearance),spacing:nn(spacing)};
+ return {boxes,fits,envelopeKnown,supportHeight:support,length:L,depth:D,height:H,packing:nn(packing),clearance:nn(clearance),spacing:nn(spacing)};
 }
 
 function storagePerspective(layout,azimuth,elevation){
@@ -238,6 +257,7 @@ function placementMarkup(layout,plan,settings,translate){
   '<p><span style="color:#ad1457">'+tr('Côté 1')+'</span> · <span style="color:#125b98">'+tr('Côté 2')+'</span></p>'+
   '<p>'+[[layout.clearance,'Espace élément–châssis (mm)'],[layout.packing,'Calage inférieur (mm)'],
    [layout.spacing,'Espace entre éléments (mm)']].map(([value,label])=>tr(label)+' '+dimensions.format(value)).join(' · ')+'</p>'+
+  ((placementDatums(plan).supportHeight!=null)?'<p>'+tr('Traits verts · ligne d’appui et faces repérées dans le DXF.')+'</p>':'')+
   '<p role="status">'+tr(status)+'</p>';
 }
 
@@ -290,8 +310,9 @@ export function mountChassis(host,project,save,translate=s=>s){
  const status=()=>host.querySelector('[data-chassis-status]');
  const placementSettings=()=>{
   const cfg=configuration(),measured=measuredEnvelope(currentPlan,cfg);
-  const isSGS=profile().id==='*U212';
-  return {...cfg,rackWidth:cfg.rackWidth??(isSGS?100:0),supportHeight:cfg.supportHeight??(isSGS?120:0),thickness:profileDepth??cfg.thickness,...Object.fromEntries(['length','depth','height'].map(key=>[key,cfg[key]??measured[key]]))};
+  const datums=placementDatums(currentPlan),isSGS=profile().id==='*U212';
+  const rackWidth=datums.faces?datums.faces[1]-datums.faces[0]:cfg.rackWidth??(isSGS?100:0);
+  return {...cfg,rackWidth,supportHeight:datums.supportHeight??cfg.supportHeight??(isSGS?120:0),faces:datums.faces,thickness:profileDepth??cfg.thickness,...Object.fromEntries(['length','depth','height'].map(key=>[key,cfg[key]??measured[key]]))};
  };
  function drawPlan(){
   const target=host.querySelector('[data-chassis-drawing]');
@@ -307,6 +328,11 @@ export function mountChassis(host,project,save,translate=s=>s){
   for(const key of ['length','depth','height']){
    const field=host.querySelector('[data-chassis-field="'+key+'"]'),value=placementSettings()[key];
    if(field&&cfg[key]==null&&document.activeElement!==field)field.value=positive(value)?Number(value).toFixed(1):'';
+  }
+  const datums=placementDatums(currentPlan),placement=placementSettings();
+  for(const [key,known] of [['supportHeight',datums.supportHeight!=null],['rackWidth',!!datums.faces]]){
+   const field=host.querySelector('[data-chassis-field="'+key+'"]');
+   if(field){field.readOnly=known;field.value=placement[key];}
   }
   const info=host.querySelector('[data-chassis-link-note]');
   if(info)info.textContent=record.dimensions.some(item=>!currentPlan.plate.stretches?.some(group=>group.id===item.id))?
@@ -456,7 +482,7 @@ export function mountChassis(host,project,save,translate=s=>s){
     [['vertical','Vertical'],['edge','Sur la tranche'],['flat','À plat']].map(([key,label])=>option(key,translate(label),cfg.orientation??'vertical')).join('')+'</select></label>'+
     '<label class="field">'+tr('Côté en appui')+'<select data-chassis-bearing></select></label>'+
     '<div class="form-grid">'+[['clearance','Espace élément–châssis (mm)'],['packing','Calage inférieur (mm)'],
-     ['spacing','Espace entre éléments (mm)'],['rackWidth','Épaisseur du cadre central (mm)'],['supportHeight','Hauteur supérieure des pieds (mm)']]
+     ['spacing','Espace entre éléments (mm)'],['rackWidth','Épaisseur du cadre central (mm)'],['supportHeight','Hauteur de la ligne d’appui (mm)']]
      .map(([key,label])=>input(key,label,placementSettings()[key]??0)).join('')+
     '<label class="field">'+tr('Répartition')+'<select data-chassis-choice="symmetry">'+option('independent',translate('Par côté'),cfg.symmetry??'independent')+
     option('mirror',translate('Symétrique'),cfg.symmetry)+'</select></label>'+

@@ -229,6 +229,8 @@ Lire le texte de la page|Seitentext lesen|Leer el texto de la página|Read page 
 Chargement du texte…|Text wird geladen…|Cargando el texto…|Loading text…
 Texte reconnu par OCR. Les tableaux et les formules peuvent être incomplets.|OCR-Text. Tabellen und Formeln können unvollständig sein.|Texto reconocido por OCR. Las tablas y las fórmulas pueden estar incompletas.|OCR text. Tables and formulas may be incomplete.
 Crans du bloc dynamique DXF|Rastpositionen des dynamischen DXF-Blocks|Posiciones del bloque dinámico DXF|DXF dynamic block detents
+Hauteur de la ligne d’appui (mm)|Höhe der Auflagelinie (mm)|Altura de la línea de apoyo (mm)|Support line height (mm)
+Traits verts · ligne d’appui et faces repérées dans le DXF.|Grüne Linien · Auflagelinie und markierte Flächen aus der DXF-Datei.|Líneas verdes · línea de apoyo y caras marcadas en el DXF.|Green lines · support line and faces marked in the DXF.
 Vue schématique|Schematische Ansicht|Vista esquemática|Schematic view
 Renseigner les dimensions manquantes du châssis pour contrôler le placement.|Fehlende Gestellmasse eingeben, um die Anordnung zu prüfen.|Introduzca las dimensiones que faltan del bastidor para comprobar la colocación.|Enter the missing rack dimensions to check the placement.
 Enveloppe utile du châssis|Nutzraum des Gestells|Espacio útil del bastidor|Usable rack envelope
