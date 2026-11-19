@@ -188,4 +188,14 @@ Impossible d’enregistrer la configuration.|Die Konfiguration konnte nicht gesp
 Ingénieur façade|Fassadeningenieur|Ingeniero de fachadas|Façade engineer
 Chef de projet|Projektleiter|Jefe de proyecto|Project manager
 Nom du projet|Projektname|Nombre del proyecto|Project name
+Enregistrement automatique effectué.|Automatisch gespeichert.|Guardado automáticamente.|Saved automatically.
+Enregistrement automatique en cours.|Wird automatisch gespeichert.|Guardado automático en curso.|Saving automatically.
+Enregistrement automatique impossible.|Automatisches Speichern fehlgeschlagen.|No se pudo guardar automáticamente.|Automatic save failed.
+Rapport technique|Technischer Bericht|Informe técnico|Technical report
+Orientation de pose|Aufstellrichtung|Orientación de colocación|Placement orientation
+Sur la tranche|Auf der Kante|Sobre el canto|On edge
+À plat|Flach|En plano|Flat
+Marge latérale et haute (mm)|Seitlicher und oberer Abstand (mm)|Margen lateral y superior (mm)|Side and top clearance (mm)
+Épaisseur de l’élément (mm)|Elementdicke (mm)|Espesor del elemento (mm)|Element thickness (mm)
+Encombrement apparent compatible. Renseigner l’épaisseur de l’élément.|Abmessungen scheinen zu passen. Elementdicke eingeben.|Las dimensiones aparentes encajan. Introduzca el espesor del elemento.|Apparent envelope fits. Enter the element thickness.
 `.trim().split('\n').map(row=>row.split('|'));

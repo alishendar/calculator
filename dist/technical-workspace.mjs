@@ -228,7 +228,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  const sourceById=new Map(available.map(a=>[a.id,a]));
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
- let draft=null,pane=0,busy=false;
+ let draft=null,pane=0,busy=false,pending=Promise.resolve();
  const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
   href:'#'+kind+'/'+encodeURIComponent(draft.id),dependencies:calculationDependencies(project,null,draft.actions,draft.elements),signature:fingerprint(technicalSignature(draft))});
@@ -377,7 +377,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+
    '<section class="panel"><div class="row between"><button type="button" data-back>Retour à la liste</button><strong>'+esc(draft.name||'Nouvelle fiche')+'</strong>'+
-   '<div class="row"><button type="button" class="primary" data-save>Enregistrer</button></div></div>'+
+   '</div>'+
    '<p role="status"></p>'+content[pane]()+'</section></div>';
   for(const img of host.querySelectorAll('[data-anchor-image]')){
    readImage(anchorFor(img).image).then(url=>{if(img.isConnected)img.src=url;}).catch(()=>{});
@@ -408,21 +408,27 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   if(draft.cases.some(c=>!c.name.trim()))throw Error('Donne un nom à chaque cas de charge.');
   if(draft.cases.some(c=>Object.values(c.factors).some(v=>v!==''&&!Number.isFinite(Number(v)))))throw Error('Vérifie les coefficients des cas.');
  }
- async function save(print){
+ function saveDraft(record){
+  const snapshot=structuredClone(record);
+  pending=pending.catch(()=>{}).then(async()=>{
+   await database('readwrite',store=>store.put(snapshot));
+   studies=[...studies.filter(s=>s.id!==snapshot.id),snapshot];
+   if(draft===record)message('Enregistrement automatique effectué.');
+  });
+  pending.catch(error=>{if(draft===record)message(error.message||'Enregistrement automatique impossible.');});
+  return pending;
+ }
+ async function printSavedStudy(){
   if(busy)return;
   busy=true;
   try{
    check();
-   if(print&&!savedAttestation()){
+   if(!savedAttestation()){
     pane=tabs.indexOf('Contrôle de plausibilité');renderEditor();return;
    }
-   const record=structuredClone(draft);
-   record.name=record.name.trim();
-   await database('readwrite',store=>store.put(record));
-   studies=[...studies.filter(s=>s.id!==record.id),record];
-   message('Fiche enregistrée.');
-   if(print)await printStudy(project,record);
-  }catch(error){message(error.message||'Enregistrement impossible dans ce navigateur.');}
+   await saveDraft(draft);
+   await printStudy(project,draft);
+  }catch(error){message(error.message||'Impression indisponible.');}
   finally{busy=false;}
  }
  host.oninput=event=>{
@@ -549,8 +555,8 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    draft.actions=draft.actions.map(a=>({...sourceById.get(a.id),...a}));
    pane=0;renderEditor();return;
   }
-  if(d.back!=null){renderList();return;}
-  if(d.save!=null||d.print!=null){save(d.print!=null);return;}
+  if(d.back!=null){pending.then(renderList).catch(error=>message(error.message));return;}
+  if(d.print!=null){printSavedStudy();return;}
   const anchor=anchorFor(button);
   if(d.anchorOpen!=null){
    const url=URL.createObjectURL(anchor.pdf);
@@ -599,6 +605,22 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   else return;
   renderEditor();
  };
+ for(const type of ['input','change','click']){
+  const handler=host['on'+type];
+  host['on'+type]=event=>{
+   const current=draft,control=event.target.closest('button');
+   const before=type==='click'&&current?JSON.stringify(current):null;
+   const result=handler(event);
+   const finish=()=>{
+    if(!current||draft!==current)return;
+    if(type==='click'&&(!control||before===JSON.stringify(current)))return;
+    if(type!=='click'&&!Object.keys(event.target.dataset).some(key=>/^(anchor|product|image|gallery|value|weight|case|factor|sia|result|resistance|gammaChoice|action|elementLink)/.test(key)))return;
+    saveDraft(current);
+   };
+   if(result?.then)result.then(finish).catch(error=>message(error.message));
+   else finish();
+  };
+ }
  renderList();
  const [,requested,operation]=location.hash.split('/');
  const link=[...host.querySelectorAll('[data-edit]')].find(button=>encodeURIComponent(button.dataset.edit)===requested);

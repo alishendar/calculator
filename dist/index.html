@@ -3,7 +3,7 @@
 <style>
 :root{--red:#bc1327;--dark:#1c1e21;--paper:#f3f3f2;--line:#dcdcdf;--muted:#555961}*{box-sizing:border-box}body{margin:0;background:var(--paper);font:15px/1.55 "Inter",Arial,sans-serif;color:var(--dark)}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button{cursor:pointer}a{color:inherit}header{background:var(--dark);color:white;border-bottom:4px solid var(--red)}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;align-items:center;gap:14px;text-decoration:none;font-weight:800;letter-spacing:.07em}.brand strong{font-size:24px;letter-spacing:-.035em}.brand strong span{color:#ff6a78;font-size:.54em}.brand small{border-left:1px solid #666;padding-left:14px}.top select{background:#2c2e33;color:white;border-color:#64666b;max-width:250px}.top label{display:flex;gap:12px;align-items:center}.nav{background:white;border-bottom:1px solid var(--line)}nav{display:flex;gap:24px;overflow-x:auto}nav a{text-decoration:none;white-space:nowrap;padding:14px 1px;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--red);font-weight:750;color:var(--red)}main{padding:35px 0 60px}.hero{position:relative;background:var(--dark);color:#fff;padding:42px 38px;overflow:hidden;border-left:6px solid var(--red)}.hero:after{content:"";position:absolute;inset:-80px -50px -80px auto;width:42%;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 29px),linear-gradient(90deg,transparent,#bd172c45);pointer-events:none}.hero>*{position:relative;z-index:1}.eyebrow{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:var(--red)}.hero .eyebrow{color:#ff7a86}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,49px);line-height:1.08;letter-spacing:-.035em;text-transform:uppercase;margin:.22em 0}h2{font-size:21px;line-height:1.2}h3{font-size:17px}.hero p:last-child{color:#e5e5e5}.section-title{margin:28px 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);padding:22px}.card{text-decoration:none;display:grid;gap:9px;border-top:3px solid var(--red)}.card:hover{border-color:var(--red)}.card .symbol{color:var(--red);font-size:27px;font-weight:700;line-height:1}.card p,.muted{color:var(--muted)}.panel{margin-top:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.button,button{border:1px solid #a9a9af;padding:8px 13px;border-radius:3px;background:white;color:var(--dark);font-weight:650;text-decoration:none}.primary{background:var(--red);color:white;border-color:var(--red)}.compact{font-size:13px;padding:5px 10px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}.field{display:grid;gap:5px;align-content:start;font-weight:650}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #a9a9af;border-radius:3px;background:white;color:inherit;padding:8px 10px;width:100%;min-width:0}textarea{min-height:72px;resize:vertical}.list{list-style:none;padding:0;margin:12px 0 0}.list li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.list strong{display:block}.note{padding:12px 14px;background:#f6f1f2;border-left:3px solid var(--red);margin:14px 0}.status{min-height:24px;margin-top:10px;color:var(--muted)}.foot{border-top:1px solid var(--line);color:var(--muted);padding:16px 0;font-size:13px}dialog{width:min(650px,calc(100% - 32px));max-height:90vh;padding:22px;border:1px solid var(--line)}dialog::backdrop{background:#17181b99}.factor{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin:8px 0}.error{color:#a50f20}.measure{max-width:720px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.wrap{width:calc(100% - 28px)}.grid,.form-grid{grid-template-columns:1fr}.hero{padding:24px 18px}.panel{padding:15px}.top label{width:100%}}
 #main.ventile-page{width:100%;max-width:none;margin:0;padding:0}.ventile-page>.ventile-heading,.ventile-page>.atelier-record{margin:14px clamp(12px,2vw,28px)}.ventile-page>.atelier-embed{border-inline:0}.ventile-page iframe{min-height:500px}.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}:is(.implementation-tools,.thermal-tools)>:last-child{grid-column:auto}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}.library-layout{display:grid;grid-template-columns:minmax(190px,248px) minmax(0,1fr);align-items:start;gap:18px;margin-top:18px}.library-layout .panel{margin-top:0;margin-bottom:12px}.library-nav{display:flex;flex-direction:column;gap:0;background:var(--dark);color:white;padding:8px;overflow:visible}.library-nav a{padding:10px 12px;white-space:normal;border:0;border-left:3px solid transparent}.library-nav a[aria-current]{color:white;border-color:var(--red);background:#3c262a}@media(max-width:650px){.library-layout{grid-template-columns:1fr}}#editor:has(.profile-designer){width:min(920px,calc(100% - 32px))}.profile-designer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.profile-designer fieldset{min-width:0;border:1px solid var(--line);padding:12px}.profile-designer legend{font-weight:700}.profile-properties,.section-preview{display:grid;gap:4px}.profile-warning{color:#9d1725;margin-top:10px}@media(max-width:650px){.profile-designer{grid-template-columns:1fr}}.profile-sketch{margin:10px 0 0}.profile-sketch svg{display:block;max-width:100%;height:auto}.section-outline{fill:#e9ecef;stroke:#22282c;stroke-width:.7;stroke-linejoin:round}.section-outline>*{vector-effect:non-scaling-stroke}.section-hole{fill:white}.section-dimensions line{stroke:#565f65;stroke-width:.7;vector-effect:non-scaling-stroke}.section-dimensions text{fill:#22282c}.profile-sketch figcaption{font-size:12px;color:var(--muted)}.dxf-library{overflow-x:auto}.dxf-library table{width:100%;border-collapse:collapse;text-align:left}.dxf-library :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line)}.dxf-thumbnail{width:90px;height:65px;display:block}#editor:has(#sheet-fill){width:min(1050px,calc(100% - 32px))}#sheet-fill{min-width:0;border:1px solid var(--line)}#sheet-fill [data-layers]>.form-grid{border-bottom:1px solid var(--line);padding:12px 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end}.panel-cut{display:flex;height:40px;border:1px solid #555;margin-top:8px}.panel-key{display:flex;gap:8px 20px;flex-wrap:wrap;padding:0;list-style:none}.panel-key i{display:inline-block;width:12px;height:12px;margin-right:5px}.panel-results-table{overflow:auto}.panel-results-table table{width:100%;border-collapse:collapse}.panel-results-table th,.panel-results-table td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.panel-u{background:#173942;color:white;padding:10px;margin:12px 0}.humidity-plot{width:100%;max-width:640px;display:block}.panel-results-table+h3{margin-top:12px}#editor:has(#sheet-fill){width:min(1580px,calc(100% - 40px))}#sheet-fill [data-composition]:not([hidden]){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;margin-top:12px;align-items:start}.sheet-results{min-width:0;background:#f6f7f7;border:1px solid var(--line);padding:16px;border-radius:4px}.sheet-inputs{min-width:0}#sheet-fill [data-climate]{margin-top:16px}@media(max-width:1000px){#sheet-fill [data-composition]:not([hidden]){grid-template-columns:1fr}#editor:has(#sheet-fill){width:calc(100% - 24px)}}.list .profile-list-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto auto;gap:8px 16px;align-items:center}
-.chassis-plan svg,.chassis-placement svg{display:block;width:min(100%,940px);max-height:540px;margin:12px 0;background:#f4f7f8}.chassis-plan button[aria-pressed=true]{border-color:#075e71;color:#075e71;font-weight:700}
+.chassis-plan svg,.chassis-placement svg{display:block;width:min(100%,940px);max-height:540px;margin:12px 0;background:#f4f7f8}.chassis-dimension{cursor:ns-resize;touch-action:none}.chassis-dimension:focus circle{stroke:#152d36;stroke-width:4}.chassis-plan button[aria-pressed=true]{border-color:#075e71;color:#075e71;font-weight:700}
 .profile-properties{min-width:0;overflow-x:auto;font-size:.88rem}
 .profile-properties table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .profile-properties :is(th,td){padding:.22rem .45rem;text-align:right;white-space:nowrap}
@@ -460,7 +460,7 @@ function materialLibrary(){
  field('r','R direct (m²·K/W, facultatif)','type="number" min="0" step="any"')+
  field('carbonTotal','Facteur CO₂e total (kg CO₂e/kg)','type="number" step="any"')+
  field('carbonRef','ID / référence KBOB ou fiche produit')+
- '</div><p role="status"></p><button class="primary">Enregistrer</button></form></section>';
+ '</div><p role="status"></p></form></section>';
  return '<section class="panel"><div class="row between"><h2>Matériaux personnalisés</h2><a class="profile-calc-link" href="#profils/materiaux/new">Ajouter un matériau</a></div>'+
  (materials.length?'<ul class="list">'+materials.map(m=>'<li class="row between"><strong>'+esc(m.name)+'</strong><a href="#profils/materiaux/'+esc(m.id)+'">Modifier</a></li>').join('')+'</ul>':'<p class="muted">Aucun matériau personnalisé enregistré.</p>')+'</section>';
 }
@@ -493,7 +493,8 @@ $('main').addEventListener('submit',event=>{
    carbonTotal:number('carbonTotal'),carbonRef:inputs.namedItem('carbonRef').value.trim()};
   const next=materials.some(m=>m.id===id)?materials.map(m=>m.id===id?record:m):[...materials,record];
   if(!persist({...state,sheetMaterials:next}))throw Error(storageError);
-  location.hash='#profils/materiaux';
+  form.dataset.id=id;
+  status.textContent='Enregistrement automatique effectué.';
  }catch(error){status.textContent=error.message;}
 });
 const sottas50=[
@@ -1035,7 +1036,7 @@ function embeddedTool(page,p){
   body='<p class="eyebrow">Données du projet</p><h1>'+t[1]+'</h1><p class="muted">'+esc(p?.name??'Aucun projet sélectionné')+'</p>';
   if(page==='profils')body=libraryView(p,body);
   else if(!p&&page!=='actions')body+='<section class="panel"><button class="primary" data-new>Nouveau projet</button></section>';
-  else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+projectImageFields(p)+'</div><div class="row"><button class="primary">Enregistrer</button><button type="submit" data-print-project-cover>Imprimer la page de garde</button></div>'+status()+'</form>';
+  else if(page==='projet')body+='<form id="project-form" class="panel"><h2>Fiche d’affaire</h2><div class="form-grid">'+fields(projectFields,p)+projectUseFields(p)+projectImageFields(p)+'</div><div class="row"><button type="submit" data-print-project-cover>Imprimer la page de garde</button></div>'+status()+'</form>';
   else if(page==='actions')body='';
   else body+=collection('elements',p,p.elements.filter(e=>!['Garde-corps','Verrière','Poutre','Façade ventilée',cornerKind].includes(e.kind)),'Éléments','Panneau de façade')+collection('elements',p,p.elements.filter(e=>e.kind===cornerKind),'Éléments d’angle 3D',cornerKind)+collection('elements',p,p.elements.filter(e=>e.kind==='Verrière'),'Verrières','Verrière')+collection('elements',p,p.elements.filter(e=>e.kind==='Poutre'),'Poutres','Poutre')+collection('elements',p,p.elements.filter(e=>e.kind==='Façade ventilée'),'Façades ventilées','Façade ventilée')+collection('elements',p,p.elements.filter(e=>e.kind==='Garde-corps'),'Garde-corps','Garde-corps');
  }
@@ -1689,13 +1690,12 @@ async function openEditor(group,id,category,mode){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,group==='elements'&&old?{...old,facade:old.facadeLocation??(typeof old.facade==='string'?old.facade:'')}:old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,group==='elements'&&old?{...old,facade:old.facadeLocation??(typeof old.facade==='string'?old.facade:'')}:old??{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px">'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{});
  const readCorner=cornerEditor?.mountCornerGeometry(form.querySelector('[data-corner-geometry]'),p,old);
  const readGlass=glazed?mountGlazing(form,old??{}):null;
- if(group==='elements')form.querySelector('[data-close]').insertAdjacentHTML('beforebegin','<button type="submit" class="primary">Enregistrer</button>');
  const readSheet=sheet?sheetEditor(form,old??{}):null;
  const closeEditor=()=>{if(fullPage){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
  const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
@@ -1703,7 +1703,16 @@ async function openEditor(group,id,category,mode){
   form.querySelector('h2')?.parentElement.insertAdjacentHTML('afterend',profileProperties(old));
   refreshProfileProperties(p);
  }
- form.querySelector('[data-close]').onclick=()=>closeEditor();
+ let savedId=id,firstCommit=true,lastSignature=null;
+ form.querySelector('[data-close]').onclick=()=>{
+  closeEditor();
+  if(savedId&&(group==='new'||savedId!==id)){
+   if(group==='elements'&&embeddedTools[route()]?.kind===elementType&&route()!=='atelier-poutres')location.hash=route()+'/'+savedId;
+   else if(group==='new')location.hash='#projet';
+   else if(manualProfile&&location.hash.endsWith('/new'))location.hash='#profils/isolants-specifiques';
+  }
+  render();
+ };
  const printGeometryButton=form.querySelector('[data-print-geometry]');
  if(printGeometryButton)printGeometryButton.onclick=()=>import('./facade-report.mjs').then(({printGeometry})=>printGeometry(p,original)).catch(error=>message(error.message));
  const remove=form.querySelector('[data-remove]');
@@ -1716,15 +1725,16 @@ async function openEditor(group,id,category,mode){
   if(!confirm('Supprimer « '+old.name+' » ?'))return;
   if(changeProject(x=>{x[group]=x[group].filter(r=>r.id!==id)})){ closeEditor();render() }else message(storageError);
  };
- form.onsubmit=e=>{
-  e.preventDefault();
+ function commitEditor(){
+  if(group!=='new'&&current()?.id!==p.id)return;
   const data=values(form);
   if(!data.name){message('Saisissez un nom ou un repère.');return}
   const list=editorFields;
   if(list.some(f=>f.required&&!data[f.key])){message('Renseignez tous les champs obligatoires.');return}
   const quantity=Number(data.quantity);
   if(group==='elements'&&(!Number.isSafeInteger(quantity)||quantity<1)){message('Saisissez un nombre entier d’éléments supérieur ou égal à 1.');return;}
-  const record={...old,id:mode==='duplicate'?uid():id??uid()};
+  const targetId=firstCommit&&mode==='duplicate'?uid():savedId??uid();
+  const record={...old,id:targetId};
   if(mode==='duplicate')delete record.history;
   if(mode==='version'){record.history=[...(original.history??[]),recordSnapshot(original)];record.revisionDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());}
   if(elementType)record.kind=elementType;
@@ -1748,16 +1758,29 @@ async function openEditor(group,id,category,mode){
    record.terms=p.actions.filter(a=>data['factor-'+a.id]!=='').map(a=>({action:a.id,factor:Number(data['factor-'+a.id])}));
    if(!record.terms.length){message('Saisissez au moins un coefficient.');return}
   }
-  if(group==='elements'&&p.elements.some(r=>r.id!==id&&r.name.toLowerCase()===record.name.toLowerCase())){message('Ce repère existe déjà dans le projet.');return}
+  if(group==='elements'&&p.elements.some(r=>r.id!==targetId&&r.name.toLowerCase()===record.name.toLowerCase())){message('Ce repère existe déjà dans le projet.');return}
+  const signature=JSON.stringify(record);
+  if(signature===lastSignature)return;
   let saved;
-  if(group==='new')saved=persist({...state,active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
-  else saved=changeProject(x=>{if(id&&mode!=='duplicate')x[group][x[group].findIndex(r=>r.id===id)]=record;else x[group].push(record)});
-  if(!saved){message(storageError);return}
-  closeEditor();
-  if(group==='elements'&&embeddedTools[route()]?.kind===record.kind){if(route()!=='atelier-poutres')location.hash=route()+'/'+record.id;return;}
-  if(manualProfile&&!original&&location.hash.endsWith('/new')){location.hash='#profils/isolants-specifiques';return;}
-  if(group==='new'&&route()!=='projet')location.hash='projet';
-  render();
+  if(group==='new'){
+   const existing=state.projects.find(p=>p.id===targetId);
+   saved=persist({...state,active:targetId,projects:existing?state.projects.map(p=>p.id===targetId?{...p,...record}:p):
+    [...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
+  }else saved=changeProject(x=>{
+   const index=x[group].findIndex(r=>r.id===targetId);
+   if(index>=0)x[group][index]=record;else x[group].push(record);
+  });
+  if(!saved){message(storageError);return;}
+  savedId=targetId;firstCommit=false;lastSignature=signature;
+  message('Enregistrement automatique effectué.');
+ }
+ form.onsubmit=e=>{e.preventDefault();commitEditor();};
+ form.oninput=event=>{if(event.target.type!=='file')commitEditor();};
+ form.onchange=event=>{if(event.target.type!=='file')commitEditor();};
+ form.onclick=event=>{
+  const button=event.target.closest('button');
+  if(button?.closest('[data-facade-grid],[data-corner-geometry],#glass-builder,#profile-designer'))
+   queueMicrotask(()=>{if(form.isConnected)commitEditor();});
  };
  $('editor').setAttribute('aria-labelledby','editor-title');
  if(fullPage){$('geometry-page').append(form);$('geometry-page').hidden=false;$('main').hidden=true;window.scrollTo(0,0)}else $('editor').showModal();
@@ -1928,8 +1951,16 @@ $('main').addEventListener('submit',async e=>{
    data.revisionDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());
   }
   Object.assign(p,data);
- })){render();$('project-form').querySelector('[role=status]').textContent='Fiche enregistrée.'}
+ })){output.textContent='Enregistrement automatique effectué.'}
  else output.textContent=storageError;
+});
+$('main').addEventListener('input',event=>{
+ const form=event.target.closest('#project-form,#material-form');
+ if(form&&event.target.type!=='file')form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+});
+$('main').addEventListener('change',event=>{
+ const form=event.target.closest('#project-form,#material-form');
+ if(form&&event.target.type!=='file')form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
 });
 addEventListener('hashchange',()=>{if(!$('geometry-page').hidden){$('editor').append($('edit-form'));$('geometry-page').hidden=true}render()});
 render();

@@ -106,7 +106,7 @@ function headingList(body){
  return entries;
 }
 
-export function projectCoverContent(project={},title=project.name){
+export function projectCoverContent(project={},title){
  const fields=[
   ['number',"N° d’affaire"],['name','Nom du projet'],['date','Date'],
   ['address','Adresse du chantier'],['location','Localité'],['altitude','Altitude du site (m)'],
@@ -118,7 +118,8 @@ export function projectCoverContent(project={},title=project.name){
  const info=fields.map(([key,label])=>'<div><dt>'+esc(label)+'</dt><dd>'+
   esc((key==='date'?date(project[key]):project[key])||'—')+'</dd></div>').join('');
  return '<div class="report-common-cover"><b>SOTTAS SA · STATIQUE</b><h1>'+esc(project.name||title||'Projet')+'</h1>'+
-  image+'<dl class="common-cover-fields">'+info+'</dl><h3>Hypothèses et notes</h3><p>'+esc(project.notes||'—')+'</p></div>';
+  image+'<dl class="common-cover-fields">'+info+'</dl>'+
+  (title?'<h3>Rapport technique</h3><p>'+esc(title)+'</p>':'<h3>Hypothèses et notes</h3><p>'+esc(project.notes||'—')+'</p>')+'</div>';
 }
 
 export const commonCoverStyle='<style>'+

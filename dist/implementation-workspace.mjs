@@ -18,26 +18,32 @@ export function mountImplementation(host,project,page,save){
   return;
  }
  const record=selected??{};
+ const recordId=selected?.id??crypto.randomUUID();
  host.innerHTML='<section class="panel"><a href="'+url+'">'+(transport?'Tous les transports':'Tous les levages')+'</a>'+
   '<h2>Données générales</h2><form><div class="form-grid">'+
   field('number','Numéro',record.number)+field('name','Nom',record.name)+field('location','Chantier / emplacement',record.location)+
   '<label class="field">Commentaires<textarea name="notes">'+esc(record.notes)+'</textarea></label></div>'+
-  '<div class="row"><button class="primary">Enregistrer</button></div><p role="status"></p></form></section>';
+  '<p role="status"></p></form></section>';
  const form=host.querySelector('form');
- form.onsubmit=event=>{
-  event.preventDefault();
+ function persistForm(){
   const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
   const status=form.querySelector('[role=status]');
   if(!values.name){status.textContent='Renseigne le nom de la fiche.';return;}
-  const next={...values,id:selected?.id??crypto.randomUUID()};
-  const updated=selected?records.map(r=>r.id===next.id?next:r):[...records,next];
+  const next={...values,id:recordId};
+  const updated=records.some(r=>r.id===recordId)?records.map(r=>r.id===next.id?next:r):[...records,next];
   if(!save(updated)){status.textContent='Impossible d’enregistrer la fiche.';return;}
   records=updated;
-  if(creating)location.hash=url+'/'+encodeURIComponent(next.id);
-  else status.textContent='Fiche enregistrée.';
- };
- if(selected){
-  const params=new URLSearchParams({module:transport?'transport':'grue',project:project.id,record:selected.id});
+  status.textContent='Enregistrement automatique effectué.';
+  if(creating&&!host.querySelector('iframe')){
+   history.replaceState(history.state,'',url+'/'+encodeURIComponent(recordId));
+   mountModule(recordId);
+  }
+ }
+ form.onsubmit=event=>{event.preventDefault();persistForm();};
+ form.oninput=persistForm;
+ if(selected)mountModule(recordId);
+ function mountModule(id){
+  const params=new URLSearchParams({module:transport?'transport':'grue',project:project.id,record:id});
   host.insertAdjacentHTML('beforeend','<div class="atelier-embed implementation-embed"><iframe '+
    (transport?'id="sottas-transport-frame" scrolling="no" ':'')+'title="'+esc(noun)+'" src="./transport-levage/index.html?'+esc(params.toString())+
    (transport?'#transport':'#levage')+'"></iframe></div>');
