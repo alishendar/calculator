@@ -8,7 +8,7 @@ import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {modes,validModes,factorFor} from './sia260-factors.mjs';
-import {elasticAluminiumBending,elasticSteelResistance} from './sections/resistance.mjs';
+import {aluminiumSectionResistance,elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
@@ -458,7 +458,7 @@ export function mountCalculation(host,project,availableActions,save){
   const resistanceNames=['Nt','Nc','Vy','Vz','Mt','My','Mz'];
   const units=['kN','kN','kN','kN','kN·m','kN·m','kN·m'];
   const members=basis.basis.members;
-  return '<p><strong>SIA 263 · construction en acier.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
+  return '<p><strong>SIA 263 · acier / EN 1999-1-1 · aluminium.</strong> Comparaison élastique à partir du profilé affecté. La traction et la compression se rapportent à la section brute. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+
    broken.map(([c,r])=>'<p>'+esc(c.name+' · '+r.error)+'</p>').join('')+
    '<div class="facade-member-recaps">'+members.map(m=>{
     const {profile:p,error}=profileForBar(m);
@@ -471,11 +471,10 @@ export function mountCalculation(host,project,availableActions,save){
      rigidity;
 
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global. '+(m.post?'+Z suit le montant vers le haut.':'+Y suit la traverse vers la droite.')+'</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
-    const capacity=elasticSteelResistance(p);
+    const steel=elasticSteelResistance(p),aluminium=aluminiumSectionResistance(p);
+    const capacity=steel??aluminium;
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
-    const aluminium=elasticAluminiumBending(p);
-    const bending=simpleBending(m,p,capacity,aluminium,available,printing);
-    if(aluminium)return title('pending')+profilePlots+bending+'</article>';
+    const bending=simpleBending(m,p,steel,aluminium,available,printing);
     if(!capacity)return title('pending')+profilePlots+bending+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
@@ -485,8 +484,9 @@ export function mountCalculation(host,project,availableActions,save){
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
-     broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
-    return title(status)+profilePlots+bending+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
+     capacity.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
+    return title(status)+profilePlots+bending+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
+     (aluminium?'<p>Comparaison élastique par effort. Pour Vy et Vz, renseigner Avy et Avz dans la fiche du profilé.</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
    }).join('')+'</div>';
  }
  const resultState=()=>step===6?'ELS':'ELU';

@@ -52,3 +52,17 @@ export function elasticAluminiumBending(profile){
  const {gammaM}=MATERIAL_GRADES[key];
  return {fy:minimum,fd:minimum/gammaM,gammaM,conditional:true};
 }
+
+export function aluminiumSectionResistance(profile,material=elasticAluminiumBending(profile)){
+ if(!material)return null;
+ const {fd}=material;
+ const section=profile.insulatedStudio;
+ const resistance=(value,factor)=>positive(value)?Number(value)*factor:null;
+ const axial=resistance(profile.aeff??profile.Aeff??profile.area,fd/1e3);
+ return {
+  ...material,Nt:resistance(profile.area,fd/1e3),Nc:axial,
+  Vy:resistance(profile.Avy??profile.avy??section?.sottasSection?.Avy??section?.manual?.Avy,fd/Math.sqrt(3)/1e3),
+  Vz:resistance(profile.Avz??profile.avz??section?.sottasSection?.Avz??section?.manual?.Avz,fd/Math.sqrt(3)/1e3),
+  My:resistance(profile.wy,fd/1e6),Mz:resistance(profile.wz,fd/1e6),Mt:null
+ };
+}

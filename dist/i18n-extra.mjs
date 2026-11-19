@@ -147,4 +147,7 @@ Rotation horizontale|Horizontale Drehung|Giro horizontal|Horizontal rotation
 Inclinaison verticale|Vertikale Neigung|Inclinación vertical|Vertical tilt
 Poids propre · profilés|Eigengewicht · Profile|Peso propio · perfiles|Self-weight · profiles
 Poids propre · remplissages|Eigengewicht · Füllungen|Peso propio · rellenos|Self-weight · infills
+Comparaison élastique par effort. Pour Vy et Vz, renseigner Avy et Avz dans la fiche du profilé.|Elastischer Vergleich je Schnittgrösse. Für Vy und Vz Avy und Avz im Profildatenblatt angeben.|Comparación elástica por esfuerzo. Para Vy y Vz, indique Avy y Avz en la ficha del perfil.|Elastic comparison for each action effect. For Vy and Vz, enter Avy and Avz on the profile sheet.
+Aire de cisaillement Avy (mm²)|Schubfläche Avy (mm²)|Área de cortante Avy (mm²)|Shear area Avy (mm²)
+Aire de cisaillement Avz (mm²)|Schubfläche Avz (mm²)|Área de cortante Avz (mm²)|Shear area Avz (mm²)
 `.trim().split('\n').map(row=>row.split('|'));

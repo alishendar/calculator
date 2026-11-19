@@ -14,7 +14,7 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
  saveRow.className='sottas-profile-save';
  saveRow.append(button,status);
  document.querySelector('.canvas-head').after(saveRow);
- let ready=false;
+ let ready=false,existing=false,saveAgain=false;
  window.addEventListener('message',event=>{
   if(event.source!==window.parent||event.origin!==parentOrigin)return;
   const message=event.data;
@@ -29,6 +29,7 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
   try{
    replace({...getBank(),profiles,activeId});
    ready=true;
+   existing=message.profiles.length>0;
    button.disabled=false;
   }catch(error){status.textContent=error.message;}
  });
@@ -55,6 +56,10 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
    window.parent.postMessage({type:'sottas-profiles-save',profiles},parentOrigin);
   }catch(error){status.textContent=error.message;}
  };
+ window.addEventListener('sottas-profile-model-changed',()=>{
+  if(!ready||!existing)return;
+  if(button.disabled)saveAgain=true;else button.click();
+ });
  window.parent.postMessage({type:'sottas-profiles-ready'},parentOrigin);
  const main=document.querySelector('main');
  const resize=()=>window.parent.postMessage({type:'sottas-profiles-height',height:Math.ceil(main.getBoundingClientRect().bottom+window.scrollY)+8},parentOrigin);
