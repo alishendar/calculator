@@ -51,6 +51,8 @@ Nuance / classe ETA|Werkstoffgüte / ETA-Klasse|Calidad / clase ETA|Grade / ETA 
 Plaque|Blech|Chapa|Plate
 Type de trou|Lochtyp|Tipo de agujero|Hole type
 Rond|Rund|Redondo|Round
+Longueur totale de l’oblong (mm)|Gesamtlänge des Langlochs (mm)|Longitud total de la ranura (mm)|Overall slot length (mm)
+La longueur de l’oblong doit être au moins égale à sa largeur.|Das Langloch muss mindestens so lang wie breit sein.|La ranura debe ser al menos tan larga como ancha.|The slot length must be at least equal to its width.
 Oblong selon X|Langloch in X-Richtung|Ranurado en X|Slot along X
 Oblong selon Y|Langloch in Y-Richtung|Ranurado en Y|Slot along Y
 Les résistances ETA pour les trous oblongs restent à vérifier séparément.|ETA-Widerstände für Langlöcher sind separat nachzuweisen.|Las resistencias ETA para agujeros ranurados se deben comprobar por separado.|Verify ETA resistances for slotted holes separately.
