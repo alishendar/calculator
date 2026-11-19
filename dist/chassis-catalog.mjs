@@ -28,13 +28,15 @@ export const chassisCatalogue = [
   "name": "Chassis B (TV-COM)",
   "dimensions": [
    {
-    "id": "280AA",
-    "reference": 1065.0,
+    "id": "tvcom-height",
+    "reference": 3050,
+    "positions": [2100, 2250, 2400, 2550, 2820, 3050],
     "axis": "vertical"
    },
    {
-    "id": "280F1",
-    "reference": 810.0,
+    "id": "tvcom-width",
+    "reference": 2405,
+    "positions": [1605, 1805, 2005, 2205, 2405],
     "axis": "horizontal"
    }
   ],

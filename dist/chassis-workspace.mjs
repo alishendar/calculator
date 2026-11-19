@@ -58,6 +58,8 @@ export function adjustedChassisView(view,settings){
   path:paths.map(path=>'M'+path.map(point=>point.map(value=>value.toFixed(2)).join(' ')).join('L')).join('')};
 }
 function drawing(view,settings,kind,variableDimensions,translate,layout){
+ const isSchematic=kind.startsWith('schematic-');
+ if(isSchematic)kind=kind.slice('schematic-'.length);
  const shape=adjustedChassisView(view,settings);
  const [x,y,width,height]=shape.viewBox;
  const font=Math.max(width,height)*.027;
@@ -68,14 +70,14 @@ function drawing(view,settings,kind,variableDimensions,translate,layout){
  const quantity=(label,value)=>esc(translate(label))+' '+dimensions.format(value)+' mm';
  const lines=[];
  const tip=font*.35;
- if(positive(length)){
+ if(!isSchematic&&positive(length)){
   const yDim=y+height+gap;
   lines.push('<path d="M'+x+' '+(y+height)+'v'+(gap+tip)+'M'+(x+width)+' '+(y+height)+'v'+(gap+tip)+
    'M'+x+' '+yDim+'h'+width+'" stroke="#1b7789" fill="none" stroke-width="1.2" vector-effect="non-scaling-stroke"/>'+
    '<path d="M'+x+' '+yDim+'l'+tip+' '+(-tip*.4)+'v'+(tip*.8)+'ZM'+(x+width)+' '+yDim+'l'+(-tip)+' '+(-tip*.4)+'v'+(tip*.8)+'Z" fill="#1b7789"/>'+
    '<text x="'+(x+width/2)+'" y="'+(yDim-tip)+'" text-anchor="middle">'+quantity(kind==='side'?'Profondeur':'Longueur',length)+'</text>');
  }
- if(positive(heightValue)){
+ if(!isSchematic&&positive(heightValue)){
   const xDim=x-gap;
   lines.push('<path d="M'+(xDim-tip)+' '+y+'H'+x+'M'+(xDim-tip)+' '+(y+height)+'H'+x+
    'M'+xDim+' '+y+'v'+height+'" stroke="#1b7789" fill="none" stroke-width="1.2" vector-effect="non-scaling-stroke"/>'+
@@ -97,7 +99,8 @@ function drawing(view,settings,kind,variableDimensions,translate,layout){
   const arrow=horizontal?'M0 0h'+length+'m-'+head+' -'+head+'l'+head+' '+head+' -'+head+' '+head:
    'M0 '+length+'V0m-'+head+' '+head+'l'+head+' -'+head+' '+head+' '+head;
   return '<g class="chassis-dimension" data-chassis-grip="'+esc(key)+'" data-axis="'+(horizontal?'x':'y')+'" data-scale="'+scale+
-   '" role="slider" tabindex="0" aria-label="'+esc(translate(horizontal?'Cote horizontale':'Cote verticale'))+'" aria-valuemin="1" aria-valuenow="'+value+
+   '" role="slider" tabindex="0" aria-label="'+esc(translate(horizontal?'Cote horizontale':'Cote verticale'))+
+   '" aria-valuemin="'+(item.positions?.[0]??1)+'" aria-valuemax="'+(item.positions?.at(-1)??Math.max(value,99999))+'" aria-valuenow="'+value+
    '" transform="translate('+xGrip+' '+yGrip+')"><rect x="'+(-head*2)+'" y="'+(-head*2)+'" width="'+(font*9)+'" height="'+(font*2.5)+
    '" fill="transparent"/><path d="'+arrow+'" fill="none" stroke="#a45c18" stroke-width="2" vector-effect="non-scaling-stroke"/>'+
    '<text x="'+(font*2.5)+'" y="'+font+'">'+dimensions.format(value)+' mm</text></g>';
@@ -124,11 +127,11 @@ function drawing(view,settings,kind,variableDimensions,translate,layout){
  const panels=projections.map(([px,py,w,h,side])=>'<rect x="'+px+'" y="'+py+'" width="'+w+'" height="'+h+
   '" fill="'+(side<0?'#ad145733':'#125b9833')+'" stroke="'+(side<0?'#ad1457':'#125b98')+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>').join('');
  return '<svg viewBox="'+[left,top,right-left,bottom-top].join(' ')+'" role="img" aria-label="Tracé du DXF">'+
-  '<path d="'+shape.path+'" fill="none" stroke="#263c48" stroke-width="1" vector-effect="non-scaling-stroke"/>'+
+  '<path d="'+shape.path+'" fill="none" stroke="#263c48" stroke-width="1" '+(isSchematic?'stroke-dasharray="5 4" ':'')+'vector-effect="non-scaling-stroke"/>'+
   panels+shims+guides+'<g fill="#334955" font-size="'+font+'">'+lines.join('')+'</g><g fill="#683916" font-size="'+font+'">'+grips+'</g></svg>';
 }
 
-function measuredEnvelope(plan,settings){
+export function measuredEnvelope(plan,settings){
  if(!plan)return {};
  const {front,side,top}=plan.views;
  const measure=view=>view?adjustedChassisView(view,settings):null;
@@ -174,20 +177,26 @@ export function storageMass({tare,bareMass,included={},quantity},fills){
 export function storageLayout(settings,element){
  const {length,depth,height,thickness,orientation,bearing,clearance,packing,spacing,
   rackWidth,supportHeight,margin}=settings;
- if(![length,depth,height,element?.width,element?.height,thickness].every(positive))return null;
+ if(![element?.width,element?.height,thickness].every(positive))return null;
  const [l,d,h]=placementDimensions(Number(element.width),Number(element.height),Number(thickness),orientation,bearing);
  const nn=nonnegative;
- const L=Number(length),D=Number(depth),H=Number(height),M=nn(margin);
- const x=(L-l)/2,z=nn(supportHeight)+nn(packing),halfRack=nn(rackWidth)/2;
+ const M=nn(margin), z=nn(supportHeight)+nn(packing),halfRack=nn(rackWidth)/2;
+ const quantities=sideCounts(settings);
+ const stacks=quantities.map(n=>n?halfRack+nn(clearance)+n*d+(n-1)*nn(spacing):0);
+ const envelopeKnown=[length,depth,height].every(positive);
+ const L=positive(length)?Number(length):l+2*M;
+ const D=positive(depth)?Number(depth):2*(Math.max(...stacks)+M)||2*d;
+ const H=positive(height)?Number(height):z+h+M;
+ const x=(L-l)/2;
  const boxes=[];
- for(const [side,quantity] of sideCounts(settings).map((quantity,i)=>[i?1:-1,quantity])){
+ for(const [side,quantity] of quantities.map((quantity,i)=>[i?1:-1,quantity])){
   for(let i=0;i<quantity;i++){
    const offset=halfRack+nn(clearance)+i*(d+nn(spacing));
    boxes.push({x,y:D/2+(side<0?-offset-d:offset),z,l,d,h,side});
   }
  }
  const fits=boxes.every(b=>b.x>=M&&b.y>=M&&b.x+b.l+M<=L&&b.y+b.d+M<=D&&b.z+b.h+M<=H);
- return {boxes,fits,length:L,depth:D,height:H,packing:nn(packing),clearance:nn(clearance),spacing:nn(spacing)};
+ return {boxes,fits,envelopeKnown,length:L,depth:D,height:H,packing:nn(packing),clearance:nn(clearance),spacing:nn(spacing)};
 }
 
 function storagePerspective(layout,azimuth,elevation){
@@ -215,10 +224,17 @@ function placementMarkup(layout,plan,settings,translate){
  const tr=value=>esc(translate(value));
  if(!layout)return '<p>'+tr('Sélectionner un élément et renseigner sa profondeur ainsi que les dimensions utiles du châssis.')+'</p>';
  if(!layout.boxes.length)return '<p>'+tr('Choisir au moins un élément sur un côté du châssis.')+'</p>';
- const figures=Object.entries(plan?.views??{}).map(([key,view])=>'<figure><figcaption>'+tr(labels[key])+'</figcaption>'+
-  drawing(view,settings,key,[],translate,layout)+'</figure>').join('');
- const status=layout.fits?'Les éléments tiennent dans l’enveloppe saisie.':'Les éléments dépassent l’enveloppe saisie.';
- return (figures?'<div class="chassis-coted-sheet">'+figures+'</div>':'<p>'+tr('Vues du châssis indisponibles.')+'</p>')+
+ const defaults={top:[layout.length,layout.depth],side:[layout.depth,layout.height],front:[layout.length,layout.height]};
+ const figures=Object.entries(defaults).map(([key,[width,height]])=>{
+  const view=plan?.views[key];
+  const fallback={width,height,viewBox:[0,0,width,height],path:'M0 0H'+width+'V'+height+'H0Z'};
+  const schematic=tr('Vue schématique');
+  return '<figure><figcaption>'+tr(labels[key])+(view?'':' · '+schematic)+'</figcaption>'+
+   drawing(view??fallback,settings,view?key:'schematic-'+key,[],translate,layout)+'</figure>';
+ }).join('');
+ const status=!layout.envelopeKnown?'Renseigner les dimensions manquantes du châssis pour contrôler le placement.':
+  layout.fits?'Les éléments tiennent dans l’enveloppe saisie.':'Les éléments dépassent l’enveloppe saisie.';
+ return '<div class="chassis-coted-sheet">'+figures+'</div>'+
   '<p><span style="color:#ad1457">'+tr('Côté 1')+'</span> · <span style="color:#125b98">'+tr('Côté 2')+'</span></p>'+
   '<p>'+[[layout.clearance,'Espace élément–châssis (mm)'],[layout.packing,'Calage inférieur (mm)'],
    [layout.spacing,'Espace entre éléments (mm)']].map(([value,label])=>tr(label)+' '+dimensions.format(value)).join(' · ')+'</p>'+
@@ -290,7 +306,10 @@ export function mountChassis(host,project,save,translate=s=>s){
   refreshPlacement();
  }
  function changeDimension(key,value){
-  configuration()[key]=Math.max(1,Math.round(value));
+  const dimension=profile().dimensions.find(item=>'variable-'+item.id===key);
+  const positions=dimension?.positions;
+  configuration()[key]=positions?.reduce((best,position)=>Math.abs(position-value)<Math.abs(best-value)?position:best)
+   ??Math.max(1,Math.round(value));
   const input=host.querySelector('[data-chassis-field="'+key+'"]');
   if(input)input.value=configuration()[key];
   drawPlan();
@@ -346,9 +365,10 @@ export function mountChassis(host,project,save,translate=s=>s){
    preview.innerHTML='<svg viewBox="0 0 300 220" role="img" aria-label="Encombrement de l’élément"><rect x="20" y="20" width="'+
     selected.width*ratio+'" height="'+selected.height*ratio+'" fill="#dbe7ec" stroke="#526c7c"/></svg>';
   }
-  preview.insertAdjacentHTML('beforeend','<p>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+' · '+
-   dimensions.format(Number(selected.width)||0)+' × '+dimensions.format(Number(selected.height)||0)+
-   (positive(profileDepth??configuration().thickness)?' × '+dimensions.format(Number(profileDepth??configuration().thickness)):'')+' mm</p>');
+  const sizes=[['Longueur (mm)',selected.width],['Hauteur (mm)',selected.height],
+   ['Profondeur (mm)',profileDepth??configuration().thickness]];
+  preview.insertAdjacentHTML('beforeend','<dl class="chassis-element-sizes">'+sizes.map(([label,value])=>
+   '<div><dt>'+tr(label)+'</dt><dd>'+(positive(value)?dimensions.format(value):'–')+'</dd></div>').join('')+'</dl>');
  }
  function persist(){
   if(project&&!save(settings)&&status())status().textContent=translate('Impossible d’enregistrer la configuration.');
@@ -356,7 +376,7 @@ export function mountChassis(host,project,save,translate=s=>s){
  async function renderPlan(record){
   const stamp=++request,target=host.querySelector('[data-chassis-plan]');
   currentPlan=null;
-  if(!record.plan){refreshPlacement();target.textContent=translate('Mention d’archive. Aucun tracé associé identifié.');return;}
+  if(!record.plan){const envelope=host.querySelector('[data-chassis-envelope]');if(envelope)envelope.open=true;refreshPlacement();target.textContent=translate('Mention d’archive. Aucun tracé associé identifié.');return;}
   try{
    if(!planCache.has(record.plan)){
     const pending=fetch(new URL('./chassis-plans/'+record.plan,import.meta.url)).then(response=>{
@@ -368,6 +388,9 @@ export function mountChassis(host,project,save,translate=s=>s){
    const plan=await planCache.get(record.plan);
    if(stamp!==request||!target.isConnected)return;
    currentPlan=plan;
+   const envelope=host.querySelector('[data-chassis-envelope]');
+   const dimensions=placementSettings();
+   if(envelope&&['length','depth','height'].some(key=>!positive(dimensions[key])))envelope.open=true;
    target.innerHTML='<div class="row">'+Object.keys(labels).filter(key=>key==='plate'||key==='source'||plan.views[key]).map(key=>
     '<button type="button" data-view="'+key+'" aria-pressed="'+(key===view)+'">'+tr(labels[key])+'</button>').join('')+'</div><div data-chassis-drawing></div><p data-chassis-link-note></p>';
    drawPlan();
@@ -386,21 +409,36 @@ export function mountChassis(host,project,save,translate=s=>s){
  function render(){
   const record=profile(),cfg=configuration();
   const list=project?.elements??[];
-  const variables=record.dimensions.map((dimension,i)=>
-   '<div>'+input('variable-'+dimension.id,dimension.axis==='vertical'?'Cote verticale':'Cote horizontale',cfg['variable-'+dimension.id]??dimension.reference,' '+(i+1)+' (mm)')+
-   '<small>'+tr('Référence DXF')+' · '+dimensions.format(dimension.reference)+' mm</small></div>').join('');
-  const envelope=project?'<details><summary>'+tr('Enveloppe utile du châssis')+'</summary><p>'+
+  for(const [key,oldKey,reference] of [['tvcom-height','280AA',1065],['tvcom-width','280F1',810]]){
+   const dimension=record.dimensions.find(item=>item.id===key);
+   const former=cfg['variable-'+oldKey];
+   if(dimension&&positive(former)&&cfg['variable-'+key]==null){
+    const value=dimension.reference+Number(former)-reference;
+    cfg['variable-'+key]=dimension.positions.reduce((a,b)=>Math.abs(b-value)<Math.abs(a-value)?b:a);
+   }
+  }
+  const variables=record.dimensions.map((dimension,i)=>{
+   const key='variable-'+dimension.id,value=cfg[key]??dimension.reference;
+   const label=dimension.axis==='vertical'?'Cote verticale':'Cote horizontale';
+   const number=' '+(i+1)+' (mm)';
+   const control=dimension.positions?'<label class="field">'+tr(label)+number+'<select data-chassis-field="'+key+'">'+
+    dimension.positions.map(position=>option(position,dimensions.format(position),value)).join('')+'</select></label>':
+    input(key,label,value,number);
+   return '<div>'+control+'<small>'+tr(dimension.positions?'Crans du bloc dynamique DXF':'Référence DXF')+
+    ' · '+dimensions.format(dimension.reference)+' mm</small></div>';
+  }).join('');
+  const envelope=project?'<details data-chassis-envelope><summary>'+tr('Enveloppe utile du châssis')+'</summary><p>'+
    tr('Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.')+
    '</p><div class="form-grid">'+[['length','Longueur (mm)'],['depth','Profondeur (mm)'],['height','Hauteur (mm)'],
     ['margin','Marge latérale et haute (mm)']].map(([key,label])=>input(key,label,cfg[key])).join('')+'</div></details>':'';
   host.innerHTML='<section class="panel"><h2>'+tr('Catalogue des châssis internes')+'</h2>'+
    '<div class="form-grid"><label class="field">'+tr('Châssis')+'<select data-chassis>'+chassisCatalogue.map(item=>option(item.id,item.name,record.id)).join('')+'</select></label>'+
-   (project?input('tare','Masse du châssis à vide (kg)',cfg.tare)+
-    '<div class="chassis-element-preview"><strong>'+tr('Aperçu de l’élément sélectionné')+'</strong><div data-chassis-element-preview></div></div>' :'')+
+   (project?input('tare','Masse du châssis à vide (kg)',cfg.tare):'')+
    '</div>'+(project?'<p data-chassis-mass-summary aria-live="polite"></p>':'')+
    '<div class="chassis-plan" data-chassis-plan></div>'+
    (variables?'<h3>'+tr('Cotes variables')+'</h3><p>'+tr('Les cotes du DXF correspondent à la position dessinée. Les plages de réglage ne sont pas cotées.')+'</p><div class="form-grid">'+variables+'</div>':'')+envelope+'</section>'+
    (project?'<section class="panel"><h2>'+tr('Données de l’élément')+'</h2>'+
+    '<div class="chassis-element-layout"><div class="chassis-element-preview" data-chassis-element-preview></div><div>'+
     '<label class="field">'+tr('Élément du projet')+'<select data-chassis-element>'+option('','—',cfg.element??'')+
     list.map(item=>option(item.id,[item.name,item.elementName].filter(Boolean).join(' · '),cfg.element)).join('')+'</select></label>'+
     '<div class="form-grid">'+[['length','Longueur (mm)'],['height','Hauteur (mm)']].map(([key,label])=>
@@ -417,7 +455,7 @@ export function mountChassis(host,project,save,translate=s=>s){
     ['frontCount','backCount'].map((key,i)=>'<label class="field">'+tr(i?'Côté 2':'Côté 1')+
       '<select data-chassis-choice="'+key+'"'+(i&&cfg.symmetry==='mirror'?' disabled':'')+'>'+
       [0,1,2,3].map(n=>option(n,String(n),i&&cfg.symmetry==='mirror'?cfg.frontCount??1:cfg[key]??(i?0:1))).join('')+'</select></label>').join('')+
-    '</div><div data-chassis-fill-masses></div><p data-chassis-status role="status"></p></section>'+
+    '</div><div data-chassis-fill-masses></div></div></div><p data-chassis-status role="status"></p></section>'+
     '<section class="panel"><h2>'+tr('Placement schématique')+'</h2><div data-chassis-placement></div>'+
     '<details><summary>'+tr('Vue 3D')+'</summary><div class="row"><label class="field">'+tr('Rotation horizontale')+
     '<input type="range" data-chassis-angle min="-180" max="180" value="'+azimuth+'"></label>'+
@@ -430,7 +468,16 @@ export function mountChassis(host,project,save,translate=s=>s){
  host.onclick=event=>{const button=event.target.closest('[data-view]');if(button){view=button.dataset.view;renderPlan(profile());}};
  host.onchange=event=>{
   const input=event.target;
-  if(input.hasAttribute('data-chassis')){settings.chassis=input.value;view='plate';persist();render();return;}
+  if(input.hasAttribute('data-chassis')){
+   const selected=configuration();
+   settings.chassis=input.value;
+   const next=configuration();
+   if(next.element==null&&selected.element){
+    next.element=selected.element;
+    next.thickness=selected.thickness;
+   }
+   view='plate';persist();render();return;
+  }
   if(input.hasAttribute('data-chassis-element')){
    configuration().element=input.value;
    delete configuration().thickness;delete configuration().bearing;
@@ -449,7 +496,7 @@ export function mountChassis(host,project,save,translate=s=>s){
    const record=massSettings();
    (record.included??={})[input.dataset.chassisFill]=input.checked;
   }
-  else if(input.dataset.chassisField)configuration()[input.dataset.chassisField]=input.value===''?null:input.valueAsNumber;
+  else if(input.dataset.chassisField)configuration()[input.dataset.chassisField]=input.value===''?null:Number(input.value);
   else return;
   if(input.dataset.chassisField==='thickness')refreshElement();
   persist();
@@ -480,7 +527,11 @@ export function mountChassis(host,project,save,translate=s=>s){
   if(!grip||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
   event.preventDefault();
   const key=grip.dataset.chassisGrip,delta=['ArrowUp','ArrowRight'].includes(event.key)?1:-1;
-  changeDimension(key,Number(grip.getAttribute('aria-valuenow'))+delta*(event.shiftKey?100:10));
+  const current=Number(grip.getAttribute('aria-valuenow'));
+  const positions=profile().dimensions.find(item=>'variable-'+item.id===key)?.positions;
+  const next=positions?(delta>0?positions.find(value=>value>current):positions.findLast(value=>value<current)):current+delta*(event.shiftKey?100:10);
+  if(next==null)return;
+  changeDimension(key,next);
   host.querySelector('[data-chassis-grip="'+key+'"]')?.focus();
   persist();
  };
