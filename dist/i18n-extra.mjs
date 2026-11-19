@@ -224,4 +224,8 @@ Index indisponible.|Index nicht verfügbar.|Índice no disponible.|Index unavail
 Tous les éléments à contrôler|Alle zu prüfenden Elemente|Todos los elementos que se deben comprobar|All elements to check
 Pour certaines cotes, la poignée ajuste la valeur. Le tracé attend une ligne de rallongement associée.|Bei einigen Massen ändert der Griff den Wert. Die Zeichnung benötigt eine zugeordnete Verlängerungslinie.|Para algunas cotas, el tirador cambia el valor. El dibujo requiere una línea de extensión asociada.|For some dimensions the handle changes the value. The drawing requires an associated extension line.
 Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.|Die DXF-Masse sind Aussenmasse. Vor dem Vergleich an den gemessenen Nutzraum anpassen.|Las dimensiones DXF son exteriores. Ajústelas al espacio útil medido antes de comparar la colocación.|DXF dimensions are external. Adjust them to the measured usable space before comparing placement.
+Lire l’article|Artikel lesen|Leer el artículo|Read article
+Lire le texte de la page|Seitentext lesen|Leer el texto de la página|Read page text
+Chargement du texte…|Text wird geladen…|Cargando el texto…|Loading text…
+Texte reconnu par OCR. Les tableaux et les formules peuvent être incomplets.|OCR-Text. Tabellen und Formeln können unvollständig sein.|Texto reconocido por OCR. Las tablas y las fórmulas pueden estar incompletas.|OCR text. Tables and formulas may be incomplete.
 `.trim().split('\n').map(row=>row.split('|'));

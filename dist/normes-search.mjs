@@ -74,3 +74,24 @@ export function passageExcerpt(text,question,limit=360){
  const stop=start+limit<text.length?text.lastIndexOf(' ',start+limit):text.length;
  return (start?'… ':'')+text.slice(start,Math.max(start+1,stop))+(stop<text.length?' …':'');
 }
+
+export function normArticle(passages,index){
+ const match=passages[index];
+ if(!match)return null;
+ const section=value=>normalizeNormText(value).match(/^(\d+(?:\.\d+)*|annexe [a-z])(?=\s|$)/)?.[1];
+ const selected=section(match.chapter);
+ const belongs=passage=>{
+  if(!selected)return passage.page===match.page;
+  const code=section(passage.chapter);
+  return code===selected||Boolean(code?.startsWith(selected+'.'));
+ };
+ let first=index,last=index;
+ while(first>0&&belongs(passages[first-1]))first--;
+ while(last+1<passages.length&&belongs(passages[last+1]))last++;
+ const pages=[];
+ for(const {page,text} of passages.slice(first,last+1)){
+  if(pages.at(-1)?.number!==page)pages.push({number:page,paragraphs:[]});
+  pages.at(-1).paragraphs.push(text);
+ }
+ return {chapter:selected?match.chapter:'',pages};
+}
