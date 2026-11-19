@@ -1,4 +1,4 @@
-import {connectedSection} from '../profile-studio/connection-models.js';
+import {sottasConnectedSection} from '../profile-studio/connection-models.js';
 import {MATERIAL_GRADES} from '../profile-studio/material-grades.js';
 import {inside,properties} from './geometry.js';
 import {previewFromDxf} from './preview.mjs';
@@ -44,11 +44,11 @@ export function profileFromStudio({id,section,geometry,properties},old){
 
 export function profileAtMemberLength(profile,lengthMm){
  const section=profile?.insulatedStudio,mode=section?.sottasReportMode;
- if(!['en','mbu'].includes(mode))return profile;
- const method=mode==='en'?'EN 14024':'MBU';
+ if(!['rigid','rate','en','mbu'].includes(mode))return profile;
+ const method={rigid:'Rigide',rate:'Rigidité à choix',en:'EN 14024',mbu:'MBU'}[mode];
  if(!Number.isFinite(lengthMm)||lengthMm<=0)throw Error(method+' · longueur de barre invalide.');
- const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
+ const r=sottasConnectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
  if(r.issues.length)throw Error(method+' · '+r.issues.join(' '));
  return {...profile,E:section.mechanics.E,area:r.A,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:r.Wz,
-  calculatedConnection:{method,lengthMm,warnings:r.warnings??[]}};
+  calculatedConnection:{method,lengthMm,warnings:(r.warnings??[]).filter(warning=>!warning.startsWith('Le Wy de la feuille MBU'))}};
 }

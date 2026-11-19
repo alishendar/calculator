@@ -1,5 +1,5 @@
 import {geometricSection} from './statics.js';
-import {connectedSection,profileThumbnail} from './connection-models.js';
+import {sectionModulusY,connectedSection,profileThumbnail} from './connection-models.js';
 import {materialGrade,MATERIAL_GRADES} from './material-grades.js';
 import {sectionDimensions} from './section-dimensions.js';
 import {mbuCalculationHtml,bindMbuWorksheetControls} from './mbu-worksheet-view.js';
@@ -98,9 +98,8 @@ if(comparison.isConnected){
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
 
   const comparable=['rigid','rate','en','mbu'].includes(mode);
-  const zExtreme=comparable&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
   const yExtreme=comparable&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
-  const indicativeValues={Wy:zExtreme>0?r.Iy/zExtreme:null,Wz:yExtreme>0?r.Iz/yExtreme:null};
+  const indicativeValues={Wy:sectionModulusY(r),Wz:yExtreme>0?r.Iz/yExtreme:null};
   return '<article class="sottas-model-card"><h3 id="sottas-model-'+mode+'">'+title+'</h3><button type="button" data-sottas-model="'+mode+'" aria-labelledby="sottas-model-'+mode+'" aria-pressed="'+(selected===mode)+'"></button>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
    const indicative=comparable&&Object.hasOwn(indicativeValues,key);
    return '<div><dt>'+(indicative?key+' comparatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';

@@ -27,6 +27,17 @@ export function connectedSection(section,L=section.mechanics?.L){if(!section.zon
  }
  return {issues:['Modèle de connexion inconnu.']};
 }
+export function sectionModulusY(section){
+ const z=Math.max(section.bounds?.zmax-section.cz,section.cz-section.bounds?.zmin);
+ return Number.isFinite(z)&&z>0&&Number.isFinite(section.Iy)&&section.Iy>0?section.Iy/z:null;
+}
+
+export function sottasConnectedSection(section,length){
+ const result=connectedSection(section,length);
+ if(result.issues.length||!result.bounds)return result;
+ return {...result,Wy:sectionModulusY(result)};
+}
+
 export function profileThumbnail(section){
  if(section.steelPreview&&/^data:image\/svg\+xml;charset=utf-8,%3Csvg/i.test(section.steelPreview))return `<img class="profile-thumb" src="${section.steelPreview}" alt="Section acier C5 schématique">`;
  if(section.catalog?.thumbnail)return `<img class="profile-thumb" src="${section.catalog.thumbnail}" alt="Coupe fabricant">`;

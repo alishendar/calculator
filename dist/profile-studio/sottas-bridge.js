@@ -1,4 +1,4 @@
-import {connectedSection} from './connection-models.js';
+import {sottasConnectedSection} from './connection-models.js';
 import {geometricSection} from './statics.js';
 
 export function connectProjectLibrary({api,getBank,replace,blank,sync}){
@@ -44,9 +44,9 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
     const mode=section.sottasReportMode??(section.sottasUseConnection?section.connectionModel?.mode:'');
     if(mode){
      if(!geometry)throw Error(section.name+' · importez ou dessinez une section.');
-     const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}});
+     const r=sottasConnectedSection({...section,connectionModel:{...section.connectionModel,mode}});
      if(r.issues.length)throw Error(section.name+' · '+r.issues.join(' '));
-     properties={...properties,E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:mode==='rate'&&r.eta!==1?null:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
+     properties={...properties,E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
      if(['en','mbu'].includes(mode))Object.assign(properties,{iy:null,iz:null,iyz:null,wy:null,wz:null});
     }
     return {id,section,geometry:geometry?{area:geometry.A,mass:geometry.mass}:null,properties};
