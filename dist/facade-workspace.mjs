@@ -462,7 +462,7 @@ export function mountCalculation(host,project,availableActions,save){
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':indicative?indicative:broken.length?'Partiel':'Dans la limite'];
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
-     capacity.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
+     broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
     return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
      (aluminium?.conditional?'<p>Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.</p>':'')+
      (aluminium?.dxfShearAxes.length?'<p>Les aires de cisaillement DXF sont estimées d’après les parois parallèles à chaque axe.</p>':'')+

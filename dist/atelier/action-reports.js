@@ -51,3 +51,28 @@ function fitLoadSummary(){
   if(available>0&&content.scrollHeight>available)content.style.transform='scaleY('+available/content.scrollHeight+')';
  } finally {measuring?.remove('measuring-summary');}
 }
+
+const actionReportModule=new URL('../facade-report.mjs',document.currentScript.src);
+const actionOpeningModule=new URL('../report-opening.mjs',document.currentScript.src);
+
+function printPreparedActionReport(){
+ const summary=state.tab==='summary';
+ const all=summary&&printAllLoads;
+ const columns=[...document.querySelectorAll('.summary-print-sheet .summary-column')];
+ const source=$('action-print')?.innerHTML||$('app')?.innerHTML||'';
+ const details=$('all-load-reports')?.innerHTML??'';
+ const title=summary?(all?'Actions SIA 261 · Note de calcul':'Résumé des charges'):'Actions SIA 261 · '+({wind:'Vent',snow:'Neige',dead:'Poids propre',use:'Exploitation',seismic:'Séisme',railing:'Garde-corps'}[state.tab]??state.tab);
+ const contents=document.createElement('template');
+ contents.innerHTML=(summary&&columns.length?columns.map(el=>'<section>'+el.innerHTML+'</section>').join(''):source)+(all?details:'');
+ contents.content.querySelectorAll('button,script,dialog,.summary-print-heading,details:has(> summary:empty)').forEach(el=>el.remove());
+ for(const field of contents.content.querySelectorAll('input,select,textarea')){
+  const val=field.type==='checkbox'?(field.checked?'✓':'—'):field.tagName==='SELECT'?field.selectedOptions[0]?.textContent:field.value;
+  field.replaceWith(document.createTextNode(val||'—'));
+ }
+ contents.content.querySelectorAll('details').forEach(el=>{el.open=true;});
+ if(!contents.content.querySelector('h2'))contents.innerHTML='<h2>'+esc(title)+'</h2>'+contents.innerHTML;
+ Promise.all([import(actionReportModule.href),import(actionOpeningModule.href)]).then(([{printReport},{localReportContext}])=>{
+  const {project}=localReportContext();
+  printReport(project,title,contents.innerHTML,{showMeta:false});
+ }).catch(error=>alert('Impression interrompue. '+error.message));
+}

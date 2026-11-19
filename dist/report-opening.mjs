@@ -1,5 +1,4 @@
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today=()=>new Intl.DateTimeFormat('fr-CH',{timeZone:'Europe/Zurich',dateStyle:'long'}).format(new Date());
 const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value.split('-').reverse().join('.'):value;
 const fields=[['name','Repère'],['elementName','Désignation'],['width','Largeur'],['height','Hauteur'],['orientation','Orientation'],['profile','Profilé'],['secondary','Profilé secondaire'],['fill','Remplissage'],['grid','Trame'],['facade','Géométrie de façade et attaches'],['corner','Géométrie de l’angle'],['notes','Hypothèses et remarques']];
 export function revisionRows(project={},record){
@@ -107,21 +106,35 @@ function headingList(body){
  return entries;
 }
 
+export function projectCoverContent(project={},title=project.name){
+ const fields=[
+  ['number',"N° d’affaire"],['name','Nom du projet'],['date','Date'],
+  ['address','Adresse du chantier'],['location','Localité'],['altitude','Altitude du site (m)'],
+  ['client',"Maître d’ouvrage"],['engineer','Ingénieur façade'],['projectManager','Chef de projet'],
+  ['revisionNotes','Modifications de la révision'],['buildingType','Type de bâtiment'],['author',"Auteur de l’étude"]
+ ];
+ const image=/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(project.coverImage??'')?
+  '<figure class="common-cover-image"><img src="'+esc(project.coverImage)+'" alt="Image du projet"></figure>':'';
+ const info=fields.map(([key,label])=>'<div><dt>'+esc(label)+'</dt><dd>'+
+  esc((key==='date'?date(project[key]):project[key])||'—')+'</dd></div>').join('');
+ return '<div class="report-common-cover"><b>SOTTAS SA · STATIQUE</b><h1>'+esc(project.name||title||'Projet')+'</h1>'+
+  image+'<dl class="common-cover-fields">'+info+'</dl><h3>Hypothèses et notes</h3><p>'+esc(project.notes||'—')+'</p></div>';
+}
+
+export const commonCoverStyle='<style>'+
+ '.report-common-cover h1{font-size:21pt;color:#172d35;border-bottom:3px solid #bc1327;padding-bottom:3mm;margin:5mm 0}'+
+ '.report-common-cover .common-cover-image{margin:4mm auto;text-align:center}.report-common-cover .common-cover-image img{display:block;max-width:100%;max-height:115mm;object-fit:contain;margin:auto}'+
+ '.common-cover-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 6mm;margin:0}.common-cover-fields>div{border-top:1px solid #cbd5da;padding:2mm 0;break-inside:avoid}.common-cover-fields dt{font-size:8pt;color:#506770}.common-cover-fields dd{margin:1mm 0 0;font-weight:bold;overflow-wrap:anywhere}.report-common-cover p{white-space:pre-wrap;overflow-wrap:anywhere}.report-common-cover h3{font-size:11pt;margin-bottom:2mm}'+
+ '</style>';
+
 export function reportOpening(project={},title,record,entries=[]){
  const r=revisionRows(project,record);
  const rows=r.slice(-10);
- const info=[['N° d’affaire',project.number],['Nom de l’affaire',project.name],['Adresse du chantier',project.address],
-  ['Localité',project.location],['Maître d’ouvrage',project.client],['Ingénieur / bureau',project.engineer],
-  ['Auteur de l’étude',project.author],['Date du projet',date(project.date)],['Date du rapport',today()],
-  ['Révision',project.revision||'00'],['Version de l’élément',record?'V'+((record.history?.length??0)+1):'']];
- const image=/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(project.coverImage??'')?'<figure><img src="'+esc(project.coverImage)+'" alt="Image du projet"></figure>':'';
- const head='<div class="report-front-head">SOTTAS SA · '+esc(title)+'</div>';
+ const head='<div class="report-front-head">SOTTAS SA · Statique</div>';
  const revisionTable=rows=>'<table><thead><tr><th>Révision / version</th><th>Date</th><th>Modifications</th></tr></thead><tbody>'+
   rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const front='<div class="report-opening report-print-only"><section class="report-front-page">'+
-  '<div class="report-front-head">SOTTAS SA · Constructions métalliques</div><h1>'+esc(title)+'</h1><div class="report-cover-grid">'+
-  '<div class="report-company">SOTTAS SA<br>Rue de l’Industrie 30<br>CH-1630 Bulle</div><dl class="report-cover-data">'+
-  info.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></div>'+image+'</section>'+
+  projectCoverContent(project,title)+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Vérification et révisions</h2>'+revisionTable(rows)+(r.length>rows.length?'<p>Versions antérieures dans l’historique en fin de rapport.</p>':'')+'</section>'+
   '<section class="report-front-page">'+head+'<h2>Sommaire</h2>'+(entries.length?'<ol class="report-toc">'+entries.map(e=>
    '<li class="'+(e.level===3?'sub':e.level===4?'sub2':'')+'"><a href="#'+esc(e.anchor)+'">'+esc(e.number)+' · '+esc(e.text)+'</a>'+'<span class="report-toc-page" data-report-page-for="'+esc(e.anchor)+'">'+esc(e.page??'')+'</span>'+'</li>').join('')+
@@ -133,7 +146,7 @@ export function openReportContent(container,project,title,record){
  formatReportLoads(container);
  const entries=headingList(container);
  const {front,archive}=reportOpening(project,title,record,entries);
- return {front:reportOpeningStyle+front,archive};
+ return {front:reportOpeningStyle+commonCoverStyle+front,archive};
 }
 
 export function installReportOpening(container,project,title,record,node=container){
@@ -141,9 +154,10 @@ export function installReportOpening(container,project,title,record,node=contain
  const result=openReportContent(container,project,title,record);
  const template=document.createElement('template');
  template.innerHTML=result.front+result.archive;
- const [style,front,archive]=template.content.children;
- style.dataset.reportOpeningStyle='';
- node.prepend(style,front);
+ const parts=[...template.content.children];
+ for(const style of parts.filter(el=>el.tagName==='STYLE'))style.dataset.reportOpeningStyle='';
+ const archive=parts.find(el=>el.id==='report-revision-archive');
+ node.prepend(...parts.filter(el=>el!==archive));
  if(archive)node.append(archive);
 }
 
