@@ -428,29 +428,6 @@ export function mountCalculation(host,project,availableActions,save){
   try{return {profile:profileAtMemberLength(profile,(member.end-member.start)*1000)};}
   catch(error){return {profile,error:error.message};}
  }
- function simpleBending(member,profile,steel,aluminium,available,printing){
-  const {iy,wy,E}=profile??{};
-  if(![iy,wy,E].every(value=>Number.isFinite(Number(value))&&Number(value)>0))return '';
-  const signature=JSON.stringify([member.ref,member.start,member.end,member.rotation,profile.material,iy,wy,E]);
-  const saved=study().simpleBending?.[member.id];
-  const input=saved?.signature===signature?saved:{};
-  const moments=available.filter(({e})=>Number.isFinite(e[4])).map(({c,e})=>({case:c.name,value:Math.abs(e[4])}));
-  const critical=moments.reduce((a,b)=>!a||b.value>a.value?b:a,null);
-  const moment=critical?.value??input.moment;
-  const fd=steel?.fd??aluminium?.fd??input.fd;
-  const resistance=fd>0?wy*fd/1e6:null;
-  const stress=Number.isFinite(moment)?moment*1e6/wy:null;
-  const ratio=stress!==null&&fd>0?stress/fd:null;
-  const field=(key,label,value)=>'<label class="field">'+label+num(value,'min="'+(key==='fd'?'0.000001':'0')+'" data-simple-bending="'+key+'"')+'</label>';
-  return '<section data-bending-member="'+esc(member.id)+'" data-bending-signature="'+esc(signature)+'"><h4>Flexion simple autour de y</h4>'+
-   '<p>Charge centrée dans le plan de flexion retenu. Comparaison élastique de la contrainte My / Wy.</p>'+
-   (printing?'':(critical?'':field('moment','Moment ELU saisi My (kN·m)',input.moment))+(steel||aluminium?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
-   (aluminium?'<p>EN 1999-1-1 · f₀ = '+fmt(aluminium.fy)+' MPa · γM1 = '+fmt(aluminium.gammaM)+'</p>':'')+
-   (aluminium?.conditional?'<p>Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.</p>':'')+
-   table(['Iy (mm⁴)','Wy (mm³)','EIy (kN·m²)','My,Ed (kN·m)','Cas ELU','Contrainte (MPa)','Résistance de calcul (MPa)','My,Rd (kN·m)','Ed / Rd'],
-    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),critical?esc(critical.case):input.moment!=null?'Saisie manuelle':'—',fmt(stress),fmt(fd),fmt(resistance),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
-   '</section>';
- }
  function checks(basis,printing=false){
   if(!count('ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
   const cases=study().cases.filter(c=>c.state==='ELU').map(c=>[c,run(c,basis)]);
@@ -474,19 +451,20 @@ export function mountCalculation(host,project,availableActions,save){
     const steel=elasticSteelResistance(p),aluminium=aluminiumSectionResistance(p);
     const capacity=steel??aluminium;
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
-    const bending=simpleBending(m,p,steel,aluminium,available,printing);
-    if(!capacity)return title('pending')+profilePlots+bending+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
+    if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
      const critical=demands.reduce((a,v)=>!a||v.d>a.d?v:a,null);
      const rd=capacity[n];
      const ratio=critical&&rd>0?critical.d/rd:null;
-     return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':broken.length?'Partiel':'Dans la limite'];
+     const indicative=capacity.grossShearAxes?.includes(n)&&critical?.d>1e-9;
+     return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':indicative?'Indicatif · aire totale':broken.length?'Partiel':'Dans la limite'];
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
      capacity.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
-    return title(status)+profilePlots+bending+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
-     (aluminium?'<p>Comparaison élastique par effort. Pour Vy et Vz, renseigner Avy et Avz dans la fiche du profilé.</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
+    return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
+     (aluminium?.conditional?'<p>Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.</p>':'')+
+     (aluminium?.grossShearAxes.length?'<p>Cisaillement indicatif sur aire totale en l’absence de l’aire de cisaillement dans la direction concernée.</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
    }).join('')+'</div>';
  }
  const resultState=()=>step===6?'ELS':'ELU';
@@ -612,13 +590,6 @@ export function mountCalculation(host,project,availableActions,save){
  };
  host.onchange=e=>{
   const t=e.target,s=study();
-  if(t.hasAttribute('data-simple-bending')){
-   const {bendingMember,bendingSignature}=t.closest('[data-bending-member]').dataset;
-   const entries=s.simpleBending??={};
-   if(entries[bendingMember]?.signature!==bendingSignature)entries[bendingMember]={signature:bendingSignature};
-   entries[bendingMember][t.dataset.simpleBending]=t.value!==''&&t.validity.valid?t.valueAsNumber:null;
-   persist();render();return;
-  }
   if(t.hasAttribute('data-facade')){
    id=t.value;changeElement();persist();render();return;
   }

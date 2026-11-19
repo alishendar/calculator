@@ -59,10 +59,14 @@ export function aluminiumSectionResistance(profile,material=elasticAluminiumBend
  const section=profile.insulatedStudio;
  const resistance=(value,factor)=>positive(value)?Number(value)*factor:null;
  const axial=resistance(profile.aeff??profile.Aeff??profile.area,fd/1e3);
+ const shearFactor=fd/Math.sqrt(3)/1e3;
+ const grossShear=resistance(profile.area,shearFactor);
+ const vy=resistance(profile.Avy??profile.avy??section?.sottasSection?.Avy??section?.manual?.Avy,shearFactor);
+ const vz=resistance(profile.Avz??profile.avz??section?.sottasSection?.Avz??section?.manual?.Avz,shearFactor);
  return {
   ...material,Nt:resistance(profile.area,fd/1e3),Nc:axial,
-  Vy:resistance(profile.Avy??profile.avy??section?.sottasSection?.Avy??section?.manual?.Avy,fd/Math.sqrt(3)/1e3),
-  Vz:resistance(profile.Avz??profile.avz??section?.sottasSection?.Avz??section?.manual?.Avz,fd/Math.sqrt(3)/1e3),
+  Vy:vy??grossShear,Vz:vz??grossShear,
+  grossShearAxes:grossShear?['Vy','Vz'].filter(axis=>!(axis==='Vy'?vy:vz)):[],
   My:resistance(profile.wy,fd/1e6),Mz:resistance(profile.wz,fd/1e6),Mt:null
  };
 }

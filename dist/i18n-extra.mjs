@@ -152,4 +152,6 @@ Aire de cisaillement Avy (mm²)|Schubfläche Avy (mm²)|Área de cortante Avy (m
 Aire de cisaillement Avz (mm²)|Schubfläche Avz (mm²)|Área de cortante Avz (mm²)|Shear area Avz (mm²)
 Wy utilisé : Iy/z|Verwendetes Wy: Iy/z|Wy utilizado: Iy/z|Wy used: Iy/z
 Le Wy de la feuille MBU dépasse le Wy rigide ou est indéfini. Le contrôle de façade utilise alors le Wy de comparaison Iy/z.|Das Wy aus dem MBU-Blatt ist grösser als das Wy des starren Verbunds oder undefiniert. Der Fassadennachweis verwendet dann das Vergleichs-Wy Iy/z.|El Wy de la hoja MBU supera el Wy de la unión rígida o está indefinido. La comprobación de fachada utiliza entonces el Wy de comparación Iy/z.|The MBU worksheet Wy exceeds the rigid-section Wy or is undefined. The façade check then uses the comparison Wy Iy/z.
+Indicatif · aire totale|Richtwert · Bruttofläche|Orientativo · área bruta|Indicative · gross area
+Cisaillement indicatif sur aire totale en l’absence de l’aire de cisaillement dans la direction concernée.|Richtwert für Querkraft auf Basis der Bruttofläche, wenn die Schubfläche in der betreffenden Richtung fehlt.|Cortante orientativo sobre el área bruta cuando falta el área de cortante en la dirección correspondiente.|Indicative shear based on gross area when the shear area for the relevant direction is missing.
 `.trim().split('\n').map(row=>row.split('|'));
