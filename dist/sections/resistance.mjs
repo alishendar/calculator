@@ -29,20 +29,25 @@ export function elasticAluminiumBending(profile){
  const keyFor=value=>String(value??'').toUpperCase().replace(/^EN\s*AW[\s-]*/,'').replace(/[^A-Z0-9]/g,'');
  const key=[profile?.grade,profile?.material].map(keyFor).find(key=>MATERIAL_GRADES[key]?.family==='aluminium');
  const specs=zoneSpecs.length?zoneSpecs:section?.materialSpec?[section.materialSpec]:[];
+ const partial6060=key==='6060T66'&&specs.every(spec=>
+  (!spec.grade||keyFor(spec.grade)===key)&&!spec.welded&&!spec.certificate&&
+  (!spec.form||spec.form==='EP')&&(!(Number(spec.thickness)>0)||Number(spec.thickness)<=25));
  if(specs.length){
-  if(zoneSpecs.length&&zoneSpecs.length!==zones.length)return null;
-  const grades=specs.map(spec=>materialGrade(spec.grade,spec));
-  if(grades.some(grade=>!grade.valid||grade.family!=='aluminium'||!positive(grade.fy)))return null;
-  const governing=grades.reduce((a,b)=>b.fy/b.gammaM<a.fy/a.gammaM?b:a);
-  return {fy:governing.fy,fd:governing.fy/governing.gammaM,gammaM:governing.gammaM,conditional:false};
+  const grades=specs.map(spec=>materialGrade(keyFor(spec.grade)||key,spec));
+  const complete=!zoneSpecs.length||zoneSpecs.length===zones.length;
+  if(complete&&grades.every(grade=>grade.valid&&grade.family==='aluminium'&&positive(grade.fy))){
+   const governing=grades.reduce((a,b)=>b.fy/b.gammaM<a.fy/a.gammaM?b:a);
+   return {fy:governing.fy,fd:governing.fy/governing.gammaM,gammaM:governing.gammaM,conditional:false};
+  }
+  if(!partial6060)return null;
  }
  if(key!=='6060T66')return null;
  const thickness=profile.thickness;
- if(thickness!=null&&thickness!==''){
+ if(!specs.length&&positive(thickness)){
   const grade=materialGrade(key,{form:'EP',thickness,welded:profile.welded});
   return grade.valid?{fy:grade.fy,fd:grade.fy/grade.gammaM,gammaM:grade.gammaM,conditional:false}:null;
  }
- if(profile.welded)return null;
+ if(profile.welded||Number(thickness)>25)return null;
  const minimum=Math.min(...ALUMINIUM_STRENGTHS.filter(row=>row.grade===key&&row.forms.includes('EP')).map(row=>row.fo));
  const {gammaM}=MATERIAL_GRADES[key];
  return {fy:minimum,fd:minimum/gammaM,gammaM,conditional:true};

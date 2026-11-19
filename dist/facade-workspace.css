@@ -75,3 +75,13 @@
 .bolt-position-table table{width:100%;min-width:24rem}
 .bolt-position-table :is(input,select){width:100%;min-width:4.5rem}
 .bolt-position-table select{min-width:9rem}
+
+.facade-effort-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.facade-effort-card{min-width:0;break-inside:avoid}
+.facade-effort-card h4{margin:0 0 .35rem}
+.facade-effort-grid .facade-3d{display:block;width:100%;max-width:none}
+.facade-load-legend{display:flex;flex-wrap:wrap;gap:.35rem 1rem;list-style:none;padding:0}
+.facade-load-legend li{display:flex;align-items:center;gap:.4rem}
+.facade-load-legend span{display:inline-block;width:1rem;height:.2rem}
+@media(max-width:900px){.facade-effort-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.facade-effort-grid{grid-template-columns:1fr}}

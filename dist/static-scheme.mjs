@@ -3,7 +3,7 @@ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
 const path=(d,color,width=1)=>'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
 const text=(x,y,label,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+escape(label)+'</text>';
 
-export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false,memberPost=false}){
+export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false,memberPost=false,compactLoads=false}){
  if(!(length>0))return '';
  const left=245,right=690,rowHeight=30;
  const vector=load=>{
@@ -35,7 +35,7 @@ export function staticScheme({length,stations,loads,formatLength,loadsOnMember=f
    const [dx,dy]=vector(load),side=loadSide(load);
    if(!dx&&!dy)continue;
    const y=axisY+side*(18+24*lanes[Number(side>0)]++);
-   const color=palette[load.axis]??'#a64d34';
+   const color=load.color??palette[load.axis]??'#a64d34';
    const points=to==null?[from]:[from,(from+to)/2,to];
    const axial=dy===0;
    const tailX=u=>u-dx*(axial?15:Math.min(125,Math.abs((axisY-y)/dy)));
@@ -47,7 +47,7 @@ export function staticScheme({length,stations,loads,formatLength,loadsOnMember=f
    const labelY=y-3;
    const limits=formatLength(load.position)+(load.end==null?'':' à '+formatLength(load.end));
    content+='<g><title>'+escape(load.label+' · '+limits)+'</title>'+
-    '<g fill="'+color+'">'+text(8,labelY,load.label)+text(8,labelY+12,limits)+'</g>'+
+    (compactLoads?'':'<g fill="'+color+'">'+text(8,labelY,load.label)+text(8,labelY+12,limits)+'</g>')+
     (to==null?'':axial?path('M'+from+' '+y+'v-5H'+to+'v5',color):path('M'+tailX(from)+' '+y+'H'+tailX(to),color))+
     points.map(arrow).join('')+'</g>';
   }

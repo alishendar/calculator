@@ -23,12 +23,19 @@ const button=(text,attr)=>'<button type="button" '+attr+'>'+text+'</button>';
 const section=(title,html)=>'<h2>'+title+'</h2>'+html;
 
 const diagramLegend='<p class="muted">X, Y, Z en noir · repère global. x, y, z en rouge · repères locaux. x suit la barre, y et z tournent avec le profilé.</p>';
-function diagram(result,kind,view,project,{global=true,local=true,amplification=null,effortFrame='local',showLegend=true}={}){
+function facadeProjection(angle,tilt,scale,center,screen){
+ const yaw=angle*Math.PI/180,pitch=tilt*Math.PI/180;
+ const c=Math.cos(yaw),s=Math.sin(yaw),up=Math.cos(pitch),depth=Math.sin(pitch);
+ return values=>{
+  const [x,y,z]=values.map((v,i)=>v-center[i]);
+  return [screen[0]+scale*(y*c+x*s),screen[1]+scale*(depth*(y*s-x*c)-up*z)];
+ };
+}
+function diagram(result,kind,view,project,{global=true,local=true,amplification=null,effortFrame='local',showLegend=true,tilt=30}={}){
  const {nodes,pieces,reactions}=result;
  const size=Math.max(...nodes.map(p=>p[1]),...nodes.map(p=>p[2]),.01);
  const peak=maxAbs(pieces.flatMap(p=>p.displacements.flat()));
- const angle=view*Math.PI/180, c=Math.cos(angle),s=Math.sin(angle);
- const point=([x,y,z])=>[260+170*((y/size-.5)*c+x/size*s),230-170*(z/size-.5)+85*((y/size-.5)*s-x/size*c)];
+ const point=facadeProjection(view,tilt,170/size,[0,size/2,size/2],[260,230]);
  const path=(points,color,width,dash='')=>'<polyline points="'+points.map(p=>point(p).join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" '+dash+'/>';
  const scale=amplification??(peak?size*.2/peak:0);
  const original=pieces.map(p=>path(p.ends.map(i=>nodes[i]),'#83959a',1.6)).join('');
@@ -112,45 +119,52 @@ function actionPreview(f,p,value){
  return '<svg class="facade-load-diagram" viewBox="35 0 355 410" role="img" aria-label="'+(p.fullWidth?'Vue 3D de la charge de garde-corps':'Vue 3D du point sismique')+' et du repère global">'+frame+triad+force+'</svg>';
 }
 
-function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
+const loadStyles={
+ profiles:{label:'Poids propre · profilés',color:'#a21936'},
+ fills:{label:'Poids propre · remplissages',color:'#935018'},
+ wind:{label:'Vent',color:'#006c83'},
+ railing:{label:'Garde-corps',color:'#663493'},
+ seismic:{label:'Séisme',color:'#296338'}
+};
+function facadeLoadStyle(load){
+ return loadStyles[load.weightGroup]??(load.fullWidth?loadStyles.railing:load.style??{label:load.source,color:'#44545c'});
+}
+function loadLegend(styles){
+ const items=new Map(styles.map(({label,color})=>[label,color]));
+ return '<ul class="facade-load-legend">'+[...items].map(([label,color])=>'<li><span style="background:'+color+'" aria-hidden="true"></span>'+esc(label)+'</li>').join('')+'</ul>';
+}
+
+function loadDiagram(basis,lines,fullWidthLoads,seismicPoints,angle,tilt){
  const {members,model}=basis,width=model.posts.at(-1).x,height=model.area/width;
  const scale=330/Math.max(width,height);
- const at=(m,p)=>m.post?[100+m.at*scale,405-p*scale]:[100+p*scale,405-m.at*scale];
- const palette=['#006c83','#945118','#a21936'];
- const vector=[[.66,-.75],[1,0],[0,-1]];
+ const project=facadeProjection(angle,tilt,scale,[0,width/2,height/2],[250,230]);
+ const at=(m,p)=>project(m.post?[0,m.at,p]:[0,p,m.at]);
+ const origin=project([0,0,0]);
+ const vector=[0,1,2].map(axis=>project([0,1,2].map(i=>i===axis?1:0)).map((v,i)=>v-origin[i]));
  const segment=(a,b,color,weight)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+weight+'"/>';
  const frame=members.map(m=>segment(at(m,m.start),at(m,m.end),'#809398',2)).join('');
- const railingLines=fullWidthLoads.map(l=>{
-  const y=405-l.height*scale;
-  return segment([100,y],[100+l.width*scale,y],palette[0],3);
+ const railingLines=fullWidthLoads.map(l=>segment(project([0,0,l.height]),project([0,l.width,l.height]),loadStyles.railing.color,3)).join('');
+ const markers=seismicPoints.map(p=>{
+  const [x,y]=project([0,p.y,p.z]);
+  return '<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+loadStyles.seismic.color+'"><title>Point sismique</title></circle>';
  }).join('');
- const markers=seismicPoints.map(p=>'<circle cx="'+(100+p.y*scale)+'" cy="'+(405-p.z*scale)+'" r="5" fill="#bc1327"><title>Point sismique</title></circle>').join('');
- const labelBoxes=[];
  const arrows=lines.map(l=>{
-  const color=l.weightGroup==='fills'?'#935018':palette[l.axis];
-  const intensity=fmt(Math.abs(l.value))+(l.point?' kN':' kN/m');
+  const {color,label}=facadeLoadStyle(l);
   const m=members.find(m=>m.id===l.member);
-  const d=vector[l.axis].map(v=>v*Math.sign(l.value));
+  const vectorLength=Math.hypot(...vector[l.axis]);
+  if(vectorLength<1e-8)return '';
+  const d=vector[l.axis].map(v=>v*Math.sign(l.value)/vectorLength);
   const count=l.point?1:Math.min(9,Math.max(2,Math.ceil((l.end-l.start)*scale/35)));
-  return '<g><title>'+esc(m.name+' · '+(l.value>0?'+':'−')+['X','Y','Z'][l.axis]+' · '+fmt(Math.abs(l.value))+(l.point?' kN':' kN/m'))+'</title>'+
+  return '<g><title>'+esc(label+' · '+m.name)+'</title>'+
    Array.from({length:count},(_,i)=>{
-    const p=at(m,l.start+(l.end-l.start)*(i+.5)/count);
-    const a=p.map((v,i)=>v-d[i]*27),b=p;
+    const b=at(m,l.start+(l.end-l.start)*(i+.5)/count);
+    const a=b.map((v,i)=>v-d[i]*27);
     const head=[-1,1].map(sign=>[b[0]-7*d[0]+sign*3*d[1],b[1]-7*d[1]-sign*3*d[0]]);
-    let label='';
-    if(l.point||i===Math.floor(count/2)){
-     const width=intensity.length*4.3;
-     const x=Math.max(50,Math.min(453-width,a[0]+5));
-     let y=Math.max(42,Math.min(429,a[1]));
-     for(let j=0;j<12&&labelBoxes.some(box=>Math.abs(box.y-y)<10&&x<box.x+box.width+3&&x+width+3>box.x);j++)y=y<410?y+10:y-120;
-     labelBoxes.push({x,y,width});
-     label='<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="8.5" stroke="#f6f9fa" stroke-width="2" paint-order="stroke">'+esc(intensity)+'</text>';
-    }
-    return segment(a,b,color,1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+color+'"/>'+label;
+    return segment(a,b,color,1.5)+'<polygon points="'+[b,...head].map(p=>p.join(',')).join(' ')+'" fill="'+color+'"/>';
    }).join('')+'</g>';
  }).join('');
  return '<svg class="facade-load-diagram" viewBox="45 30 415 410" role="img" aria-label="Charges appliquées à l’ossature">'+frame+railingLines+arrows+markers+'</svg>'+
-  '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens.</p>';
+  loadLegend([...lines.map(facadeLoadStyle),...fullWidthLoads.map(()=>loadStyles.railing),...seismicPoints.map(()=>loadStyles.seismic)]);
 }
 
 function memberSituation(member,members,project){
@@ -184,11 +198,13 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
    locks:['ux','uy','uz','rx','ry','rz'].filter(dof=>!facadeJunctionReleases(f,key).includes(dof)),details:other.name+' · Repère '+repere});
  }
  const loads=basis.lines.filter(line=>line.member===member.id&&terms[line.id]).map(line=>{
+  const style=facadeLoadStyle(line);
   const value=line.value*terms[line.id];
   return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),axis:line.axis,
-   label:(value<0?'−':'+')+['X','Y','Z'][line.axis]+' · '+fmt(Math.abs(value))+(line.point?' kN':' kN/m')};
+   ...style};
  });
- return staticScheme({length:L,stations,loads,loadsOnMember:true,memberPost:member.post,formatLength:value=>length(project,value)+' '+unit(project)});
+ return staticScheme({length:L,stations,loads,loadsOnMember:true,memberPost:member.post,compactLoads:true,formatLength:value=>length(project,value)+' '+unit(project)})+
+  loadLegend(loads);
 }
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
@@ -224,7 +240,7 @@ export function mountCalculation(host,project,availableActions,save){
  const selectedCases={ELU:'',ELS:''};
  let visibleActions=null;
  const printRequested=location.hash.split('/')[2]==='imprimer';
- let step=printRequested?7:0,angle=35,effort='4',message='';
+ let step=printRequested?7:0,angle=35,message='';
  const groups=['Poids propre','Vent','Neige','Exploitation','Séisme','Garde-corps','Valeurs du projet'];
  const hasValue=a=>a.value!=null&&String(a.value).trim()!==''&&Number.isFinite(Number(a.value));
  const windPressure=a=>a.family==='Vent'&&a.unit==='kN/m²'&&hasValue(a);
@@ -252,7 +268,8 @@ export function mountCalculation(host,project,availableActions,save){
  const study=()=>data[id]??={actions:['G'],cases:[]};
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
- const viewOptions={global:true,local:true,amplification:null,effortFrame:'local'};
+ const viewOptions={global:true,local:true,amplification:null,effortFrame:'local',tilt:30};
+ let drawLoads=null;
  const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';visibleActions=null;};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
@@ -262,6 +279,12 @@ export function mountCalculation(host,project,availableActions,save){
   const included=actionRows();
   if(study().actions.some(id=>!included.some(a=>a.id===id)))throw Error('Une action sélectionnée a disparu des Actions SIA. Vérifier la sélection et les coefficients.');
   const basis=facadeLoads(f,included.filter(a=>supported(a)||assigned(a)).map(a=>assigned(a)?{...a,placement:railing(a)?railingPlacement(a):seismic(a)?seismicPlacement(a):placements()[a.id]}:a));
+  const actionsById=new Map(included.map(action=>[action.id,action]));
+  for(const line of basis.lines){
+   const action=actionsById.get(line.id);
+   if(action)line.style=railing(action)?loadStyles.railing:seismic(action)?loadStyles.seismic:
+    (action.group??action.family)==='Vent'||action.zone?loadStyles.wind:null;
+  }
   return {f,basis};
  }
  function run(c,prepared){
@@ -323,13 +346,28 @@ export function mountCalculation(host,project,availableActions,save){
    const omitted=actionRows().filter(a=>shown(a.id)&&(!c||c.terms[a.id])&&!supported(a)&&!assigned(a));
    const lines=basis.lines.filter(l=>shown(l.weightGroup==='profiles'?'G-profiles':l.weightGroup==='fills'?'G-fills':l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
    const fullWidth=(basis.fullWidthLoads??[]).filter(l=>shown(l.id)).map(l=>({...l,value:l.value*(c?(c.terms[l.id]??0):1)})).filter(l=>l.value!==0);
+   const points=(basis.seismicPoints??[]).filter(p=>shown(p.id)&&(!c||c.terms[p.id]));
+   const draw=()=>loadDiagram(basis,lines,fullWidth,points,angle,viewOptions.tilt);
+   if(!printing)drawLoads=draw;
    const summary=(omitted.length?'<p>Application à définir · '+esc(omitted.map(a=>a.name).join(', '))+'</p>':'')+
-    (lines.length?loadDiagram(basis,lines,fullWidth,(basis.seismicPoints??[]).filter(p=>shown(p.id)&&(!c||c.terms[p.id]))):'<p>Aucune charge appliquée pour cette sélection.</p>')+
-    fullWidth.map(l=>'<p>Garde-corps · z = '+length(project,l.height)+' '+unit(project)+' · '+fmt(Math.abs(l.value))+' kN/m sur toute la largeur suivant '+(l.value<0?'−X':'+X')+' · résultante '+fmt(l.value*l.width)+' kN.</p>').join('');
+    (lines.length||points.length?(printing?'':'<div class="row">'+rotationControls()+'</div>')+
+     '<div data-load-3d>'+draw()+'</div>':'<p>Aucune charge appliquée pour cette sélection.</p>');
    return summary;
   }
   return picker+'<details><summary>Surfaces tributaires à 45°</summary>'+tributaryDiagram(basis.model)+'</details>'+
    (printing&&cases.length?cases.map(c=>'<h3>'+esc(c.state+' · '+c.name)+'</h3>'+view(c)).join(''):view());
+ }
+ function rotationControls(){
+  return '<label class="field">Rotation horizontale<input type="range" min="-180" max="180" value="'+angle+'" data-angle></label>'+
+   '<label class="field">Inclinaison verticale<input type="range" min="-80" max="80" value="'+viewOptions.tilt+'" data-tilt></label>';
+ }
+ function resultDiagrams(value,els,printing=false){
+  if(els)return diagram(value,'ELS',angle,project,viewOptions);
+  const names=viewOptions.effortFrame==='global'?globalEffortNames:effortNames;
+  const cards=names.map((name,i)=>'<div class="facade-effort-card"><h4>'+name+'</h4>'+
+   diagram(value,String(i),angle,project,{...viewOptions,showLegend:false})+'</div>');
+  return diagramLegend+(printing?[0,2,4].map(i=>'<div class="report-effort-row">'+cards[i]+cards[i+1]+'</div>').join(''):
+   '<div class="facade-effort-grid">'+cards.join('')+'</div>');
  }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
@@ -348,13 +386,9 @@ export function mountCalculation(host,project,availableActions,save){
    }
    return [m.name,...names.map((_,i)=>fmt(maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[i])))))];
   });
-  const mode=els?'ELS':effort;
-  const view=angle;
-  const figures=printing&&!els?diagramLegend+[0,2,4].map(first=>'<div class="report-effort-row">'+
-   [first,first+1].map(component=>'<div>'+diagram(value,String(component),view,project,{...viewOptions,showLegend:false})+'</div>').join('')+'</div>').join(''):
-   '<div data-facade-3d>'+diagram(value,mode,view,project,viewOptions)+'</div>';
-  return (printing?'':'<div class="row"><label class="field">Angle de vue<input type="range" min="-180" max="180" value="'+angle+'" data-angle></label><label><input type="checkbox" data-axis="global" '+(viewOptions.global?'checked':'')+'> Repère global</label><label><input type="checkbox" data-axis="local" '+(viewOptions.local?'checked':'')+'> Repères locaux</label>'+(els?'<label class="field">Amplification ELS'+num(viewOptions.amplification,'data-amplification min="0" placeholder="Auto"')+'</label>':'')+
-   (els?'':'<label class="field">Repère des efforts<select data-effort-frame>'+option('local','Local des barres',viewOptions.effortFrame)+option('global','Global X, Y, Z',viewOptions.effortFrame)+'</select></label><label class="field">Diagramme<select data-effort>'+names.map((e,i)=>option(String(i),e,effort)).join('')+'</select></label>')+'</div>')+
+  const figures='<div data-facade-3d>'+resultDiagrams(value,els,printing)+'</div>';
+  return (printing?'':'<div class="row">'+rotationControls()+'<label><input type="checkbox" data-axis="global" '+(viewOptions.global?'checked':'')+'> Repère global</label><label><input type="checkbox" data-axis="local" '+(viewOptions.local?'checked':'')+'> Repères locaux</label>'+(els?'<label class="field">Amplification ELS'+num(viewOptions.amplification,'data-amplification min="0" placeholder="Auto"')+'</label>':'')+
+   (els?'':'<label class="field">Repère des efforts<select data-effort-frame>'+option('local','Local des barres',viewOptions.effortFrame)+option('global','Global X, Y, Z',viewOptions.effortFrame)+'</select></label>')+'</div>')+
    figures+
    '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['L ('+u+')','uX ('+u+')','Rapport X','uY ('+u+')','Rapport Y','uZ ('+u+')','Rapport Z']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
    (els?'<p class="muted">L est la longueur de calcul du profilé. Chaque rapport L/n utilise le déplacement maximal absolu dans la direction indiquée, avec n arrondi à l’entier. Un tiret indique un déplacement nul ou négligeable.</p>':
@@ -447,7 +481,7 @@ export function mountCalculation(host,project,availableActions,save){
   try{current=results()}catch(error){return '<p>'+esc(error.message)+'</p>';}
   const c=activeCase(kind);
   displayedResult=c?run(c,current):null;
-  return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+sectionProperties(current.f,current.basis.members)+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
+  return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+resultView(c,displayedResult,current.basis)+sectionProperties(current.f,current.basis.members):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
  }
  function plausibility(){
   try{
@@ -565,9 +599,8 @@ export function mountCalculation(host,project,availableActions,save){
    else viewOptions.amplification=t.valueAsNumber>=0?t.valueAsNumber:null;
    render();return;
   }
-  if(t.hasAttribute('data-result-case')||t.hasAttribute('data-effort')){
-   if(t.hasAttribute('data-result-case'))selectedCases[resultState()]=t.value;
-   else effort=t.value;
+  if(t.hasAttribute('data-result-case')){
+   selectedCases[resultState()]=t.value;
    render();return;
   }
   if(t.dataset.placement){
@@ -610,11 +643,13 @@ export function mountCalculation(host,project,availableActions,save){
   host.querySelector('[role=status]').textContent=message;
  };
  host.oninput=e=>{
-  if(!e.target.hasAttribute('data-angle'))return;
-  angle=Number(e.target.value);
-  const c=activeCase(resultState());
-  const r=displayedResult;
-  if(r?.value)host.querySelector('[data-facade-3d]').innerHTML=diagram(r.value,c.state==='ELS'?'ELS':effort,angle,project,viewOptions);
+  if(e.target.hasAttribute('data-angle'))angle=e.target.valueAsNumber;
+  else if(e.target.hasAttribute('data-tilt'))viewOptions.tilt=e.target.valueAsNumber;
+  else return;
+  const loads=host.querySelector('[data-load-3d]');
+  if(loads&&drawLoads){loads.innerHTML=drawLoads();return;}
+  const figures=host.querySelector('[data-facade-3d]');
+  if(figures&&displayedResult?.value)figures.innerHTML=resultDiagrams(displayedResult.value,resultState()==='ELS');
  };
  render();
  if(printRequested){
