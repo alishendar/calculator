@@ -8,7 +8,7 @@ import {restraintSymbol,locksFromIndices} from './restraint-symbol.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {modes,validModes,factorFor} from './sia260-factors.mjs';
-import {elasticSteelResistance} from './sections/resistance.mjs';
+import {elasticAluminiumBending,elasticSteelResistance} from './sections/resistance.mjs';
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs';
 import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs';
 
@@ -365,7 +365,7 @@ export function mountCalculation(host,project,availableActions,save){
   try{return {profile:profileAtMemberLength(profile,(member.end-member.start)*1000)};}
   catch(error){return {profile,error:error.message};}
  }
- function simpleBending(member,profile,steel,available,printing){
+ function simpleBending(member,profile,steel,aluminium,available,printing){
   const {iy,wy,E}=profile??{};
   if(![iy,wy,E].every(value=>Number.isFinite(Number(value))&&Number(value)>0))return '';
   const signature=JSON.stringify([member.ref,member.start,member.end,member.rotation,profile.material,iy,wy,E]);
@@ -374,15 +374,18 @@ export function mountCalculation(host,project,availableActions,save){
   const moments=available.filter(({e})=>Number.isFinite(e[4])).map(({c,e})=>({case:c.name,value:Math.abs(e[4])}));
   const critical=moments.reduce((a,b)=>!a||b.value>a.value?b:a,null);
   const moment=critical?.value??input.moment;
-  const fd=steel?.fd??input.fd;
+  const fd=steel?.fd??aluminium?.fd??input.fd;
+  const resistance=fd>0?wy*fd/1e6:null;
   const stress=Number.isFinite(moment)?moment*1e6/wy:null;
   const ratio=stress!==null&&fd>0?stress/fd:null;
   const field=(key,label,value)=>'<label class="field">'+label+num(value,'min="'+(key==='fd'?'0.000001':'0')+'" data-simple-bending="'+key+'"')+'</label>';
   return '<section data-bending-member="'+esc(member.id)+'" data-bending-signature="'+esc(signature)+'"><h4>Flexion simple autour de y</h4>'+
    '<p>Charge centrée dans le plan de flexion retenu. Comparaison élastique de la contrainte My / Wy.</p>'+
-   (printing?'':(critical?'':field('moment','Moment ELU saisi My (kN·m)',input.moment))+(steel?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
-   table(['Iy (mm⁴)','Wy (mm³)','EIy (kN·m²)','My,Ed (kN·m)','Cas ELU','Contrainte (MPa)','Résistance de calcul (MPa)','Ed / Rd'],
-    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),critical?esc(critical.case):input.moment!=null?'Saisie manuelle':'—',fmt(stress),fmt(fd),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
+   (printing?'':(critical?'':field('moment','Moment ELU saisi My (kN·m)',input.moment))+(steel||aluminium?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
+   (aluminium?'<p>EN 1999-1-1 · f₀ = '+fmt(aluminium.fy)+' MPa · γM1 = '+fmt(aluminium.gammaM)+'</p>':'')+
+   (aluminium?.conditional?'<p>Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.</p>':'')+
+   table(['Iy (mm⁴)','Wy (mm³)','EIy (kN·m²)','My,Ed (kN·m)','Cas ELU','Contrainte (MPa)','Résistance de calcul (MPa)','My,Rd (kN·m)','Ed / Rd'],
+    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),critical?esc(critical.case):input.moment!=null?'Saisie manuelle':'—',fmt(stress),fmt(fd),fmt(resistance),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
    '</section>';
  }
  function checks(basis,printing=false){
@@ -407,7 +410,9 @@ export function mountCalculation(host,project,availableActions,save){
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global. '+(m.post?'+Z suit le montant vers le haut.':'+Y suit la traverse vers la droite.')+'</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
-    const bending=simpleBending(m,p,capacity,available,printing);
+    const aluminium=elasticAluminiumBending(p);
+    const bending=simpleBending(m,p,capacity,aluminium,available,printing);
+    if(aluminium)return title('pending')+profilePlots+bending+'</article>';
     if(!capacity)return title('pending')+profilePlots+bending+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));

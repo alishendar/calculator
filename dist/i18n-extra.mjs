@@ -142,4 +142,5 @@ Résistance de calcul (MPa)|Bemessungswert der Festigkeit (MPa)|Resistencia de c
 Contrainte (MPa)|Spannung (MPa)|Tensión (MPa)|Stress (MPa)
 Saisie manuelle|Manuelle Eingabe|Entrada manual|Manual entry
 Les traverses sont articulées par défaut aux montants.|Riegel sind standardmässig gelenkig an die Pfosten angeschlossen.|Por defecto, los travesaños se unen de forma articulada a los montantes.|Transoms are pinned to mullions by default.
+Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.|Richtwert für ein ungeschweisstes Strangpressprofil mit einer Wanddicke von höchstens 25 mm. Angaben im Profildatenblatt bestätigen.|Resultado orientativo para un perfil extruido sin soldar con espesor de pared de hasta 25 mm. Confirme los datos en la ficha del perfil.|Indicative result for an unwelded extruded profile with a wall thickness of up to 25 mm. Confirm the data on the profile sheet.
 `.trim().split('\n').map(row=>row.split('|'));

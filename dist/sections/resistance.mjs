@@ -1,3 +1,4 @@
+import {ALUMINIUM_STRENGTHS,MATERIAL_GRADES,materialGrade} from '../profile-studio/material-grades.js';
 import {profiles} from './catalog.mjs';
 import {flatProfiles} from './flats.mjs';
 
@@ -18,4 +19,31 @@ export function elasticSteelResistance(profile,section=profiles[profile?.catalog
   Mz:profile.fold||Number(profile.iyz)?null:resistance(profile.wz,fd/1e6),
   fd,gammaM1
  };
+}
+
+export function elasticAluminiumBending(profile){
+ const section=profile?.insulatedStudio;
+ const zones=(section?.zones??[]).filter(zone=>!zone.hole&&
+  (zone.materialSpec||zone.material==='al'||zone.shell==='upper'||zone.shell==='lower'));
+ const zoneSpecs=zones.map(zone=>zone.materialSpec).filter(Boolean);
+ const keyFor=value=>String(value??'').toUpperCase().replace(/^EN\s*AW[\s-]*/,'').replace(/[^A-Z0-9]/g,'');
+ const key=[profile?.grade,profile?.material].map(keyFor).find(key=>MATERIAL_GRADES[key]?.family==='aluminium');
+ const specs=zoneSpecs.length?zoneSpecs:section?.materialSpec?[section.materialSpec]:[];
+ if(specs.length){
+  if(zoneSpecs.length&&zoneSpecs.length!==zones.length)return null;
+  const grades=specs.map(spec=>materialGrade(spec.grade,spec));
+  if(grades.some(grade=>!grade.valid||grade.family!=='aluminium'||!positive(grade.fy)))return null;
+  const governing=grades.reduce((a,b)=>b.fy/b.gammaM<a.fy/a.gammaM?b:a);
+  return {fy:governing.fy,fd:governing.fy/governing.gammaM,gammaM:governing.gammaM,conditional:false};
+ }
+ if(key!=='6060T66')return null;
+ const thickness=profile.thickness;
+ if(thickness!=null&&thickness!==''){
+  const grade=materialGrade(key,{form:'EP',thickness,welded:profile.welded});
+  return grade.valid?{fy:grade.fy,fd:grade.fy/grade.gammaM,gammaM:grade.gammaM,conditional:false}:null;
+ }
+ if(profile.welded)return null;
+ const minimum=Math.min(...ALUMINIUM_STRENGTHS.filter(row=>row.grade===key&&row.forms.includes('EP')).map(row=>row.fo));
+ const {gammaM}=MATERIAL_GRADES[key];
+ return {fy:minimum,fd:minimum/gammaM,gammaM,conditional:true};
 }
