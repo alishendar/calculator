@@ -150,4 +150,6 @@ Poids propre · remplissages|Eigengewicht · Füllungen|Peso propio · rellenos|
 Comparaison élastique par effort. Pour Vy et Vz, renseigner Avy et Avz dans la fiche du profilé.|Elastischer Vergleich je Schnittgrösse. Für Vy und Vz Avy und Avz im Profildatenblatt angeben.|Comparación elástica por esfuerzo. Para Vy y Vz, indique Avy y Avz en la ficha del perfil.|Elastic comparison for each action effect. For Vy and Vz, enter Avy and Avz on the profile sheet.
 Aire de cisaillement Avy (mm²)|Schubfläche Avy (mm²)|Área de cortante Avy (mm²)|Shear area Avy (mm²)
 Aire de cisaillement Avz (mm²)|Schubfläche Avz (mm²)|Área de cortante Avz (mm²)|Shear area Avz (mm²)
+Wy utilisé : Iy/z|Verwendetes Wy: Iy/z|Wy utilizado: Iy/z|Wy used: Iy/z
+Le Wy de la feuille MBU dépasse le Wy rigide ou est indéfini. Le contrôle de façade utilise alors le Wy de comparaison Iy/z.|Das Wy aus dem MBU-Blatt ist grösser als das Wy des starren Verbunds oder undefiniert. Der Fassadennachweis verwendet dann das Vergleichs-Wy Iy/z.|El Wy de la hoja MBU supera el Wy de la unión rígida o está indefinido. La comprobación de fachada utiliza entonces el Wy de comparación Iy/z.|The MBU worksheet Wy exceeds the rigid-section Wy or is undefined. The façade check then uses the comparison Wy Iy/z.
 `.trim().split('\n').map(row=>row.split('|'));

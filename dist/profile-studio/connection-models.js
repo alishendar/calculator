@@ -23,7 +23,7 @@ export function connectedSection(section,L=section.mechanics?.L){if(!section.zon
  if(model.mode==='mbu'){
  if(!model.confirmed)return {issues:['Confirmez le domaine MBU : deux coques, même E, appuis simples et forme de charge sinusoïdale.']};
  try {const [upper,lower]=[a,b].sort((u,v)=>v.cz-u.cz),hIsol=upper.bounds.zmin-lower.bounds.zmax;if(hIsol< -1e-6)return {issues:['La feuille MBU fournie décrit deux coques séparées suivant z ; leurs enveloppes se chevauchent dans ce repère.']};const specs=s.zones.filter(z=>!z.hole).map(z=>z.materialSpec||s.materialSpec).filter(Boolean),strengths=specs.map(spec=>materialGrade(spec.grade,spec)),fy=strengths.length&&strengths.every(g=>g.valid)?Math.min(...strengths.map(g=>g.fy)):null,gammaM=strengths[0]?.gammaM||1.1,p=mbuWorksheet({I1:upper.Iy,I2:lower.Iy,A1:upper.A,A2:lower.A,zoo:upper.bounds.zmax-upper.cz,zou:upper.cz-upper.bounds.zmin,zuo:lower.bounds.zmax-lower.cz,zuu:lower.cz-lower.bounds.zmin,hIsol:Math.max(0,hIsol),c20:model.c20,E:s.mechanics.E,fy,gammaM,...model.worksheetInput,L}),Wzp=free.Iz/(t.bounds.ymax-t.cy),Wzm=free.Iz/(t.cy-t.bounds.ymin),coupled=[t,a,b].some(v=>Math.abs(v.Iyz)>1e-5*Math.sqrt(v.Iy*v.Iz));const invalidWy=!(p.Wy>0)||p.Wy>t.Wy*(1+1e-8);
- return {issues:[],...t,Iy:p.I,Iz:free.Iz,Iyz:0,Wy:invalidWy?null:p.Wy,Wyp:invalidWy?null:p.Wo,Wym:invalidWy?null:p.Wu,invalidWy,Wz:Math.min(Math.abs(Wzp),Math.abs(Wzm)),Wzp,Wzm,y:p,worksheet:p,geometricIyz:t.Iyz,warnings:[...(invalidWy?['Le Wy de la feuille MBU dépasse le Wy rigide ou est indéfini. Vérifier la formule et les paramètres de la feuille avant de contrôler la résistance selon y.']:[]),...(model.worksheetInput?['Valeurs de la feuille MBU saisies : les aires, inerties et distances de cette feuille remplacent les valeurs DXF uniquement dans le calcul MBU.']:[]),...(coupled?['Calcul scalaire selon la feuille MBU fournie : Iyz géométrique non nul conservé à titre de diagnostic, sans couplage dans ces formules. Le portique équivalent reste une approximation à confirmer.']:[])],mode:'mbu',fibresKnown:false,referenceOnly:true};}catch(err){return {issues:[err.message]};}
+ return {issues:[],...t,Iy:p.I,Iz:free.Iz,Iyz:0,Wy:invalidWy?null:p.Wy,Wyp:invalidWy?null:p.Wo,Wym:invalidWy?null:p.Wu,invalidWy,Wz:Math.min(Math.abs(Wzp),Math.abs(Wzm)),Wzp,Wzm,y:p,worksheet:p,geometricIyz:t.Iyz,warnings:[...(invalidWy?['Le Wy de la feuille MBU dépasse le Wy rigide ou est indéfini. Le contrôle de façade utilise alors le Wy de comparaison Iy/z.']:[]),...(model.worksheetInput?['Valeurs de la feuille MBU saisies : les aires, inerties et distances de cette feuille remplacent les valeurs DXF uniquement dans le calcul MBU.']:[]),...(coupled?['Calcul scalaire selon la feuille MBU fournie : Iyz géométrique non nul conservé à titre de diagnostic, sans couplage dans ces formules. Le portique équivalent reste une approximation à confirmer.']:[])],mode:'mbu',fibresKnown:false,referenceOnly:true};}catch(err){return {issues:[err.message]};}
  }
  return {issues:['Modèle de connexion inconnu.']};
 }
@@ -35,7 +35,9 @@ export function sectionModulusY(section){
 export function sottasConnectedSection(section,length){
  const result=connectedSection(section,length);
  if(result.issues.length||!result.bounds)return result;
- return {...result,Wy:sectionModulusY(result)};
+ const geometricWy=sectionModulusY(result);
+ if(result.mode!=='mbu')return {...result,Wy:geometricWy};
+ return {...result,geometricWy,Wy:result.invalidWy?geometricWy:result.Wy};
 }
 
 export function profileThumbnail(section){

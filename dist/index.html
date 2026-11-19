@@ -366,7 +366,9 @@ const profilePropertyColumns=[['area','A (mm²)'],['iy','Iy (mm⁴)'],['iz','Iz 
 function profilePropertyTable(profile){
  const number=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
  const method=profile.calculatedConnection;
- return '<table>'+(method?'<caption>'+esc(method.method)+' · L = '+number.format(method.lengthMm)+' mm</caption>':'')+
+ const mbu=method?.method==='MBU'?' · Wy MBU = '+(method.worksheetWy>0?number.format(method.worksheetWy)+' mm³':'—')+
+  (method.usesGeometricWy?' · '+esc(siteText('Wy utilisé : Iy/z')):''):'';
+ return '<table>'+(method?'<caption>'+esc(method.method)+' · L = '+number.format(method.lengthMm)+' mm'+mbu+'</caption>':'')+
   '<thead><tr>'+profilePropertyColumns.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody><tr>'+
   profilePropertyColumns.map(([key])=>'<td>'+(Number(profile[key])>0?number.format(Number(profile[key])):'—')+'</td>').join('')+'</tr></tbody></table>';
 }

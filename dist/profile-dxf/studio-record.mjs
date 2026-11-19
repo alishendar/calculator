@@ -50,5 +50,6 @@ export function profileAtMemberLength(profile,lengthMm){
  const r=sottasConnectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
  if(r.issues.length)throw Error(method+' · '+r.issues.join(' '));
  return {...profile,E:section.mechanics.E,area:r.A,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:r.Wz,
-  calculatedConnection:{method,lengthMm,warnings:(r.warnings??[]).filter(warning=>!warning.startsWith('Le Wy de la feuille MBU'))}};
+  calculatedConnection:{method,lengthMm,warnings:r.warnings??[],
+     ...(mode==='mbu'?{worksheetWy:r.worksheet?.Wy,geometricWy:r.geometricWy,usesGeometricWy:r.invalidWy}:{} )}};
 }
