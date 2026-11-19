@@ -9,6 +9,17 @@ export const foldFamily=material=>material?.startsWith('1.')?'inox':['5005','606
 export const tooling=material=>rows[foldFamily(material)].map((r,i)=>({id:String(i),V:r[0],t:r[1],ri:r[2],BD:r[3],k:r[4],min:r[5]}));
 const generalT=[1,1.5,2,2.5,3,4,5,6],generalL=[7.5,11.5,12,12.5,18.5,19.5,30,31];
 const uTable={1:[[14,14],[17,20],[19,30],[20,35],[20,40],[22,50],[32,60],[45,70],[55,80]],2:[[16,14],[17,20],[19,30],[20,35],[20,40],[22,50],[32,60],[45,70],[55,80]],3:[[18,20],[19,20],[21,30],[22,35],[22,40],[24,50],[34,60],[47,70],[57,80]],4:[[24,35],[24,40],[26,50],[36,60],[49,70],[59,80]],5:[[35,50],[40,60],[51,70],[61,80]],6:[[40,60],[53,70],[63,80]]};
+// The internal U of an omega must clear the same workshop envelope as a U section.
+export function omegaClearance({H,B},t){
+ const limits=uTable[t===1.5?2:t===2.5?3:t];
+ if(!limits)return null;
+ const maxH=Math.max(0,...limits.filter(([minB])=>B>=minB).map(([,height])=>height));
+ if(H<=maxH)return '';
+ const minB=limits.find(([,height])=>H<=height)?.[0];
+ return ['H = '+H+' mm','B = '+B+' mm','t = '+t+' mm',
+  maxH?'H ≤ '+maxH+' mm':'B ≥ '+limits[0][0]+' mm',
+  minB&&minB>B?'B ≥ '+minB+' mm (H = '+H+' mm)':''].filter(Boolean).join(' · ');
+}
 const closedT=[1,2,3,4,5],closedA=[24,26,30,40,54],closedB=[15,16,18,28,40],closedC=[11,12,13,20,30],closedD=[12,12,14,16,19];
 export function makeFold(input,material){
  const {type='U',H=60,B=50,C=15}=input,tool=tooling(material).find(v=>v.id===String(input.tool??6));if(!tool)throw new Error('Choisissez un outillage de pliage complet.');
@@ -16,6 +27,11 @@ export function makeFold(input,material){
  if(![H,B,C].every(v=>Number.isFinite(v)&&v>0&&v<=2000))throw new Error('Dimensions pliées : valeurs positives, au plus 2 000 mm.');
  const legs=type==='L'?[H,B]:type==='U'?[H,B]:[H,B,C];if(legs.some(v=>v<min))errors.push(`Longueurs extérieures ≥ ${min} mm requises (géométrie et matrice M${tool.V}).`);
  if(['Z','OMEGA'].includes(type)){const ts=[1,1.5,2,3,4,5],vs=[12,13,14,21,28,40],i=ts.findIndex(v=>v>=t);if(i<0)errors.push('Limite de décalage non fournie à cette épaisseur.');else if(H<vs[i])errors.push(`Décalage H ≥ ${vs[i]} mm requis (ligne ${ts[i]} mm conservative).`);}
+ if(type==='OMEGA'){
+  const clearance=omegaClearance({H,B},t);
+  if(clearance)errors.push('Oméga non pliable selon le tableau d’encombrement atelier. '+clearance+'.');
+  if(clearance===null)errors.push('Tableau d’encombrement absent pour cette épaisseur.');
+ }
  if(type==='U'&&!uTable[t===1.5?2:t===2.5?3:t]?.some(([a,b])=>B>=a&&H<=b))errors.push('U : couple largeur B / hauteur H hors du tableau d’encombrement fourni (H ≤ 80 mm).');
  if(type==='UC'){const i=closedT.findIndex(v=>v>=t);if(i<0)errors.push('U avec retours : tableau limité à t ≤ 5 mm.');else{if(B<closedA[i]||H<closedB[i]||C>closedC[i]||B-2*C<closedD[i])errors.push(`U avec retours : B≥${closedA[i]}, H≥${closedB[i]}, C≤${closedC[i]}, ouverture B−2C≥${closedD[i]} mm (ligne ${closedT[i]} mm).`);}}
  if(errors.length)throw new Error(errors.join(' '));

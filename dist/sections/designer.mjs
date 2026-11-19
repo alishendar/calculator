@@ -13,13 +13,13 @@ const foldTypes=[['L','Cornière L'],['U','U'],['Z','Z'],['OMEGA','Oméga'],['UC
 const makeOptions=(select,items,value)=>{select.replaceChildren(...items.map(([key,label])=>new Option(label,key)));if(items.some(([key])=>key===value))select.value=value};
 const number=(label,key)=>'<label class="field">'+label+'<input name="'+key+'" type="number" step="any" required></label>';
 
-export function mountProfileDesigner(host,folded,previous,unit='mm'){
+export function mountProfileDesigner(host,folded,previous,unit='mm',translate=s=>s){
  const scale=({mm:1,cm:10,m:1000})[unit]??1;
  const saved=previous??{};
  const geometry=folded?
   '<label class="field">Forme<select name="foldType"></select></label><label class="field">Outillage<select name="foldTool"></select></label>'+number('Hauteur H ('+unit+')','foldH')+number('Largeur B ('+unit+')','foldB')+number('Retour C ('+unit+')','foldC'):
   '<label class="field">Famille<select name="catalogFamily"></select></label><label class="field">Filtrer les dimensions<input name="catalogFilter" type="search"></label><label class="field wide">Section du catalogue<select name="catalogSection" required></select></label>';
- host.innerHTML='<div class="profile-designer"><fieldset><legend>Section</legend><div class="form-grid">'+geometry+'</div><div class="section-preview"></div></fieldset><fieldset><legend>Matière</legend><div class="form-grid"><label class="field wide">Nuance<select name="grade"></select></label><label class="field wide">Forme du produit<select name="productForm"></select></label></div><dl class="profile-properties"></dl><p role="status" class="profile-warning"></p></fieldset></div>';
+ host.innerHTML='<div class="profile-designer"><fieldset><legend>Section</legend><div class="form-grid">'+geometry+'</div><p role="alert" class="profile-warning fold-error" hidden></p><div class="section-preview"></div></fieldset><fieldset><legend>Matière</legend><div class="form-grid"><label class="field wide">Nuance<select name="grade"></select></label><label class="field wide">Forme du produit<select name="productForm"></select></label></div><dl class="profile-properties"></dl><p role="status" class="profile-warning"></p></fieldset></div>';
  const get=name=>host.querySelector('[name="'+name+'"]');
  const grade=get('grade'), product=get('productForm');
  makeOptions(grade,Object.entries(materials).map(([key,m])=>[key,m.label]),saved.grade??'S235');
@@ -55,8 +55,8 @@ export function mountProfileDesigner(host,folded,previous,unit='mm'){
  }
  function update(){
   if(folded){const ret=get('foldC');ret.parentElement.hidden=['L','U'].includes(get('foldType').value);ret.disabled=ret.parentElement.hidden;}
-  const preview=host.querySelector('.section-preview'), properties=host.querySelector('.profile-properties'), warning=host.querySelector('.profile-warning');
-  preview.replaceChildren();properties.replaceChildren();warning.textContent='';
+  const preview=host.querySelector('.section-preview'), properties=host.querySelector('.profile-properties'), warning=host.querySelector('.profile-warning:not(.fold-error)'), foldError=host.querySelector('.fold-error');
+  preview.replaceChildren();properties.replaceChildren();warning.textContent='';foldError.hidden=true;foldError.textContent='';
   try{
    const {selected,reference,record:r}=read();
    const fmt=new Intl.NumberFormat(document.documentElement.lang||'fr-CH',{maximumFractionDigits:3});
@@ -67,7 +67,14 @@ export function mountProfileDesigner(host,folded,previous,unit='mm'){
    const rd=elasticSteelResistance(r,folded?null:selected);
    if(rd)entries(properties,[['N brut,Rd',rd.Nt,'kN'],['Vy,Rd',rd.Vy,'kN'],['Vz,Rd',rd.Vz,'kN'],['Mel,y,Rd',rd.My,'kN·m'],['Mel,z,Rd',rd.Mz,'kN·m']].filter(([,v])=>v!=null));
    if(reference&&!reference.valid)warning.textContent=reference.note;
-  }catch(error){warning.textContent=error.message}
+  }catch(error){
+   if(folded){
+    foldError.hidden=false;
+    const prefix='Oméga non pliable selon le tableau d’encombrement atelier.';
+    const detail=error.message.startsWith(prefix)?translate(prefix)+error.message.slice(prefix.length):translate(error.message);
+    foldError.textContent=translate('Contrôle du pliage')+' · '+detail;
+   }else warning.textContent=error.message;
+  }
  }
  host.addEventListener('change',e=>{
   if(e.target===grade)updateMaterial();

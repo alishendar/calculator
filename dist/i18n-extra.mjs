@@ -230,6 +230,11 @@ Chargement du texte…|Text wird geladen…|Cargando el texto…|Loading text…
 Texte reconnu par OCR. Les tableaux et les formules peuvent être incomplets.|OCR-Text. Tabellen und Formeln können unvollständig sein.|Texto reconocido por OCR. Las tablas y las fórmulas pueden estar incompletas.|OCR text. Tables and formulas may be incomplete.
 Enveloppe utile du châssis|Nutzraum des Gestells|Espacio útil del bastidor|Usable rack envelope
 Profondeur de l’élément (mm)|Elementtiefe (mm)|Profundidad del elemento (mm)|Element depth (mm)
+Contrôle du pliage|Biegeprüfung|Comprobación del plegado|Bending check
+Oméga non pliable selon le tableau d’encombrement atelier.|Das Omega-Profil liegt ausserhalb der Werkstatt-Biegegrenzen.|El perfil omega supera los límites de plegado del taller.|The omega section exceeds the workshop bending limits.
+Tableau d’encombrement absent pour cette épaisseur.|Für diese Dicke fehlt die Biegegrenzentabelle.|No hay tabla de límites para este espesor.|No workshop clearance table is available for this thickness.
+Aperçu de l’élément sélectionné|Vorschau des ausgewählten Elements|Vista previa del elemento seleccionado|Selected element preview
+Sélectionner un élément du projet.|Ein Projektelement auswählen.|Seleccione un elemento del proyecto.|Select a project element.
 Données de l’élément|Elementdaten|Datos del elemento|Element data
 Placement schématique|Schematische Anordnung|Colocación esquemática|Schematic placement
 Espace élément–châssis (mm)|Abstand Element–Gestell (mm)|Separación elemento–bastidor (mm)|Element-to-rack gap (mm)

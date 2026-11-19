@@ -1,3 +1,4 @@
+import {omegaClearance} from '../sections/folded.mjs';
 import {polygonProperties} from './geometry.mjs';
 // V, thickness, inside radius, 90° bend deduction, neutral factor, minimum leg.
 const rows={
@@ -16,6 +17,11 @@ export function makeFold(input,material){
  if(![H,B,C].every(v=>Number.isFinite(v)&&v>0&&v<=2000))throw new Error('Dimensions pliées : valeurs positives, au plus 2 000 mm.');
  const legs=type==='L'?[H,B]:type==='U'?[H,B]:[H,B,C];if(legs.some(v=>v<min))errors.push(`Longueurs extérieures ≥ ${min} mm requises (géométrie et matrice M${tool.V}).`);
  if(['Z','OMEGA'].includes(type)){const ts=[1,1.5,2,3,4,5],vs=[12,13,14,21,28,40],i=ts.findIndex(v=>v>=t);if(i<0)errors.push('Limite de décalage non fournie à cette épaisseur.');else if(H<vs[i])errors.push(`Décalage H ≥ ${vs[i]} mm requis (ligne ${ts[i]} mm conservative).`);}
+ if(type==='OMEGA'){
+  const clearance=omegaClearance({H,B},t);
+  if(clearance)errors.push('Oméga non pliable selon le tableau d’encombrement atelier. '+clearance+'.');
+  if(clearance===null)errors.push('Tableau d’encombrement absent pour cette épaisseur.');
+ }
  if(type==='U'&&!uTable[t===1.5?2:t===2.5?3:t]?.some(([a,b])=>B>=a&&H<=b))errors.push('U : couple largeur B / hauteur H hors du tableau d’encombrement fourni (H ≤ 80 mm).');
  if(type==='UC'){const i=closedT.findIndex(v=>v>=t);if(i<0)errors.push('U avec retours : tableau limité à t ≤ 5 mm.');else{if(B<closedA[i]||H<closedB[i]||C>closedC[i]||B-2*C<closedD[i])errors.push(`U avec retours : B≥${closedA[i]}, H≥${closedB[i]}, C≤${closedC[i]}, ouverture B−2C≥${closedD[i]} mm (ligne ${closedT[i]} mm).`);}}
  if(errors.length)throw new Error(errors.join(' '));

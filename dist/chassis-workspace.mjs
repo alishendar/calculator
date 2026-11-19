@@ -246,11 +246,9 @@ export function mountChassis(host,project,save,translate=s=>s){
   return Object.hasOwn(cfg.elementMass,id)?cfg.elementMass[id]:(cfg.elementMass[id]={included:{}});
  };
  function refreshMass(updateFields=false){
-  const cfg=configuration(),record=massSettings(),bare=element()?record.bareMass??estimatedBareMass:null;
+  const cfg=configuration(),record=massSettings(),bare=element()?estimatedBareMass:null;
   const inputs=host.querySelector('[data-chassis-fill-masses]');
   if(updateFields){
-   const field=host.querySelector('[data-chassis-field="bareMass"]');
-   if(field){field.disabled=!element();field.value=record.bareMass??'';field.placeholder=estimatedBareMass==null?'':dimensions.format(estimatedBareMass)+' kg';}
    if(inputs)inputs.innerHTML=fills.length?'<fieldset><legend>'+tr('Remplissages transportés')+'</legend>'+
     fills.map(fill=>'<label><input type="checkbox" data-chassis-fill="'+esc(fill.id)+'"'+
      (record.included?.[fill.id]===false?'':' checked')+'> '+tr('Remplissage')+' '+esc(fill.tag)+' · '+esc(fill.name)+
@@ -269,7 +267,7 @@ export function mountChassis(host,project,save,translate=s=>s){
  const placementSettings=()=>{
   const cfg=configuration(),measured=measuredEnvelope(currentPlan,cfg);
   const isSGS=profile().id==='*U212';
-  return {...cfg,rackWidth:cfg.rackWidth??(isSGS?100:0),supportHeight:cfg.supportHeight??(isSGS?120:0),thickness:cfg.thickness??profileDepth,...Object.fromEntries(['length','depth','height'].map(key=>[key,cfg[key]??measured[key]]))};
+  return {...cfg,rackWidth:cfg.rackWidth??(isSGS?100:0),supportHeight:cfg.supportHeight??(isSGS?120:0),thickness:profileDepth??cfg.thickness,...Object.fromEntries(['length','depth','height'].map(key=>[key,cfg[key]??measured[key]]))};
  };
  function drawPlan(){
   const target=host.querySelector('[data-chassis-drawing]');
@@ -325,15 +323,24 @@ export function mountChassis(host,project,save,translate=s=>s){
    }catch{profileDepth=elementProfileDepth(project,selected);}
   }
   refreshMass(true);
-  if(field&&configuration().thickness==null)field.value=profileDepth??'';
+  if(field){
+   field.readOnly=positive(profileDepth);
+   field.disabled=!selected;
+   field.value=profileDepth??configuration().thickness??'';
+  }
+  for(const [key,value] of [['length',selected?.width],['height',selected?.height]]){
+   const field=host.querySelector('[data-element-dimension="'+key+'"]');
+   if(field)field.value=positive(value)?value:'';
+  }
   if(bearing){
-   const cfg=configuration(),depth=cfg.thickness??profileDepth;
+   const cfg=configuration(),depth=profileDepth??cfg.thickness;
    const choices=[['width','Longueur',selected?.width],['height','Hauteur',selected?.height],['thickness','Profondeur',depth]];
    bearing.innerHTML=option('',translate('Selon l’orientation'),cfg.bearing??'')+
     choices.filter(([, ,value])=>positive(value)).map(([key,label,value])=>option(key,
      translate(label)+' — '+dimensions.format(Number(value))+' mm',cfg.bearing)).join('');
   }
-  if(!selected||!preview)return;
+  if(!preview)return;
+  if(!selected){preview.textContent=translate('Sélectionner un élément du projet.');return;}
   if(!preview.firstChild&&positive(selected.width)&&positive(selected.height)){
    const ratio=Math.min(260/selected.width,180/selected.height);
    preview.innerHTML='<svg viewBox="0 0 300 220" role="img" aria-label="Encombrement de l’élément"><rect x="20" y="20" width="'+
@@ -341,7 +348,7 @@ export function mountChassis(host,project,save,translate=s=>s){
   }
   preview.insertAdjacentHTML('beforeend','<p>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+' · '+
    dimensions.format(Number(selected.width)||0)+' × '+dimensions.format(Number(selected.height)||0)+
-   (positive(configuration().thickness??profileDepth)?' × '+dimensions.format(Number(configuration().thickness??profileDepth)):'')+' mm</p>');
+   (positive(profileDepth??configuration().thickness)?' × '+dimensions.format(Number(profileDepth??configuration().thickness)):'')+' mm</p>');
  }
  function persist(){
   if(project&&!save(settings)&&status())status().textContent=translate('Impossible d’enregistrer la configuration.');
@@ -382,17 +389,23 @@ export function mountChassis(host,project,save,translate=s=>s){
   const variables=record.dimensions.map((dimension,i)=>
    '<div>'+input('variable-'+dimension.id,dimension.axis==='vertical'?'Cote verticale':'Cote horizontale',cfg['variable-'+dimension.id]??dimension.reference,' '+(i+1)+' (mm)')+
    '<small>'+tr('Référence DXF')+' · '+dimensions.format(dimension.reference)+' mm</small></div>').join('');
+  const envelope=project?'<details><summary>'+tr('Enveloppe utile du châssis')+'</summary><p>'+
+   tr('Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.')+
+   '</p><div class="form-grid">'+[['length','Longueur (mm)'],['depth','Profondeur (mm)'],['height','Hauteur (mm)'],
+    ['margin','Marge latérale et haute (mm)']].map(([key,label])=>input(key,label,cfg[key])).join('')+'</div></details>':'';
   host.innerHTML='<section class="panel"><h2>'+tr('Catalogue des châssis internes')+'</h2>'+
    '<div class="form-grid"><label class="field">'+tr('Châssis')+'<select data-chassis>'+chassisCatalogue.map(item=>option(item.id,item.name,record.id)).join('')+'</select></label>'+
-   (project?input('tare','Masse du châssis à vide (kg)',cfg.tare)+input('bareMass','Masse manuelle de l’élément hors remplissages (kg)',massSettings().bareMass):'')+
+   (project?input('tare','Masse du châssis à vide (kg)',cfg.tare)+
+    '<div class="chassis-element-preview"><strong>'+tr('Aperçu de l’élément sélectionné')+'</strong><div data-chassis-element-preview></div></div>' :'')+
    '</div>'+(project?'<p data-chassis-mass-summary aria-live="polite"></p>':'')+
    '<div class="chassis-plan" data-chassis-plan></div>'+
-   (variables?'<h3>'+tr('Cotes variables')+'</h3><p>'+tr('Les cotes du DXF correspondent à la position dessinée. Les plages de réglage ne sont pas cotées.')+'</p><div class="form-grid">'+variables+'</div>':'')+'</section>'+
-   (project?'<section class="panel"><h2>'+tr('Données de l’élément')+'</h2><p>'+tr('Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.')+'</p>'+
+   (variables?'<h3>'+tr('Cotes variables')+'</h3><p>'+tr('Les cotes du DXF correspondent à la position dessinée. Les plages de réglage ne sont pas cotées.')+'</p><div class="form-grid">'+variables+'</div>':'')+envelope+'</section>'+
+   (project?'<section class="panel"><h2>'+tr('Données de l’élément')+'</h2>'+
     '<label class="field">'+tr('Élément du projet')+'<select data-chassis-element>'+option('','—',cfg.element??'')+
     list.map(item=>option(item.id,[item.name,item.elementName].filter(Boolean).join(' · '),cfg.element)).join('')+'</select></label>'+
-    '<h3>'+tr('Enveloppe utile du châssis')+'</h3><div class="form-grid">'+[['length','Longueur (mm)'],['depth','Profondeur (mm)'],['height','Hauteur (mm)'],['margin','Marge latérale et haute (mm)']].map(([key,label])=>input(key,label,cfg[key])).join('')+'</div>'+
-    input('thickness','Profondeur de l’élément (mm)',cfg.thickness??profileDepth)+
+    '<div class="form-grid">'+[['length','Longueur (mm)'],['height','Hauteur (mm)']].map(([key,label])=>
+     '<label class="field">'+tr(label)+'<input type="number" readonly data-element-dimension="'+key+'"></label>').join('')+
+     input('thickness','Profondeur de l’élément (mm)',profileDepth??cfg.thickness)+'</div>'+
     '<label class="field">'+tr('Orientation de pose')+'<select data-chassis-orientation>'+
     [['vertical','Vertical'],['edge','Sur la tranche'],['flat','À plat']].map(([key,label])=>option(key,translate(label),cfg.orientation??'vertical')).join('')+'</select></label>'+
     '<label class="field">'+tr('Côté en appui')+'<select data-chassis-bearing></select></label>'+
@@ -404,7 +417,7 @@ export function mountChassis(host,project,save,translate=s=>s){
     ['frontCount','backCount'].map((key,i)=>'<label class="field">'+tr(i?'Côté 2':'Côté 1')+
       '<select data-chassis-choice="'+key+'"'+(i&&cfg.symmetry==='mirror'?' disabled':'')+'>'+
       [0,1,2,3].map(n=>option(n,String(n),i&&cfg.symmetry==='mirror'?cfg.frontCount??1:cfg[key]??(i?0:1))).join('')+'</select></label>').join('')+
-    '</div><div data-chassis-fill-masses></div><div class="chassis-element-preview" data-chassis-element-preview></div><p data-chassis-status role="status"></p></section>'+
+    '</div><div data-chassis-fill-masses></div><p data-chassis-status role="status"></p></section>'+
     '<section class="panel"><h2>'+tr('Placement schématique')+'</h2><div data-chassis-placement></div>'+
     '<details><summary>'+tr('Vue 3D')+'</summary><div class="row"><label class="field">'+tr('Rotation horizontale')+
     '<input type="range" data-chassis-angle min="-180" max="180" value="'+azimuth+'"></label>'+
@@ -412,6 +425,7 @@ export function mountChassis(host,project,save,translate=s=>s){
     '"></label></div><div class="chassis-placement" data-chassis-perspective></div></details></section>':'');
   refreshElement();
   refreshPlacement();
+  renderPlan(record);
  }
  host.onclick=event=>{const button=event.target.closest('[data-view]');if(button){view=button.dataset.view;renderPlan(profile());}};
  host.onchange=event=>{
@@ -435,7 +449,6 @@ export function mountChassis(host,project,save,translate=s=>s){
    const record=massSettings();
    (record.included??={})[input.dataset.chassisFill]=input.checked;
   }
-  else if(input.dataset.chassisField==='bareMass'&&element())massSettings().bareMass=input.value===''?null:input.valueAsNumber;
   else if(input.dataset.chassisField)configuration()[input.dataset.chassisField]=input.value===''?null:input.valueAsNumber;
   else return;
   if(input.dataset.chassisField==='thickness')refreshElement();
