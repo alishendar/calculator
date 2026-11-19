@@ -230,6 +230,31 @@ Chargement du texte…|Text wird geladen…|Cargando el texto…|Loading text…
 Texte reconnu par OCR. Les tableaux et les formules peuvent être incomplets.|OCR-Text. Tabellen und Formeln können unvollständig sein.|Texto reconocido por OCR. Las tablas y las fórmulas pueden estar incompletas.|OCR text. Tables and formulas may be incomplete.
 Enveloppe utile du châssis|Nutzraum des Gestells|Espacio útil del bastidor|Usable rack envelope
 Profondeur de l’élément (mm)|Elementtiefe (mm)|Profundidad del elemento (mm)|Element depth (mm)
+Données de l’élément|Elementdaten|Datos del elemento|Element data
+Placement schématique|Schematische Anordnung|Colocación esquemática|Schematic placement
+Espace élément–châssis (mm)|Abstand Element–Gestell (mm)|Separación elemento–bastidor (mm)|Element-to-rack gap (mm)
+Calage inférieur (mm)|Unterlage unten (mm)|Calce inferior (mm)|Bottom packing (mm)
+Espace entre éléments (mm)|Abstand zwischen Elementen (mm)|Separación entre elementos (mm)|Gap between elements (mm)
+Épaisseur du cadre central (mm)|Dicke des Mittelrahmens (mm)|Espesor del marco central (mm)|Central frame thickness (mm)
+Hauteur supérieure des pieds (mm)|Höhe bis Oberkante der Füsse (mm)|Altura hasta la parte superior de las patas (mm)|Height to top of feet (mm)
+Répartition|Verteilung|Distribución|Distribution
+Par côté|Pro Seite|Por lado|By side
+Symétrique|Symmetrisch|Simétrico|Symmetrical
+Côté 1|Seite 1|Lado 1|Side 1
+Côté 2|Seite 2|Lado 2|Side 2
+Masse du châssis à vide (kg)|Leergewicht des Gestells (kg)|Masa del bastidor vacío (kg)|Empty rack mass (kg)
+Masse manuelle de l’élément hors remplissages (kg)|Manuelle Elementmasse ohne Füllungen (kg)|Masa manual del elemento sin rellenos (kg)|Manual element mass without infills (kg)
+Remplissages transportés|Transportierte Füllungen|Rellenos transportados|Transported infills
+Masse inconnue|Masse unbekannt|Masa desconocida|Unknown mass
+Masse par élément transporté|Masse je transportiertem Element|Masa por elemento transportado|Mass per transported element
+Quantité transportée|Transportierte Stückzahl|Cantidad transportada|Quantity transported
+Masse totale du châssis chargé|Gesamtmasse des beladenen Gestells|Masa total del bastidor cargado|Total loaded rack mass
+Renseigner les masses manquantes pour obtenir le total.|Fehlende Massen für die Gesamtsumme eingeben.|Introduzca las masas que faltan para obtener el total.|Enter the missing masses to calculate the total.
+Sélectionner un élément et renseigner sa profondeur ainsi que les dimensions utiles du châssis.|Element auswählen und seine Tiefe sowie die nutzbaren Gestellmasse eingeben.|Seleccione un elemento e introduzca su profundidad y las dimensiones útiles del bastidor.|Select an element and enter its depth and the usable rack dimensions.
+Choisir au moins un élément sur un côté du châssis.|Mindestens ein Element auf einer Gestellseite auswählen.|Seleccione al menos un elemento en un lado del bastidor.|Choose at least one element on a side of the rack.
+Vues du châssis indisponibles.|Gestellansichten nicht verfügbar.|Vistas del bastidor no disponibles.|Rack views unavailable.
+Les éléments tiennent dans l’enveloppe saisie.|Die Elemente passen in den eingegebenen Umriss.|Los elementos caben en la envolvente introducida.|The elements fit within the entered envelope.
+Les éléments dépassent l’enveloppe saisie.|Die Elemente ragen über den eingegebenen Umriss hinaus.|Los elementos sobresalen de la envolvente introducida.|The elements extend beyond the entered envelope.
 Planche cotée|Bemasstes Blatt|Plano acotado|Dimensioned drawing
 Côté en appui|Auflageseite|Lado de apoyo|Support edge
 Selon l’orientation|Nach Ausrichtung|Según la orientación|By orientation
