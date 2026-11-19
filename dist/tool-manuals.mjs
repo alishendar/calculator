@@ -1,4 +1,6 @@
+import {technicalGlossary} from './i18n-glossary.mjs';
 import './atelier/locales.js';
+import {extraTranslations} from './i18n-extra.mjs';
 import {workspaceTranslations} from './i18n-workspaces.mjs';
 let embeddedLanguage=new URLSearchParams(globalThis.location?.search??'').get('lang');
 const lang=()=>{
@@ -91,20 +93,110 @@ const rows=[
  ['J’ai vérifié les données, les hypothèses et les résultats par des contrôles de plausibilité indépendants de l’outil.','Ich habe Daten, Annahmen und Ergebnisse unabhängig vom Werkzeug auf Plausibilität geprüft.','He verificado los datos, las hipótesis y los resultados mediante controles de plausibilidad independientes.','I have independently checked the plausibility of the inputs, assumptions and results.'],
  ['J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.','Ich übernehme die Verantwortung für diese Berechnung und die Verwendung ihrer Ergebnisse.','Asumo la responsabilidad de este cálculo y del uso de sus resultados.','I take responsibility for this calculation and the use of its results.']
 ];
-const normalize=s=>s.replaceAll('’',"'");
-export const translatedLabel=(text,language=lang())=>labels.get(normalize(text.trim()))?.[languages[language]??0]??text;
-const labels=new Map([...(globalThis.window?.sottasActionLocaleRows??[]),...rows,...workspaceTranslations].map(row=>[normalize(row[0]),row]));
+const normalize=s=>s.normalize('NFC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim().toLocaleLowerCase('fr');
+const labels=new Map([...(globalThis.window?.sottasActionLocaleRows??[]),...rows,...workspaceTranslations,...extraTranslations].map(row=>[normalize(row[0]),row]));
+const glossary=new Map(technicalGlossary.map(([fr,de,en])=>[normalize(fr),{de,en}]));
+const numberedLabels=[
+ [/^Voir la page (\d+)$/i,['Seite $1 ansehen','Ver página $1','View page $1']],
+ [/^Annexe (\d+)$/i,['Anhang $1','Anexo $1','Annex $1']],
+ [/^Plaque (\d+)$/i,['Blech $1','Chapa $1','Plate $1']],
+ [/^Vis (\d+)$/i,['Schraube $1','Tornillo $1','Screw $1']],
+ [/^Rivet (\d+)$/i,['Niet $1','Remache $1','Rivet $1']]
+];
+export const currentLanguage=()=>Object.hasOwn(languages,lang())?lang():'fr';
+export function translatedLabel(text,language=currentLanguage()){
+ const index=languages[language]??0;
+ if(!index||!text?.trim())return text;
+ const direct=value=>{
+  const key=normalize(value);
+  const known=labels.get(key)?.[index];
+  if(known)return known;
+  for(const [pattern,translations] of numberedLabels){
+   if(pattern.test(value))return value.replace(pattern,translations[index-1]);
+  }
+  return glossary.get(key)?.[language];
+ };
+ return text.replace(/^(\s*)(.*?)(\s*)$/s,(_,before,source,after)=>{
+  const number=source.match(/^(\d+(?:\.\d+)*\.\s+)(.*)$/);
+  const value=number?.[2]??source;
+  const exact=direct(value);
+  if(exact)return before+(number?.[1]??'')+exact+after;
+  const withUnit=value.match(/^(.+?)(\s*\((?:mm|cm|m|mm²|m²|kg|t|kN|kN·m|MPa)\))$/);
+  if(withUnit&&direct(withUnit[1]))return before+(number?.[1]??'')+direct(withUnit[1])+withUnit[2]+after;
+  const label=value.match(/^(.+?)(\s+·\s+.*)$/s);
+  if(label&&direct(label[1]))return before+(number?.[1]??'')+direct(label[1])+label[2]+after;
+  return text;
+ });
+}
+
+const attrs=['aria-label','aria-description','title','placeholder','alt','data-ph'];
+const safe=element=>element&&!element.closest('script,style,textarea,code,[data-no-translate],[contenteditable],.user-content');
+const elementsFor=root=>[...(root.nodeType===1?[root]:[]),...root.querySelectorAll(attrs.map(key=>'['+key+']').join(','))];
+export function localizeReport(root,language=currentLanguage()){
+ if(language==='fr'||!root)return;
+ for(const el of elementsFor(root))if(safe(el))for(const key of attrs){
+  const value=el.getAttribute(key);
+  if(value)el.setAttribute(key,translatedLabel(value,language));
+ }
+ const tree=root.ownerDocument.createTreeWalker(root,4);
+ while(tree.nextNode())if(safe(tree.currentNode.parentElement))tree.currentNode.nodeValue=translatedLabel(tree.currentNode.nodeValue,language);
+}
+
+const nativeModels=new Map();
+const nativeResults=new Map();
+export async function enableLocalTranslation(language=currentLanguage(),download=false){
+ if(language==='fr'||!globalThis.Translator)return false;
+ const previous=nativeModels.get(language);
+ if(previous)return Boolean(await previous);
+ const options={sourceLanguage:'fr',targetLanguage:language};
+ const pending=(async()=>{
+  try{
+   const status=await globalThis.Translator.availability(options);
+   if(status!=='available'&&!(download&&['downloadable','downloading'].includes(status)))return null;
+   return await globalThis.Translator.create(options);
+  }catch{return null;}
+ })();
+ nativeModels.set(language,pending);
+ if(!await pending){nativeModels.delete(language);return false;}
+ const event=()=>new Event('sottas-locale-change');
+ window.dispatchEvent(event());
+ for(const frame of document.querySelectorAll('iframe')){
+  try{frame.contentWindow.dispatchEvent(event());}catch{}
+ }
+ return true;
+}
+async function localTranslation(text,language){
+ const model=await nativeModels.get(language);
+ if(!model)return text;
+ const key=language+'\n'+text;
+ if(!nativeResults.has(key)){
+  if(nativeResults.size>=2000)nativeResults.delete(nativeResults.keys().next().value);
+  nativeResults.set(key,model.translate(text).catch(()=>text));
+ }
+ return nativeResults.get(key);
+}
+if(globalThis.window)window.sottasTranslateInterface=localTranslation;
+
 export function localizeTool(root){
  if(!root)return;
  const originals=new WeakMap(),attributes=new WeakMap();
- const safe=element=>!element?.closest('script,style,textarea,code,[data-no-translate],[contenteditable],.user-content');
  const translate=node=>{
   if(!safe(node.parentElement))return;
   const current=node.nodeValue,previous=originals.get(node),source=previous?.value===current?previous.source:current;
   const key=source.trim();
   if(!key)return;
   const label=translatedLabel(key);
-  if(label===key&&!previous)return;
+  if(label===key&&!previous&&lang()==='fr')return;
+  if(label===key&&lang()!=='fr'&&/[a-zÀ-ÿ]{3}/i.test(key)&&
+   node.parentElement.closest('button,legend,label,summary,caption,th,h1,h2,h3,h4,dt,[role="status"],[role="alert"]')&&
+   !node.parentElement.closest('a,strong,option,select,svg,[data-case-name],.report-cover-data')){
+   const language=currentLanguage(),translator=window.parent===window?localTranslation:(()=>{try{return window.parent.sottasTranslateInterface??localTranslation;}catch{return localTranslation;}})();
+   translator(key,language).then(result=>{
+    if(!result||result===key||currentLanguage()!==language||node.nodeValue!==current||!node.isConnected)return;
+    const value=source.replace(key,()=>result);
+    originals.set(node,{source,value});node.nodeValue=value;
+   }).catch(()=>{});
+  }
   const option=node.parentElement?.closest('option');
   if(option&&!option.hasAttribute('value'))option.value=source.trim();
   const value=source.replace(key,()=>label);
@@ -114,7 +206,7 @@ export function localizeTool(root){
  const translateAttributes=el=>{
   if(!safe(el))return;
   const saved=attributes.get(el)??{};
-  for(const key of ['aria-label','title','placeholder']){
+  for(const key of attrs){
    const current=el.getAttribute(key);
    if(!current)continue;
    const source=saved[key]?.value===current?saved[key].source:current,value=translatedLabel(source);
@@ -127,11 +219,11 @@ export function localizeTool(root){
   if(node.nodeType===Node.TEXT_NODE){translate(node);return;}
   if(node.nodeType!==Node.ELEMENT_NODE)return;
   translateAttributes(node);
-  node.querySelectorAll('[aria-label],[title],[placeholder]').forEach(translateAttributes);
+  node.querySelectorAll(attrs.map(key=>'['+key+']').join(',')).forEach(translateAttributes);
   const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
   while(tree.nextNode())translate(tree.currentNode);
  };
- const watch=()=>observer.observe(root,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['aria-label','title','placeholder']});
+ const watch=()=>observer.observe(root,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:attrs});
  const observer=new MutationObserver(records=>{
   observer.disconnect();
   for(const record of records){
@@ -143,6 +235,7 @@ export function localizeTool(root){
  });
  const update=()=>{observer.disconnect();document.documentElement.lang=lang();walk(root);watch();};
  update();
+ if(window.parent===window)enableLocalTranslation();
  window.addEventListener('storage',event=>{if(event.key==='sottas-language'){embeddedLanguage=null;update();}});
  window.addEventListener('sottas-locale-change',update);
 }

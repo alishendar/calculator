@@ -81,7 +81,7 @@ function loadSummary(){
   const {q,issues,items}=standardWindCalculation();
   if(!issues.length){
    const rows=items.map(r=>({...r,pe:q*r.ce,p:r.ci===null?null:windPressure(q,r.ce,r.ci)}));
-   windTable=card('','Vent','', '<div class="summary-wind"><p class="help pad">'+esc(windContext)+'</p>'+windMetricsMarkup(rows,false)+'<div class="tabletitle"><b>Pressions par surface</b></div>'+directionEnvelopeTable(rows)+'<p class="help pad">'+esc(seisText('Zone o : angles · Zones m/n : acrotères','Zone o: Gebäudeecken · Zonen m/n: Attiken','Zona o: esquinas · Zonas m/n: petos','Zone o: corners · Zones m/n: parapets'))+'</p></div>');
+   windTable=card('','Vent','', '<div class="summary-wind"><p class="help pad">'+esc(windContext)+'</p>'+windMetricsMarkup(rows,false)+'<div class="tabletitle"><b>Pressions par surface</b></div>'+directionEnvelopeTable(rows)+'<p class="help pad">'+esc(seisText('Zone o : angles · Zones m/n : acrotères','Zone o: Gebäudeecken · Zonen m/n: Dachränder','Zona o: esquinas · Zonas m/n: petos','Zone o: corners · Zones m/n: parapets'))+'</p></div>');
   }
  }
  const snowResult=snowModel(state);

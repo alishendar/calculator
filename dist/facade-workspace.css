@@ -70,3 +70,8 @@
 @container (min-width:750px){.facade-member-recap .facade-profile-plots{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .facade-member-recap .statics-dimension-scheme{display:block;width:100%;height:auto;background:#f6f9fa;border:1px solid var(--line)}
+
+.bolt-position-table{overflow-x:auto}
+.bolt-position-table table{width:100%;min-width:24rem}
+.bolt-position-table :is(input,select){width:100%;min-width:4.5rem}
+.bolt-position-table select{min-width:9rem}

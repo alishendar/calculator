@@ -1,0 +1,144 @@
+export const extraTranslations=`
+Calculs statiques|Statische Berechnungen|Cálculos estructurales|Structural calculations
+Assemblages|Verbindungen|Uniones|Connections
+Physique du bâtiment|Bauphysik|Física de la edificación|Building physics
+Mise en œuvre|Ausführung|Ejecución|Installation
+Calcul statique des éléments de façade|Statische Berechnung von Fassadenelementen|Cálculo estructural de elementos de fachada|Structural analysis of façade elements
+Assemblages rivés|Nietverbindungen|Uniones remachadas|Riveted connections
+Vis autoforeuses et vis à tôle|Bohrschrauben und Blechschrauben|Tornillos autotaladrantes y para chapa|Self-drilling and sheet-metal screws
+Sous-constructions|Unterkonstruktionen|Subestructuras|Substructures
+Contrôle des vitrages|Verglasungsnachweis|Comprobación de acristalamientos|Glazing checks
+Garde-corps|Geländer|Barandillas|Guardrails
+Tolérances et mouvements|Toleranzen und Bewegungen|Tolerancias y movimientos|Tolerances and movements
+Étude thermique des éléments|Wärmetechnische Untersuchung der Bauteile|Estudio térmico de los elementos|Thermal assessment of elements
+Vitrages|Verglasungen|Acristalamientos|Glazing
+Panneaux|Paneele|Paneles|Panels
+Stockage / châssis|Lagerung / Gestelle|Almacenamiento / bastidores|Storage / frames
+À venir|Demnächst|Próximamente|Coming soon
+Géométrie et fixations|Geometrie und Befestigungen|Geometría y fijaciones|Geometry and fasteners
+Montage|Anordnung|Montaje|Assembly
+Fixation et référence ETA|Befestigung und ETA-Referenz|Fijación y referencia ETA|Fastener and ETA reference
+Produit / référence fabricant|Produkt / Herstellerreferenz|Producto / referencia del fabricante|Product / manufacturer reference
+Annexe / ligne du tableau|Anhang / Tabellenzeile|Anexo / fila de la tabla|Annex / table row
+Diamètre nominal|Nenndurchmesser|Diámetro nominal|Nominal diameter
+Diamètre de perçage|Bohrdurchmesser|Diámetro de perforación|Drill hole diameter
+Coefficient partiel γM applicable|Anwendbarer Teilsicherheitsbeiwert γM|Coeficiente parcial γM aplicable|Applicable partial factor γM
+Ligne ETA retenue|Übernommene ETA-Zeile|Fila ETA seleccionada|Selected ETA row
+Saisie manuelle ou coefficient national|Manuelle Eingabe oder nationaler Beiwert|Introducción manual o coeficiente nacional|Manual entry or national factor
+Le coefficient recommandé par l’ETA est repris par défaut. Adapte-le si le projet impose un coefficient national différent.|Standardmässig gilt der ETA-Empfehlungswert. Passe ihn an, wenn das Projekt einen anderen nationalen Beiwert erfordert.|Se utiliza por defecto el coeficiente recomendado en la ETA. Ajústalo si el proyecto exige un coeficiente nacional distinto.|The recommended ETA factor is used by default. Adjust it if the project requires a different national factor.
+Lignes ETA proposées|Vorgeschlagene ETA-Zeilen|Filas ETA propuestas|Suggested ETA rows
+Ligne ETA confirmée.|ETA-Zeile bestätigt.|Fila ETA confirmada.|ETA row confirmed.
+Ligne ETA à confirmer.|ETA-Zeile noch zu bestätigen.|Fila ETA pendiente de confirmación.|ETA row awaiting confirmation.
+Retenir et confirmer|Übernehmen und bestätigen|Seleccionar y confirmar|Select and confirm
+Retenir cette ligne|Diese Zeile übernehmen|Seleccionar esta fila|Select this row
+Confirmer la ligne ETA pour ce montage|ETA-Zeile für diese Anordnung bestätigen|Confirmar la fila ETA para este montaje|Confirm ETA row for this assembly
+Vérification ELU en attente d’une ligne ETA et de la confirmation du montage.|Tragfähigkeitsnachweis wartet auf eine ETA-Zeile und die Bestätigung der Anordnung.|Comprobación ELU pendiente de una fila ETA y de la confirmación del montaje.|ULS check awaits an ETA row and assembly confirmation.
+Interaction traction–cisaillement à vérifier selon l’ETA.|Interaktion von Zug und Scherung nach ETA prüfen.|Comprobar la interacción tracción-cortante según la ETA.|Check tension–shear interaction according to the ETA.
+Les taux ci-dessus sont calculés séparément.|Die obigen Ausnutzungsgrade werden getrennt berechnet.|Los coeficientes anteriores se calculan por separado.|The ratios above are calculated separately.
+Renseigne un diamètre nominal positif.|Gib einen positiven Nenndurchmesser ein.|Introduce un diámetro nominal positivo.|Enter a positive nominal diameter.
+Efforts par fixation|Kräfte je Befestigung|Esfuerzos por fijación|Forces per fastener
+Rivet|Niet|Remache|Rivet
+Vis|Schraube|Tornillo|Screw
+Type de vis|Schraubentyp|Tipo de tornillo|Screw type
+Autoforeuse|Selbstbohrend|Autotaladrante|Self-drilling
+Vis à tôle|Blechschraube|Tornillo para chapa|Sheet-metal screw
+Disposition des rivets|Nietanordnung|Disposición de los remaches|Rivet layout
+Largeur X|Breite X|Anchura X|Width X
+Longueur Y|Länge Y|Longitud Y|Length Y
+Bord gauche X|Linker Rand X|Borde izquierdo X|Left edge X
+Bord bas Y|Unterer Rand Y|Borde inferior Y|Bottom edge Y
+Nuance / classe ETA|Werkstoffgüte / ETA-Klasse|Calidad / clase ETA|Grade / ETA class
+Plaque|Blech|Chapa|Plate
+Type de trou|Lochtyp|Tipo de agujero|Hole type
+Rond|Rund|Redondo|Round
+Oblong selon X|Langloch in X-Richtung|Ranurado en X|Slot along X
+Oblong selon Y|Langloch in Y-Richtung|Ranurado en Y|Slot along Y
+Les résistances ETA pour les trous oblongs restent à vérifier séparément.|ETA-Widerstände für Langlöcher sind separat nachzuweisen.|Las resistencias ETA para agujeros ranurados se deben comprobar por separado.|Verify ETA resistances for slotted holes separately.
+Coupe|Schnitt|Sección|Section
+Vue en plan|Draufsicht|Vista en planta|Plan view
+Données générales|Allgemeine Angaben|Datos generales|General information
+Données de la fiche|Angaben zum Vorgang|Datos de la ficha|Record information
+Nom|Name|Nombre|Name
+Numéro|Nummer|Número|Number
+Champ|Feld|Campo|Field
+Valeur|Wert|Valor|Value
+Paramètre|Parameter|Parámetro|Parameter
+Origine|Quelle|Origen|Source
+Commentaires|Bemerkungen|Comentarios|Comments
+Chantier / emplacement|Baustelle / Standort|Obra / ubicación|Site / location
+Rapport de transport|Transportbericht|Informe de transporte|Transport report
+Rapport de levage|Hubbericht|Informe de izado|Lifting report
+Aperçu technique|Technische Vorschau|Vista previa técnica|Technical preview
+Imprimer / PDF|Drucken / PDF|Imprimir / PDF|Print / PDF
+Télécharger (HTML)|Herunterladen (HTML)|Descargar (HTML)|Download (HTML)
+Calculateur de grue|Kranrechner|Calculadora de grúas|Crane calculator
+Transport de pièces|Bauteiltransport|Transporte de piezas|Component transport
+Levage|Heben|Izado|Lifting
+Transport|Transport|Transporte|Transport
+Données du levage|Hubdaten|Datos de izado|Lifting data
+Charge à lever|Zu hebende Last|Carga a izar|Load to lift
+Portée horizontale|Horizontale Ausladung|Alcance horizontal|Horizontal reach
+Hauteur de pose|Einbauhöhe|Altura de colocación|Placement height
+Hauteur d’élingage|Anschlaghöhe|Altura de eslingado|Slinging height
+Poids de l’élément|Bauteilgewicht|Peso del elemento|Component weight
+Marge de sécurité|Sicherheitszuschlag|Margen de seguridad|Safety margin
+Engin retenu|Gewähltes Gerät|Equipo seleccionado|Selected equipment
+Configuration retenue|Gewählte Konfiguration|Configuración seleccionada|Selected configuration
+Utilisation|Ausnutzung|Utilización|Utilization
+Schémas|Skizzen|Esquemas|Diagrams
+Vue de dessus · emprise|Draufsicht · Platzbedarf|Vista superior · ocupación|Top view · footprint
+Implantation sur le plan d’installation|Aufstellung im Installationsplan|Ubicación en el plano de instalación|Position on the installation plan
+Pièce à transporter|Transportgut|Pieza a transportar|Component to transport
+Point de livraison|Lieferort|Punto de entrega|Delivery point
+Départ|Start|Origen|Origin
+Livraison|Lieferung|Entrega|Delivery
+Adresse de livraison|Lieferadresse|Dirección de entrega|Delivery address
+Distance routière|Strassenentfernung|Distancia por carretera|Road distance
+Itinéraire|Route|Itinerario|Route
+Véhicule retenu|Gewähltes Fahrzeug|Vehículo seleccionado|Selected vehicle
+Poids total|Gesamtgewicht|Peso total|Total weight
+Schémas du convoi|Skizzen des Transports|Esquemas del convoy|Convoy diagrams
+Remarques|Bemerkungen|Observaciones|Notes
+Hypothèses et limites|Annahmen und Grenzen|Hipótesis y límites|Assumptions and limits
+Contrôle des parcours OFROU|Prüfung der ASTRA-Strecken|Comprobación de itinerarios OFROU|FEDRO route checks
+Carte du trajet|Streckenkarte|Mapa del recorrido|Route map
+Agrandir|Vergrössern|Ampliar|Enlarge
+Transports du projet|Transporte des Projekts|Transportes del proyecto|Project transports
+Levages du projet|Hübe des Projekts|Izados del proyecto|Project lifts
+Nouveau transport|Neuer Transport|Nuevo transporte|New transport
+Nouveau levage|Neuer Hub|Nuevo izado|New lift
+Tous les transports|Alle Transporte|Todos los transportes|All transports
+Tous les levages|Alle Hübe|Todos los izados|All lifts
+Tous les éléments|Alle Bauteile|Todos los elementos|All elements
+Ouvrir|Öffnen|Abrir|Open
+Élément et géométrie|Bauteil und Geometrie|Elemento y geometría|Element and geometry
+Valeur U de l’élément|U-Wert des Bauteils|Valor U del elemento|Element U-value
+Condensation selon SIA 180|Kondensation nach SIA 180|Condensación según SIA 180|Condensation according to SIA 180
+Résultats et rapport|Ergebnisse und Bericht|Resultados e informe|Results and report
+Station météo de référence|Referenz-Wetterstation|Estación meteorológica de referencia|Reference weather station
+Station météo du détail|Wetterstation des Details|Estación meteorológica del detalle|Detail weather station
+Choisir une station|Station auswählen|Seleccionar una estación|Select a station
+Type d’élément|Bauteiltyp|Tipo de elemento|Element type
+Façade / niveau|Fassade / Geschoss|Fachada / planta|Façade / level
+Orientations|Ausrichtungen|Orientaciones|Orientations
+Référence par défaut|Standardreferenz|Referencia predeterminada|Default reference
+Méthode de calcul|Berechnungsmethode|Método de cálculo|Calculation method
+Fiche fournisseur|Lieferantenunterlage|Ficha del proveedor|Supplier datasheet
+Au cas par cas|Einzelfallweise|Caso por caso|Case by case
+Calcul thermique|Wärmetechnische Berechnung|Cálculo térmico|Thermal calculation
+Détail des remplissages|Details der Füllungen|Detalle de los rellenos|Infill details
+Climat extérieur|Aussenklima|Clima exterior|Outdoor climate
+Climat intérieur et seuil|Innenklima und Grenzwert|Clima interior y umbral|Indoor climate and threshold
+Comparaison|Vergleich|Comparación|Comparison
+Seuil satisfait|Grenzwert eingehalten|Cumple el umbral|Threshold met
+Seuil non satisfait|Grenzwert nicht eingehalten|No cumple el umbral|Threshold not met
+À compléter|Zu ergänzen|Por completar|Incomplete
+Les charges sont appliquées sur les axes passant par les centres de gravité des profilés.|Die Lasten greifen an den Achsen durch die Profilschwerpunkte an.|Las cargas se aplican en los ejes que pasan por los centros de gravedad de los perfiles.|Loads are applied along the axes through the profile centroids.
+Flexion simple autour de y|Einachsige Biegung um y|Flexión simple alrededor de y|Uniaxial bending about y
+Charge centrée dans le plan de flexion retenu. Comparaison élastique de la contrainte My / Wy.|Zentrische Last in der gewählten Biegeebene. Elastischer Spannungsvergleich My / Wy.|Carga centrada en el plano de flexión elegido. Comparación elástica de la tensión My / Wy.|Centred loading in the selected bending plane. Elastic stress comparison My / Wy.
+Moment ELU saisi My (kN·m)|Eingegebenes GZT-Moment My (kN·m)|Momento ELU introducido My (kN·m)|Entered ULS moment My (kN·m)
+Résistance de calcul saisie (MPa)|Eingegebener Bemessungswert der Festigkeit (MPa)|Resistencia de cálculo introducida (MPa)|Entered design strength (MPa)
+Résistance de calcul (MPa)|Bemessungswert der Festigkeit (MPa)|Resistencia de cálculo (MPa)|Design strength (MPa)
+Contrainte (MPa)|Spannung (MPa)|Tensión (MPa)|Stress (MPa)
+Saisie manuelle|Manuelle Eingabe|Entrada manual|Manual entry
+`.trim().split('\n').map(row=>row.split('|'));

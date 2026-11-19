@@ -1,4 +1,4 @@
-import {etaSuggestions} from './eta-fasteners.mjs';
+import {etaPresets,etaSuggestions} from './eta-fasteners.mjs';
 import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
@@ -84,9 +84,15 @@ export function calculate(d,points,c){
  const diameter=Number(d.diameter),area=areas[diameter],fu=grades[d.grade],gamma=d.gamma;
  if(!(Number.isFinite(diameter)&&diameter>0))throw Error('Renseigne un diamètre nominal positif.');
  if(!d.etaTool&&(!area||!fu||!Number.isFinite(gamma)||gamma<=0))throw Error('Vérifie le diamètre, la classe et γM2.');
+ const result=fastenerForces(d,points,c);
+ plateBounds(d,points,diameter);
+ return result;
+}
+
+function fastenerForces(d,points,c){
+ const diameter=Number(d.diameter),area=areas[diameter],fu=grades[d.grade],gamma=d.gamma;
  if(!points.length||!points.every(p=>p.every(Number.isFinite))||
   new Set(points.map(p=>p.join(','))).size!==points.length)throw Error('Vérifie les coordonnées des fixations.');
- plateBounds(d,points,diameter);
  if(!loads.every(([k])=>Number.isFinite(c[k]))||c.t<0||c.n<0)throw Error('Renseigne les efforts et le point d’application.');
  const totalX=c.vx;
  const n=points.length,mean=k=>points.reduce((sum,p)=>sum+p[k],0)/n,cx=mean(0),cy=mean(1);
@@ -259,25 +265,28 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  const holeType=i=>data.holes?.[holeKey(i)]??'round';
  const etaBasis=()=>JSON.stringify([data.product,data.etaReference,data.screwType,data.stack,data.diameter,data.hole,
   data.plates.slice(0,Number(data.stack)).map((plate,i)=>[plateGeometry(data,i),plate.material,plate.etaGrade,plate.thickness]),
-  data.layout,data.layout==='Trame'?data.grid:data.points,data.etaShear,data.etaTension,data.etaGamma]);
+  data.layout,data.layout==='Trame'?data.grid:data.points,points().map((_,i)=>holeType(i)),data.etaShear,data.etaTension,data.etaGamma]);
  const suggestions=()=>{
   if(!variant)return [];
-  try{return etaSuggestions(route,data,points(),data.plates.slice(0,2).map((_,i)=>plateGeometry(data,i)));}
+  try{if(hasSlots(modelFor(points())))return [];return etaSuggestions(route,data,points(),data.plates.slice(0,2).map((_,i)=>plateGeometry(data,i)));}
   catch{return [];}
  };
  const etaCanConfirm=()=>Number.isFinite(data.etaGamma)&&data.etaGamma>=1;
+ const recommendedGamma=route==='assemblages-rives'?1.25:1.33;
+ let etaManualOpen=false;
  const etaChoices=()=>{
   const rows=suggestions();
+  try{if(hasSlots(modelFor(points())))return '<h4>Lignes ETA proposées</h4><p>Les résistances ETA pour les trous oblongs restent à vérifier séparément.</p>';}catch{}
   return '<h4>Lignes ETA proposées</h4><p class="muted">'+(route==='assemblages-rives'?
    'Propositions automatiques : annexes 3 à 8, tôles acier.' :
-   'Propositions automatiques : annexe 8, JT2-3-4,8 sans rondelle, cellules sans renvoi.')+'</p>'+(rows.length?
+   'Propositions automatiques : annexe 8, JT2-3-4,8 sans rondelle, cellules sans renvoi.')+'</p>'+(rows.length?'<p>Le coefficient recommandé par l’ETA est repris par défaut. Adapte-le si le projet impose un coefficient national différent.</p>':'' )+(rows.length?
    rows.map((item,i)=>'<div class="bolt-eta-option"><p><strong>'+esc(item.product)+'</strong> · Annexe '+item.annex+
     ' · tI '+fmt(item.t1)+' / tII '+fmt(item.t2)+' mm</p><p>VRk '+fmt(item.v,3)+' kN · NRk '+fmt(item.n,3)+' kN</p><p>'+esc(item.note)+'</p>'+
     '<a href="'+eta[1]+'#page='+item.page+'" target="_blank" rel="noopener">Voir la page '+item.page+'</a> '+
-    '<button type="button" class="compact" data-select-eta="'+i+'">'+(etaCanConfirm()?'Retenir et confirmer':'Retenir cette ligne')+'</button></div>').join(''):
+    '<button type="button" class="compact" data-select-eta="'+i+'">'+'Retenir et confirmer'+'</button></div>').join(''):
    '<p>Aucune ligne paramétrée pour cette combinaison. Saisis le diamètre, les épaisseurs et les nuances des deux plaques, ainsi que le perçage du rivet. Les autres cas restent accessibles dans le PDF.</p>');
  };
- const etaReady=()=>Boolean(variant&&data.etaBasis===etaBasis()&&data.stack==='2');
+ const etaReady=()=>{try{return Boolean(variant&&data.etaBasis===etaBasis()&&data.stack==='2');}catch{return false;}};
  const etaRatios=(r,state)=>{
   if(state!=='ELU'||!etaReady())return '<p>Vérification ELU en attente d’une ligne ETA et de la confirmation du montage.</p>';
   const vr=data.etaShear/data.etaGamma,tr=data.etaTension/data.etaGamma;
@@ -351,20 +360,30 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   const out=host.querySelector('[data-out]'),output=host.querySelector('[data-bolt-results]');
   if(!out||!output)return;
   const etaStatus=host.querySelector('[data-eta-status]');
+  const selectedHost=host.querySelector('[data-eta-selection]');
+  if(selectedHost)selectedHost.innerHTML=etaReady()?'<h4>Ligne ETA retenue</h4><p class="user-content">'+esc(data.product)+' · '+esc(data.etaReference)+'</p>'+
+   '<p>VRk '+fmt(data.etaShear,3)+' kN · NRk '+fmt(data.etaTension,3)+' kN · γM '+fmt(data.etaGamma,2)+'</p>':'';
   const etaChoicesHost=host.querySelector('[data-eta-choices]');
   if(etaChoicesHost)etaChoicesHost.innerHTML=etaChoices();
   if(etaStatus)etaStatus.textContent=etaReady()?'Ligne ETA confirmée.':'Ligne ETA à confirmer.';
   try{
    const p=points(),c=data.cases[active],model=modelFor(p);
-   let r,errorMessage;
+   let r,errorMessage,forcesAvailable=true;
    try{r=calculate(model,p,c);}catch(error){
     if(variant){
      const bounds=data.plates.slice(0,Number(data.stack)).map((_,i)=>plateGeometry(data,i));
      if(!p.length||!bounds.every(g=>g.width>0&&g.height>0&&[g.width,g.height,g.originX,g.originY].every(Number.isFinite)))throw error;
-     const cx=p.reduce((sum,pt)=>sum+pt[0],0)/p.length,cy=p.reduce((sum,pt)=>sum+pt[1],0)/p.length;
-     r={points:p,rows:p.map(([x,y],i)=>({x:x-cx,y:y-cy,i,v:0,vx:0,vy:0}))};
+     try{
+      plateBounds(model,p,Math.max(0,Number(model.diameter)||0));
+      r=fastenerForces(model,p,c);
+     }catch{
+      forcesAvailable=false;
+      const cx=p.reduce((sum,pt)=>sum+pt[0],0)/p.length,cy=p.reduce((sum,pt)=>sum+pt[1],0)/p.length;
+      r={points:p,rows:p.map(([x,y],i)=>({i,x:x-cx,y:y-cy,v:0}))};
+     }
     }else{
      if(!hasSlots(model))throw error;
+     forcesAvailable=false;
      r=calculate(model,p,{...c,vx:0,vy:0,m:0,n:0,t:0});
     }
     errorMessage=error.message;
@@ -386,9 +405,15 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     (c.n?'<circle cx="'+lx+'" cy="'+ly+'" r="9" fill="white" stroke="#9a4329" stroke-width="2"/><circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/><text x="'+(lx+12)+'" y="'+(ly+22)+'" fill="#74331e" font-size="11">N '+fmt(c.n,2)+'</text>':'<circle cx="'+lx+'" cy="'+ly+'" r="3" fill="#9a4329"/>');
    const outline=cut?'<polyline points="'+cut.points.map(plot).map(pt=>pt.join(',')).join(' ')+'" fill="none" stroke="'+(cut.shear?'#c48119':'#c5344b')+'" stroke-width="2.5" stroke-dasharray="5 4"/>':'';
    const maxForce=Math.max(.001,...r.rows.map(v=>v.v));
-   const pointForces=showForces?r.rows.filter(v=>v.v>1e-9).map(v=>{
-    const [x,y]=plot(p[v.i]);
-    return '<line x1="'+x+'" y1="'+y+'" x2="'+(x+v.vx/maxForce*32)+'" y2="'+(y-v.vy/maxForce*32)+'" stroke="#a71930" marker-end="url(#bolt-load-arrow)"/>';
+   const pointForces=showForces&&forcesAvailable?r.rows.map(v=>{
+    const [x,y]=plot(p[v.i]),tx=x+v.vx/maxForce*32,ty=y-v.vy/maxForce*32;
+    if(v.v<=1e-9&&!(r.tension>0))return '';
+    const axial=r.tension>0?'<circle cx="'+x+'" cy="'+y+'" r="10" fill="none" stroke="#176f75" stroke-width="1.5"/>':'';
+    const shear=v.v>1e-9?'<line x1="'+x+'" y1="'+y+'" x2="'+tx+'" y2="'+ty+'" stroke="#a71930" marker-end="url(#bolt-load-arrow)"/>':'';
+    const detail='Vx '+fmt(v.vx,2)+' kN · Vy '+fmt(v.vy,2)+' kN · N '+fmt(r.tension,2)+' kN';
+    const values=variant?[v.v>1e-9?'V '+fmt(v.v,2):'',r.tension>0?'N '+fmt(r.tension,2):''].filter(Boolean).join(' / ')+' kN':'';
+    return '<g><title>'+esc(fastener+' '+(v.i+1)+' · '+detail)+'</title>'+axial+shear+(values?
+     '<text x="'+(tx+5)+'" y="'+(ty-8)+'" font-size="10" fill="#74331e" stroke="#fff" stroke-width="2" paint-order="stroke">'+esc(values)+'</text>':'')+'</g>';
    }).join(''):'';
    const controls='<div class="bolt-view-controls"><label>Plaque <select data-view-plate>'+
     data.plates.slice(0,Number(data.stack)).map((p,i)=>option(i,'P'+(i+1)+' · '+(p.grade==='Personnalisé'?p.material:p.grade??p.material),i===viewPlate)).join('')+
@@ -406,7 +431,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<text x="'+(left+plate.width*scale/2)+'" y="'+(top-14)+'" text-anchor="middle" fill="#854354" font-size="12">P'+(viewPlate+1)+' · '+fmt(plate.width)+' × '+fmt(plate.height)+' mm</text>'+outline+
     p.map((pt,i)=>{const [x,y]=plot(pt);const type=holeType(i),width=type==='x'?26:14,height=type==='y'?26:14;
      return '<rect x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" rx="7" fill="'+(!errorMessage&&i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>'+fastener+' '+(i+1)+' · '+holeTypes[type]+' · '+pt.join(' / ')+' mm</title></rect>';}).join('')+
-    axes+centre+pointForces+(errorMessage&&variant?'':loadArrows)+'</svg>';
+    axes+centre+pointForces+(forcesAvailable?loadArrows:'')+'</svg>';
    const checkRows=(variant?[]:plateRows(model,r)).flatMap(({row,candidates})=>{
     const governing=candidates[0];
     if(!governing)return [];
@@ -436,20 +461,28 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     })))+'</details>';
   }catch(error){out.textContent=error.message;output.innerHTML=casePicker();}
  }
- function holeFields(){
+ const holeSelect=i=>'<select aria-label="Type de trou · '+fastener+' '+(i+1)+'" data-bolt-hole="'+i+'">'+
+  Object.entries(holeTypes).map(([type,label])=>option(type,label,type===holeType(i))).join('')+'</select>';
+ function positionRows(editable){
   let positions;
-  try{positions=points();}catch{return '';}
-  return '<details class="bolt-hole-settings"'+(Object.keys(data.holes??{}).length?' open':'')+'><summary>Type de trou par vis</summary>'+
-   '<p>Le sens choisi correspond à la longueur de la lumière. Le symbole affiché est schématique.</p>'+
-   '<div class="bolt-fields">'+positions.map(([x,y],i)=>'<label class="field">Vis '+(i+1)+' · '+fmt(x,2)+' / '+fmt(y,2)+' mm<select data-bolt-hole="'+i+'">'+
-    Object.entries(holeTypes).map(([type,label])=>option(type,label,type===holeType(i))).join('')+'</select></label>').join('')+'</div></details>';
+  try{positions=editable?data.points.split(/\n/).filter(line=>line.trim()).map(line=>line.trim().split(/\s+/)):points();}
+  catch{return '';}
+  return '<div class="report-table bolt-position-table"><table><thead><tr><th>'+fastener+'</th><th>X (mm)</th><th>Y (mm)</th><th>Type de trou</th></tr></thead><tbody>'+
+   positions.map((position,i)=>'<tr><th scope="row">'+(i+1)+'</th>'+[0,1].map((j)=>'<td>'+
+    (editable?'<input type="number" step="any" aria-label="'+(j?'Y':'X')+' · '+fastener+' '+(i+1)+'" value="'+esc(String(position[j]??'').replace(',','.'))+'">':fmt(position[j],2))+
+    '</td>').join('')+'<td>'+holeSelect(i)+'</td></tr>').join('')+'</tbody></table></div>';
  }
  function render(){
   const c=data.cases[active];
+  const presets=etaPresets(route,data.screwType,data.diameter);
+  const presetField=(key,label,value,values,id)=>values.length?
+   field(key,label,value).replace(' step=', ' list="'+id+'" step=')+
+   '<datalist id="'+id+'">'+values.map(v=>'<option value="'+v+'"></option>').join('')+'</datalist>':
+   field(key,label,value);
   const plateInput=(input,i)=>{
    if(variant)return '<fieldset class="bolt-plate" data-plate="'+i+'"><legend>Plaque '+(i+1)+(i===0?' · côté tête':'')+'</legend><div class="bolt-fields bolt-plate-fields">'+
     dimensions.map(([k,label])=>field(k,label,plateGeometry(data,i)[k])).join('')+
-    field('thickness','Épaisseur du métal hors revêtement (mm)',input.thickness)+
+    presetField('thickness','Épaisseur du métal hors revêtement (mm)',input.thickness,presets.thickness[i]??[],'eta-thickness-'+i)+
     '<label class="field">Matériau<select data-key="material">'+Object.keys(etaGrades).map(m=>option(m,m,input.material===m)).join('')+'</select></label>'+
     '<label class="field">Nuance / classe ETA<input data-key="etaGrade" list="eta-grades-'+i+'" value="'+esc(input.etaGrade)+'"><datalist id="eta-grades-'+i+'">'+
     (etaGrades[input.material]??[]).map(g=>option(g,g,false)).join('')+'</datalist></label></div></fieldset>';
@@ -486,25 +519,27 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>option(value,label,data.stack===value)).join('')+'</select></label></div></section>'+
    (variant?'<section class="bolt-input-group"><h3>Fixation et référence ETA</h3><div class="bolt-fields">'+
    (route==='vis-tole'?select('screwType','Type de vis',['Autoforeuse','Vis à tôle']):'')+
-   field('product','Produit / référence fabricant',data.product,'text')+field('etaReference','Annexe / ligne du tableau',data.etaReference,'text')+
-   field('diameter','Diamètre nominal (mm)',data.diameter)+field('hole','Diamètre de perçage (mm)',data.hole)+
-   field('etaShear','V Rk du montage (kN / fixation)',data.etaShear)+field('etaTension','N Rk du montage (kN / fixation)',data.etaTension)+
-   field('etaGamma','Coefficient partiel γM applicable',data.etaGamma)+'</div><p><a href="'+eta[1]+'" target="_blank" rel="noopener">'+eta[0]+'</a></p>'+
-   '<p>'+etaNotice+' Reporte les résistances caractéristiques du montage complet.</p>'+
-   '<button type="button" data-confirm-eta>Confirmer la ligne ETA pour ce montage</button> <span role="status" data-eta-status>'+
-   (etaReady()?'Ligne ETA confirmée.':'Ligne ETA à confirmer.')+'</span><div data-eta-choices></div></section>':
+   presetField('diameter','Diamètre nominal (mm)',data.diameter,presets.diameters,'eta-diameters')+presetField('hole','Diamètre de perçage (mm)',data.hole,presets.holes,'eta-holes')+'</div></section>':
    '<section class="bolt-input-group"><h3>Vis et perçage</h3><div class="bolt-fields bolt-fastener-fields">'+
    '<div class="bolt-diameter-field"><label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+
    '<label class="check bolt-thread"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> <span>Filetage dans le plan de cisaillement</span></label></div>'+
    field('hole','Diamètre des trous (mm)',data.hole)+select('grade','Classe acier / inox',Object.keys(grades))+field('gamma','γM2',data.gamma)+'</div></section>')+
    '<section class="bolt-input-group"><h3>Plaques</h3>'+data.plates.slice(0,Number(data.stack)).map(plateInput).join('')+'</section>'+
    '<section class="bolt-input-group"><h3>Disposition des '+plural+'</h3>'+select('layout','Type de disposition',['Trame','Coordonnées'])+
-   (data.layout==='Trame'?'<div class="bolt-fields" data-grid>'+gridFields.map(([k,label])=>field(k,label,data.grid[k])).join('')+'</div>':
-    '<div data-points><table><thead><tr><th>'+fastener+'</th><th>X (mm)</th><th>Y (mm)</th></tr></thead><tbody>'+
-    data.points.split(/\n/).filter(line=>line.trim()).map((line,i)=>'<tr><th>'+(i+1)+'</th>'+line.trim().split(/\s+/).slice(0,2).map((value,j)=>'<td><input type="number" step="any" aria-label="'+(j?'Y':'X')+' vis '+(i+1)+'" value="'+esc(value.replace(',','.'))+'"></td>').join('')+'</tr>').join('')+
-    '</tbody></table><button data-point-add>Ajouter une fixation</button><button data-point-remove>Retirer la dernière fixation</button></div>')+
-   '<div data-bolt-hole-fields>'+(variant?'':holeFields())+'</div></section><section class="bolt-input-group"><h3>Efforts déterminants</h3>'+casePicker()+'<div data-load><div class="bolt-fields">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
-   '</div></div></section><p role="status"></p></section><section class="bolt-reference bolt-sticky-plan"><div data-out></div></section></div>'+
+   (data.layout==='Trame'?'<div class="bolt-fields" data-grid>'+gridFields.map(([k,label])=>field(k,label,data.grid[k])).join('')+
+    '</div><div data-grid-fixings>'+positionRows(false)+'</div>':
+    '<div data-points>'+positionRows(true)+'<button data-point-add>Ajouter une fixation</button><button data-point-remove>Retirer la dernière fixation</button></div>')+
+   '</section><section class="bolt-input-group"><h3>Efforts déterminants</h3>'+casePicker()+'<div data-load><div class="bolt-fields">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
+   '</div></div></section>'+
+   (variant?'<section class="bolt-input-group"><div data-eta-choices></div><div data-eta-selection></div>'+
+    '<p><a href="'+eta[1]+'" target="_blank" rel="noopener">'+eta[0]+'</a></p>'+
+    '<details'+(etaManualOpen?' open':'')+'><summary>Saisie manuelle ou coefficient national</summary><div class="bolt-fields">'+
+   field('product','Produit / référence fabricant',data.product,'text')+field('etaReference','Annexe / ligne du tableau',data.etaReference,'text')+
+   field('etaShear','V Rk du montage (kN / fixation)',data.etaShear)+field('etaTension','N Rk du montage (kN / fixation)',data.etaTension)+
+   field('etaGamma','Coefficient partiel γM applicable',data.etaGamma)+'</div><p>'+etaNotice+'</p>'+
+    '<button type="button" data-confirm-eta>Confirmer la ligne ETA pour ce montage</button></details>'+
+    '<p role="status" data-eta-status></p></section>':'')+
+   '<p role="status"></p></section><section class="bolt-reference bolt-sticky-plan"><div data-out></div></section></div>'+
    '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+(variant?'<p>'+etaNotice+' La répartition suppose des fixations de même raideur et une traction directe uniforme.</p>':assumptions)+'</details>');
   refresh();
  }
@@ -568,7 +603,6 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   if(input.closest('[data-points]')){
    const fields=[...host.querySelectorAll('[data-points] tbody tr')];
    data.points=fields.map(row=>[...row.querySelectorAll('input')].map(i=>i.value||'?').join(' ')).join('\n');
-   host.querySelector('[data-bolt-hole-fields]').innerHTML=variant?'':holeFields();
    save();refresh();return;
   }
   if(!key)return;
@@ -578,10 +612,10 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   target[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
 
 
-  host.querySelector('[role=status]').textContent='';
+  host.querySelector('[role=status]:not([data-eta-status])').textContent='';
   save();
-  if(input.closest('[data-grid]'))host.querySelector('[data-bolt-hole-fields]').innerHTML=variant?'':holeFields();
-  if(variant&&key==='material'||key==='stack'||key==='layout'||plate&&(key==='grade'||key==='thickness'&&plateCatalog[target.grade])){render();return;}
+  if(input.closest('[data-grid]'))host.querySelector('[data-grid-fixings]').innerHTML=positionRows(false);
+  if(variant&&['material','diameter','screwType'].includes(key)||key==='stack'||key==='layout'||plate&&(key==='grade'||key==='thickness'&&plateCatalog[target.grade])){render();return;}
   refresh();
  };
  host.onclick=async event=>{
@@ -590,21 +624,24 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    const selected=suggestions()[Number(b.dataset.selectEta)];
    if(!selected)return;
    Object.assign(data,{product:selected.product,etaReference:'Annexe '+selected.annex+' · p. '+selected.page+
-    ' · tI '+fmt(selected.t1)+' / tII '+fmt(selected.t2)+' mm',etaShear:selected.v,etaTension:selected.n});
+    ' · tI '+fmt(selected.t1)+' / tII '+fmt(selected.t2)+' mm',etaShear:selected.v,etaTension:selected.n,etaGamma:etaCanConfirm()?data.etaGamma:recommendedGamma});
    delete data.etaBasis;
    if(etaCanConfirm()){
     try{const p=points();calculate(modelFor(p),p,data.cases[active]);data.etaBasis=etaBasis();}
     catch{/* Le plan affiche le diagnostic et les valeurs restent à confirmer. */}
    }
    save();render();
-   host.querySelector('[data-confirm-eta]').focus({preventScroll:true});
+   host.querySelector('[data-eta-choices] button')?.focus({preventScroll:true});
    return;
   }
   if(b?.hasAttribute('data-confirm-eta')){
+   etaManualOpen=true;
    const status=host.querySelector('[data-eta-status]');
    try{
     if(data.stack!=='2')throw Error('La vérification ETA intégrée couvre les montages à deux plaques. Les efforts et aires restent disponibles pour trois plaques.');
-    const p=points();calculate(modelFor(p),p,data.cases[active]);
+    const p=points(),model=modelFor(p);
+    if(hasSlots(model))throw Error('Les résistances ETA pour les trous oblongs restent à vérifier séparément.');
+    calculate(model,p,data.cases[active]);
     if(!data.plates.slice(0,2).every(plate=>plate.thickness>0&&plate.etaGrade?.trim()))
      throw Error('Renseigne l’épaisseur et la nuance des deux plaques.');
     if(!data.product?.trim()||!data.etaReference?.trim()||

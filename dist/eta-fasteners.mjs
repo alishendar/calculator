@@ -94,6 +94,19 @@ const ejotN=readMatrix([
  '.50 .70 1 1.30 1.50 1.70 2.20 2.20'
 ]);
 
+export function etaPresets(route,screwType,diameter){
+ if(route==='assemblages-rives'){
+  const sizes=[...new Set(rivetTables.map(table=>table.diameter))];
+  const holes=[...new Set(rivetTables.filter(table=>table.diameter===Number(diameter))
+   .map(table=>table.holeMax))];
+  return {diameters:sizes,holes,thickness:[rivetThickness,rivetThickness]};
+ }
+ if(route==='vis-tole'&&screwType==='Autoforeuse'){
+  return {diameters:[4.8],holes:[],thickness:[ejotI,ejotII]};
+ }
+ return {diameters:[],holes:[],thickness:[]};
+}
+
 export function etaSuggestions(route,data,points,geometry){
  if(data.stack!=='2'||data.plates.length<2)return [];
  const [first,second]=data.plates;

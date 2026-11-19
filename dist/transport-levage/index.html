@@ -2036,8 +2036,8 @@ function showRep(title,inner,fname,pending=false){
   $('rclose').onclick=close;
   $('rprint').disabled=$('rdl').disabled=pending;
   const prepare=async ()=>{
-    const [{esc:escape,printReport,table},{openReportContent}]=await Promise.all([
-      import('../facade-report.mjs'),import('../report-opening.mjs')
+    const [{esc:escape,printReport,table},{openReportContent},{currentLanguage,localizeReport,translatedLabel}]=await Promise.all([
+      import('../facade-report.mjs'),import('../report-opening.mjs'),import('../tool-manuals.mjs')
     ]);
     let project={};
     try{
@@ -2057,7 +2057,7 @@ function showRep(title,inner,fname,pending=false){
     });
     const css='<style>'+REPCSS.split('@media print{\n @page')[0]+'</style>';
     const markup=metadata+content.outerHTML;
-    return {project,reportTitle,css,markup,escape,printReport,openReportContent};
+    return {project,reportTitle,css,markup,escape,printReport,openReportContent,currentLanguage,localizeReport,translatedLabel};
   };
   const withReport=async action=>{
     try{await action(await prepare());}
@@ -2067,9 +2067,12 @@ function showRep(title,inner,fname,pending=false){
   $('rdl').onclick=()=>withReport(data=>{
     const template=document.createElement('template');template.innerHTML=data.markup;
     const {front,archive}=data.openReportContent(template.content,data.project,data.reportTitle);
-    const html='<!doctype html><html lang="fr"><meta charset="utf-8"><title>'+data.escape(data.reportTitle)+'</title>'+
+    const language=data.currentLanguage();
+    template.innerHTML=front+template.innerHTML+archive;
+    data.localizeReport(template.content,language);
+    const html='<!doctype html><html lang="'+language+'"><meta charset="utf-8"><title>'+data.escape(data.translatedLabel(data.reportTitle,language))+'</title>'+
       data.css+'<style>@page{size:A4;margin:13mm}@media screen{.report-opening.report-print-only{display:block}}</style>'+
-      '<body>'+front+template.innerHTML+archive+'</body></html>';
+      '<body>'+template.innerHTML+'</body></html>';
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));
     a.download=(r.dataset.fname||'Rapport')+'.html';document.body.append(a);a.click();
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
@@ -2417,6 +2420,10 @@ if(['transport','grue'].includes(integratedMode)){
  document.querySelector('.tabs').style.display='none';
  showTab(integratedMode);
 }
+</script>
+<script type="module">
+import {localizeTool} from '../tool-manuals.mjs';
+localizeTool(document.body);
 </script>
 </body>
 </html>

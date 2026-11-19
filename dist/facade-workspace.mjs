@@ -364,6 +364,26 @@ export function mountCalculation(host,project,availableActions,save){
   try{return {profile:profileAtMemberLength(profile,(member.end-member.start)*1000)};}
   catch(error){return {profile,error:error.message};}
  }
+ function simpleBending(member,profile,steel,available,printing){
+  const {iy,wy,E}=profile??{};
+  if(![iy,wy,E].every(value=>Number.isFinite(Number(value))&&Number(value)>0))return '';
+  const signature=JSON.stringify([member.ref,member.start,member.end,member.rotation,profile.material,iy,wy,E]);
+  const saved=study().simpleBending?.[member.id];
+  const input=saved?.signature===signature?saved:{};
+  const moments=available.map(({c,e})=>({case:c.name,value:Math.abs(e[4])}));
+  const critical=moments.reduce((a,b)=>!a||b.value>a.value?b:a,null);
+  const moment=input.moment??critical?.value;
+  const fd=steel?.fd??input.fd;
+  const stress=Number.isFinite(moment)?moment*1e6/wy:null;
+  const ratio=stress!==null&&fd>0?stress/fd:null;
+  const field=(key,label,value)=>'<label class="field">'+label+num(value,'min="'+(key==='fd'?'0.000001':'0')+'" data-simple-bending="'+key+'"')+'</label>';
+  return '<section data-bending-member="'+esc(member.id)+'" data-bending-signature="'+esc(signature)+'"><h4>Flexion simple autour de y</h4>'+
+   '<p>Charge centrée dans le plan de flexion retenu. Comparaison élastique de la contrainte My / Wy.</p>'+
+   (printing?'':field('moment','Moment ELU saisi My (kN·m)',input.moment)+(steel?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
+   table(['Iy (mm⁴)','Wy (mm³)','EIy (kN·m²)','My,Ed (kN·m)','Cas ELU','Contrainte (MPa)','Résistance de calcul (MPa)','Ed / Rd'],
+    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),input.moment!=null?'Saisie manuelle':esc(critical?.case??'—'),fmt(stress),fmt(fd),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
+   '</section>';
+ }
  function checks(basis,printing=false){
   if(!count('ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
   const cases=study().cases.filter(c=>c.state==='ELU').map(c=>[c,run(c,basis)]);
@@ -385,8 +405,9 @@ export function mountCalculation(host,project,availableActions,save){
 
     const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global. '+(m.post?'+Z suit le montant vers le haut.':'+Y suit la traverse vers la droite.')+'</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const capacity=elasticSteelResistance(p);
-    if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
+    const bending=simpleBending(m,p,capacity,available,printing);
+    if(!capacity)return title('pending')+profilePlots+bending+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
      const critical=demands.reduce((a,v)=>!a||v.d>a.d?v:a,null);
@@ -396,7 +417,7 @@ export function mountCalculation(host,project,availableActions,save){
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
      broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
-    return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
+    return title(status)+profilePlots+bending+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1)+'.</p>'+ table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé')+'</article>';
    }).join('')+'</div>';
  }
  const resultState=()=>step===6?'ELS':'ELU';
@@ -404,7 +425,7 @@ export function mountCalculation(host,project,availableActions,save){
  const activeCase=kind=>resultCases(kind).find(c=>c.id===selectedCases[kind])??resultCases(kind)[0];
  function sectionProperties(members){
   const property=value=>value==null||value===''||!Number.isFinite(Number(value))?'—':fmt(Number(value),2);
-  return '<h3>Propriétés utilisées par barre</h3><p>A est l’aire utilisée pour la rigidité axiale. Aeff indique l’aire efficace lorsqu’elle est déclarée séparément.</p>'+
+  return '<h3>Propriétés utilisées par barre</h3><p>Les charges sont appliquées sur les axes passant par les centres de gravité des profilés.</p><p>A est l’aire utilisée pour la rigidité axiale. Aeff indique l’aire efficace lorsqu’elle est déclarée séparément.</p>'+
    table(['Barre','Profilé / modèle','A utilisée (mm²)','Aeff (mm²)','Iy (mm⁴)','Iz (mm⁴)','Iyz (mm⁴)','Wy (mm³)','Wz (mm³)','E (N/mm²)','J (mm⁴)','Diagnostic'],members.map(member=>{
     const {profile,error}=profileForBar(member);
     const mode=profile?.calculatedConnection?.method??({rigid:'Rigide',rate:'Rigidité à choix'})[profile?.insulatedStudio?.sottasReportMode];
@@ -522,6 +543,13 @@ export function mountCalculation(host,project,availableActions,save){
  };
  host.onchange=e=>{
   const t=e.target,s=study();
+  if(t.hasAttribute('data-simple-bending')){
+   const {bendingMember,bendingSignature}=t.closest('[data-bending-member]').dataset;
+   const entries=s.simpleBending??={};
+   if(entries[bendingMember]?.signature!==bendingSignature)entries[bendingMember]={signature:bendingSignature};
+   entries[bendingMember][t.dataset.simpleBending]=t.value!==''&&t.validity.valid?t.valueAsNumber:null;
+   persist();render();return;
+  }
   if(t.hasAttribute('data-facade')){
    id=t.value;changeElement();persist();render();return;
   }

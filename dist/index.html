@@ -1847,7 +1847,9 @@ addEventListener('hashchange',()=>{if(!$('geometry-page').hidden){$('editor').ap
 render();
 })();
 </script><script type="module">
-import {localizeTool} from './tool-manuals.mjs';
+import {localizeTool,enableLocalTranslation} from './tool-manuals.mjs';
+document.querySelector('#language')?.addEventListener('change',event=>enableLocalTranslation(event.target.value,true));
 localizeTool(document.querySelector('main'));
 localizeTool(document.querySelector('#editor'));
+localizeTool(document.querySelector('#geometry-page'));
 </script></body></html>
