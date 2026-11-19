@@ -228,4 +228,9 @@ Lire l’article|Artikel lesen|Leer el artículo|Read article
 Lire le texte de la page|Seitentext lesen|Leer el texto de la página|Read page text
 Chargement du texte…|Text wird geladen…|Cargando el texto…|Loading text…
 Texte reconnu par OCR. Les tableaux et les formules peuvent être incomplets.|OCR-Text. Tabellen und Formeln können unvollständig sein.|Texto reconocido por OCR. Las tablas y las fórmulas pueden estar incompletas.|OCR text. Tables and formulas may be incomplete.
+Enveloppe utile du châssis|Nutzraum des Gestells|Espacio útil del bastidor|Usable rack envelope
+Profondeur de l’élément (mm)|Elementtiefe (mm)|Profundidad del elemento (mm)|Element depth (mm)
+Planche cotée|Bemasstes Blatt|Plano acotado|Dimensioned drawing
+Côté en appui|Auflageseite|Lado de apoyo|Support edge
+Selon l’orientation|Nach Ausrichtung|Según la orientación|By orientation
 `.trim().split('\n').map(row=>row.split('|'));
