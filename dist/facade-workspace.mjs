@@ -371,18 +371,18 @@ export function mountCalculation(host,project,availableActions,save){
   const signature=JSON.stringify([member.ref,member.start,member.end,member.rotation,profile.material,iy,wy,E]);
   const saved=study().simpleBending?.[member.id];
   const input=saved?.signature===signature?saved:{};
-  const moments=available.map(({c,e})=>({case:c.name,value:Math.abs(e[4])}));
+  const moments=available.filter(({e})=>Number.isFinite(e[4])).map(({c,e})=>({case:c.name,value:Math.abs(e[4])}));
   const critical=moments.reduce((a,b)=>!a||b.value>a.value?b:a,null);
-  const moment=input.moment??critical?.value;
+  const moment=critical?.value??input.moment;
   const fd=steel?.fd??input.fd;
   const stress=Number.isFinite(moment)?moment*1e6/wy:null;
   const ratio=stress!==null&&fd>0?stress/fd:null;
   const field=(key,label,value)=>'<label class="field">'+label+num(value,'min="'+(key==='fd'?'0.000001':'0')+'" data-simple-bending="'+key+'"')+'</label>';
   return '<section data-bending-member="'+esc(member.id)+'" data-bending-signature="'+esc(signature)+'"><h4>Flexion simple autour de y</h4>'+
    '<p>Charge centrée dans le plan de flexion retenu. Comparaison élastique de la contrainte My / Wy.</p>'+
-   (printing?'':field('moment','Moment ELU saisi My (kN·m)',input.moment)+(steel?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
+   (printing?'':(critical?'':field('moment','Moment ELU saisi My (kN·m)',input.moment))+(steel?'':field('fd','Résistance de calcul saisie (MPa)',input.fd)))+
    table(['Iy (mm⁴)','Wy (mm³)','EIy (kN·m²)','My,Ed (kN·m)','Cas ELU','Contrainte (MPa)','Résistance de calcul (MPa)','Ed / Rd'],
-    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),input.moment!=null?'Saisie manuelle':esc(critical?.case??'—'),fmt(stress),fmt(fd),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
+    [[fmt(iy),fmt(wy),fmt(E*iy/1e9),fmt(moment),critical?esc(critical.case):input.moment!=null?'Saisie manuelle':'—',fmt(stress),fmt(fd),ratio===null?'—':fmt(100*ratio,1)+' %']],()=>ratio>1)+
    '</section>';
  }
  function checks(basis,printing=false){
