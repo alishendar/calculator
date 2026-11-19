@@ -362,7 +362,7 @@ function showRecordHistory(group,id){
  dialog.showModal();
 }
 
-const profilePropertyColumns=[['area','A (mm²)'],['iy','Iy (mm⁴)'],['iz','Iz (mm⁴)'],['wy','Wy (mm³)'],['wz','Wz (mm³)']];
+const profilePropertyColumns=[['area','A (mm²)'],['iy','Iy (mm⁴)'],['iz','Iz (mm⁴)'],['wy','Wy (mm³)'],['wz','Wz (mm³)'],['displayAvy','Avy (mm²)'],['displayAvz','Avz (mm²)']];
 function profilePropertyTable(profile){
  const number=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
  const method=profile.calculatedConnection;
@@ -378,12 +378,15 @@ function profileProperties(profile){
 function refreshProfileProperties(project){
  const hosts=[...document.querySelectorAll('[data-profile-properties]')];
  if(!hosts.length)return;
- import('./profile-dxf/studio-record.mjs').then(({profileAtMemberLength})=>{
+ Promise.all([import('./profile-dxf/studio-record.mjs'),import('./profile-dxf/shear-areas.mjs')]).then(([{profileAtMemberLength},{dxfShearAreas}])=>{
   for(const host of hosts){
    const profile=project?.profiles.find(record=>record.id===host.dataset.profileProperties);
    if(!host.isConnected||!profile)continue;
-   try{host.innerHTML=profilePropertyTable(profileAtMemberLength(profile,Number(profile.insulatedStudio?.mechanics?.L)||3000));}
-   catch(error){host.innerHTML=profilePropertyTable(profile)+'<p class="muted">'+esc(error.message)+'</p>';}
+   const dxf=dxfShearAreas(profile),manual=profile.insulatedStudio?.sottasSection;
+   const display={...profile,displayAvy:profile.Avy||profile.avy||manual?.Avy||profile.insulatedStudio?.manual?.Avy||dxf.Avy,
+    displayAvz:profile.Avz||profile.avz||manual?.Avz||profile.insulatedStudio?.manual?.Avz||dxf.Avz};
+   try{host.innerHTML=profilePropertyTable(profileAtMemberLength(display,Number(profile.insulatedStudio?.mechanics?.L)||3000));}
+   catch(error){host.innerHTML=profilePropertyTable(display)+'<p class="muted">'+esc(error.message)+'</p>';}
   }
  }).catch(()=>{});
 }

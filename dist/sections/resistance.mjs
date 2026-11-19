@@ -1,3 +1,4 @@
+import {dxfShearAreas} from '../profile-dxf/shear-areas.mjs';
 import {ALUMINIUM_STRENGTHS,MATERIAL_GRADES,materialGrade} from '../profile-studio/material-grades.js';
 import {profiles} from './catalog.mjs';
 import {flatProfiles} from './flats.mjs';
@@ -61,12 +62,15 @@ export function aluminiumSectionResistance(profile,material=elasticAluminiumBend
  const axial=resistance(profile.aeff??profile.Aeff??profile.area,fd/1e3);
  const shearFactor=fd/Math.sqrt(3)/1e3;
  const grossShear=resistance(profile.area,shearFactor);
+ const dxf=dxfShearAreas(profile);
  const vy=resistance(profile.Avy??profile.avy??section?.sottasSection?.Avy??section?.manual?.Avy,shearFactor);
  const vz=resistance(profile.Avz??profile.avz??section?.sottasSection?.Avz??section?.manual?.Avz,shearFactor);
  return {
   ...material,Nt:resistance(profile.area,fd/1e3),Nc:axial,
-  Vy:vy??grossShear,Vz:vz??grossShear,
-  grossShearAxes:grossShear?['Vy','Vz'].filter(axis=>!(axis==='Vy'?vy:vz)):[],
+  Vy:vy??resistance(dxf.Avy,shearFactor)??grossShear,
+  Vz:vz??resistance(dxf.Avz,shearFactor)??grossShear,
+  dxfShearAxes:['Vy','Vz'].filter(axis=>axis==='Vy'?!vy&&dxf.Avy:!vz&&dxf.Avz),
+  grossShearAxes:grossShear?['Vy','Vz'].filter(axis=>!(axis==='Vy'?vy||dxf.Avy:vz||dxf.Avz)):[],
   My:resistance(profile.wy,fd/1e6),Mz:resistance(profile.wz,fd/1e6),Mt:null
  };
 }
