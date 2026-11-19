@@ -256,7 +256,7 @@ export function saveDistribution(record,key,value,version=record){
   const date=new Date(value+'T00:00:00Z');
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)return false;
  }
- distribution[key]=flags.includes(key)?Boolean(value):String(value??'').slice(0,key==='note'?1000:10);
+ distribution[key]=flags.includes(key)?Boolean(value):String(value??'').slice(0,key==='note'?10000:10);
  if(key==='externe'&&!value)for(const approval of externalApprovals)delete distribution[approval];
  target.distribution=distribution;
  try{localStorage.setItem(storageKey,JSON.stringify(records));return true;}catch{return false;}

@@ -52,7 +52,9 @@
 .version-heading>time{color:var(--muted)}
 .version-delivery .distribution-group{flex-wrap:wrap}
 .version-delivery input:not([type=checkbox]){width:auto;padding:2px 4px;font-size:inherit;margin:0}
-.version-delivery input[type=text]{width:min(24ch,100%)}
+.version-delivery input[type=date]{width:15ch;max-width:100%}
+.version-note{display:grid;gap:4px;margin:6px 0 0}
+.version-note textarea{box-sizing:border-box;width:100%;min-height:4.5em;resize:vertical;margin:0;font:inherit}
 .distribution-versions [data-distribution-status]{position:static}
 .condensation-table{font-variant-numeric:tabular-nums}
 .condensation-table caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
@@ -1050,7 +1052,8 @@ function embeddedTool(page,p){
        checkbox(version,'externe','Envoyé en externe')+field('sentExternalDate','Date','date')+
        '</div><div class="distribution-group" role="group" aria-label="Visas"><span>Visa</span>'+checkbox(version,'dt','DT',true)+
        checkbox(version,'archi','Architecte',true)+checkbox(version,'ingenieur','Ingénieur spécialisé',true)+'</div>'+
-       field('note','Note','text',' maxlength="1000"')+'</div><p data-distribution-status role="status"></p>'+
+       '</div><label class="version-note">'+esc(siteText('Note'))+'<textarea data-distribution="note" rows="3" maxlength="10000">'+
+       esc(version.distribution?.note??'')+'</textarea></label><p data-distribution-status role="status"></p>'+
        (changes.length?'<details><summary>Corrections · '+changes.length+'</summary><ul>'+changes.map(change=>'<li>'+esc(change)+'</li>').join('')+'</ul></details>':
         i?'<p>Détail des corrections indisponible pour cette ancienne validation.</p>':'')+'</li>';
      }).join('')+'</ol></details>';
