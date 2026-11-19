@@ -354,6 +354,7 @@ export function analyseFacade(f,basis,profiles,terms){
   const q=[0,1,2].map(i=>p.applied.reduce((s,l)=>s+p.T[i][0]*l.vector[0]+p.T[i][1]*l.vector[1]+p.T[i][2]*l.vector[2],0));
   const extrema=[0,p.L,q[1]?-force[1]/q[1]:0,q[2]?-force[2]/q[2]:0].filter(x=>x>=0&&x<=p.L);
   const effortAt=x=>[-force[0]-q[0]*x,-force[1]-q[1]*x,-force[2]-q[2]*x,-force[3],-force[4]-force[2]*x-q[2]*x*x/2,-force[5]+force[1]*x+q[1]*x*x/2];
+  p.effortStations=extrema;
   p.efforts=extrema.map(effortAt);
   p.effortCurve=Array.from({length:17},(_,i)=>effortAt(p.L*i/16));
   const axes=p.T.slice(0,3).map(row=>row.slice(0,3));
@@ -366,6 +367,7 @@ export function analyseFacade(f,basis,profiles,terms){
    const quadratic=2*(v+b[i]-2*mid[i]);
    return quadratic===0?NaN:-(b[i]-v-quadratic)/(2*quadratic);
   }).filter(t=>t>0&&t<1);
+  p.globalEffortStations=[0,p.L,...roots.map(t=>t*p.L)];
   p.globalEfforts=[a,b,...roots.map(t=>globalAt(t*p.L))];
   p.globalEffortCurve=Array.from({length:17},(_,i)=>globalAt(p.L*i/16));
   p.displacements=Array.from({length:17},(_,i)=>{
@@ -377,5 +379,5 @@ export function analyseFacade(f,basis,profiles,terms){
    return [0,1,2].map(j=>dot(local,[p.T[0][j],p.T[1][j],p.T[2][j]]));
   });
  }
- return {nodes,pieces,reactions};
+ return {nodes,pieces,reactions,members};
 }

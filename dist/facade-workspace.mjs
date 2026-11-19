@@ -45,7 +45,33 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
  }).join(''):'';
  const globalEfforts=effortFrame==='global';
  const names=globalEfforts?globalEffortNames:effortNames;
- const largest=maxAbs(pieces.flatMap(p=>(globalEfforts?p.globalEfforts:p.efforts).map(e=>e[Number(kind)])));
+ const component=Number(kind), effortUnit=component<3?' kN':' kN·m';
+ let critical=null;
+ if(kind!=='ELS')for(const piece of pieces){
+  const values=globalEfforts?piece.globalEfforts:piece.efforts;
+  const stations=globalEfforts?piece.globalEffortStations:piece.effortStations;
+  values.forEach((effort,i)=>{
+   const value=effort[component];
+   if(Number.isFinite(value)&&(!critical||Math.abs(value)>Math.abs(critical.value)))
+    critical={piece,value,station:stations[i]};
+  });
+ }
+ const largest=Math.abs(critical?.value??0);
+ let maximum='',maximumLocation='';
+ if(largest>1e-9&&Number.isFinite(critical.station)){
+  const {piece,value,station}=critical;
+  const [a,b]=piece.ends.map(i=>nodes[i]);
+  const member=result.members?.find(item=>item.id===piece.member);
+  const base=a.map((v,i)=>v+(b[i]-v)*station/piece.L);
+  const tip=[value/largest*size*.24,base[1],base[2]];
+  const [x,y]=point(tip),[footX,footY]=point(base);
+  const localStation=piece.start+station-(member?.start??piece.start);
+  maximumLocation=' · '+esc(member?.name??piece.member)+' · x = '+length(project,localStation)+' '+unit(project);
+  maximum='<g><title>'+esc(names[component]+' = '+fmt(value)+effortUnit)+'</title>'+
+   path([base,tip],'#a71930',1.4)+
+   '<circle cx="'+footX+'" cy="'+footY+'" r="2.6" fill="#a71930"/>'+
+   '<circle cx="'+x+'" cy="'+y+'" r="4.3" fill="#a71930" stroke="white" stroke-width="1.4"/></g>';
+ }
  const efforts=kind!=='ELS'?pieces.map(p=>{
   const [a,b]=p.ends.map(i=>nodes[i]);
   const curve=(globalEfforts?p.globalEffortCurve:p.effortCurve).map((e,i)=>[largest?e[Number(kind)]/largest*size*.24:0,a[1]+(b[1]-a[1])*i/16,a[2]+(b[2]-a[2])*i/16]);
@@ -55,17 +81,20 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [x,y]=point(nodes[a.n]);
   return restraintSymbol(x,y,locksFromIndices(a.blocked),{scale:.75,label:a.name});
  }).join('');
- const triad=(origin,vectors,names,color)=>vectors.map((d,i)=>{
-  const end=origin.map((v,j)=>v+d[j]*size*.13),[x,y]=point(end);
-  return path([origin,end],color,1.5)+'<text x="'+(x+4)+'" y="'+(y+5)+'" fill="'+color+'" font-size="11">'+names[i]+'</text>';
+ const triad=(origin,vectors,names,color,projectAxis,axisLength,font,weight)=>vectors.map((d,i)=>{
+  const end=origin.map((v,j)=>v+d[j]*axisLength),[x,y]=projectAxis(end),[ox,oy]=projectAxis(origin);
+  return '<line x1="'+ox+'" y1="'+oy+'" x2="'+x+'" y2="'+y+'" stroke="'+color+'" stroke-width="'+weight+'"/>'+
+   '<text x="'+(x+3)+'" y="'+(y+3)+'" fill="'+color+'" font-size="'+font+'">'+names[i]+'</text>';
  }).join('');
- const axes=global?triad([0,size*.18,-size*.17],[[1,0,0],[0,1,0],[0,0,1]],['X','Y','Z'],'#18272c'):'';
+ const corner=facadeProjection(view,tilt,25,[0,0,0],[375,340]);
+ const axes=global?'<g><rect x="339" y="306" width="72" height="70" rx="4" fill="#f6f9fa" stroke="#cbd6d8"/>'+
+  triad([0,0,0],[[1,0,0],[0,1,0],[0,0,1]],['X','Y','Z'],'#18272c',corner,1,10,1.7)+'</g>':'';
  const localAxes=local?[...new Set(pieces.map(p=>p.member))].map(id=>{
   const spans=pieces.filter(p=>p.member===id),p=spans[Math.floor(spans.length/2)];
   const [a,b]=p.ends.map(i=>nodes[i]);
-  return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327');
+  return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327',point,size*.065,8,.9);
  }).join(''):'';
- return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+axes+localAxes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+(Number(kind)<3?' kN':' kN·m')+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
+ return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+localAxes+maximum+axes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+effortUnit+maximumLocation+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
 }
 
 function tributaryDiagram(model){
