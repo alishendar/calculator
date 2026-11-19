@@ -21,18 +21,18 @@ export async function prepareCoverImage(file){
  }finally{bitmap.close();canvas.width=canvas.height=0;}
 }
 
-export function printProjectCover(project,fields,uses){
+export function printProjectCover(project,fields){
  const date=project.date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
  const value=(key)=>key==='date'&&date?[date[3],date[2],date[1]].join('.'):project[key]||'—';
- const categories=(project.uses??[]).map(code=>uses[code]?code+' · '+uses[code][0]:code);
  const image=project.coverImage?.startsWith('data:image/jpeg;base64,')?
   '<figure style="display:flex;justify-content:center;align-items:center;min-height:95mm;margin:5mm 0;break-inside:avoid"><img src="'+
    esc(project.coverImage)+'" alt="Image du projet" style="display:block;max-width:100%;max-height:125mm;object-fit:contain"></figure>':'';
- const labels=[...fields.filter(f=>!['name','notes'].includes(f.key)),{key:'buildingType',label:'Type de bâtiment'}];
+ const labelsByKey=new Map([...fields,{key:'buildingType',label:'Type de bâtiment'},{key:'name',label:'Nom du projet'}].map(field=>[field.key,field]));
+ const order=['number','name','date','address','location','altitude','client','engineer','projectManager','revisionNotes','buildingType','author'];
+ const labels=order.map(key=>labelsByKey.get(key)).filter(Boolean);
  const info=labels.map(({key,label})=>'<div style="border-top:1px solid #d8dfe2;padding:2mm 0;break-inside:avoid">'+
   '<dt style="font-size:8pt;color:#506770">'+esc(label)+'</dt><dd style="margin:1mm 0 0;font-weight:bold;overflow-wrap:anywhere">'+esc(value(key))+'</dd></div>').join('');
  const markup=image+'<dl style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm 6mm;margin:0">'+info+'</dl>'+
-  '<h3>Catégories d’utilisation · SIA 261</h3><p>'+esc(categories.join(' • ')||'—')+'</p>'+
   '<h3>Hypothèses et notes</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(value('notes'))+'</p>';
  printReport(project,project.name,markup,{showMeta:false});
 }

@@ -185,4 +185,7 @@ Position en profondeur (mm)|Position in Tiefenrichtung (mm)|Posición en profund
 L’élément tient dans l’enveloppe saisie.|Das Element passt in den eingegebenen Nutzraum.|El elemento cabe en el espacio introducido.|The element fits inside the entered envelope.
 L’élément dépasse l’enveloppe saisie.|Das Element ragt über den eingegebenen Nutzraum hinaus.|El elemento sobresale del espacio introducido.|The element exceeds the entered envelope.
 Impossible d’enregistrer la configuration.|Die Konfiguration konnte nicht gespeichert werden.|No se pudo guardar la configuración.|Could not save the configuration.
+Ingénieur façade|Fassadeningenieur|Ingeniero de fachadas|Façade engineer
+Chef de projet|Projektleiter|Jefe de proyecto|Project manager
+Nom du projet|Projektname|Nombre del proyecto|Project name
 `.trim().split('\n').map(row=>row.split('|'));

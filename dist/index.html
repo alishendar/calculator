@@ -182,7 +182,7 @@ const buildingTypes=["Immeuble d’habitation","Bâtiment administratif","Halle 
 const projectFields=[
  input('name','Nom de l’affaire','text',req),input('number','N° d’affaire'),input('revision','Révision'),input('date','Date','date'),
  input('address','Adresse du chantier'),input('location','Localité'),input('altitude','Altitude du site (m)','number'),
- input('client','Maître d’ouvrage'),input('engineer','Ingénieur / bureau'),input('author','Auteur de l’étude'),
+ input('client','Maître d’ouvrage'),input('engineer','Ingénieur façade'),input('projectManager','Chef de projet'),input('author','Auteur de l’étude'),
  input('revisionNotes','Modifications de la révision','textarea'),input('notes','Hypothèses et notes','textarea')
 ];
 const schemas={
@@ -1919,7 +1919,7 @@ $('main').addEventListener('submit',async e=>{
   const project={...current(),...data};
   try{
    const {printProjectCover}=await import('./project-cover.mjs');
-   printProjectCover(project,projectFields,projectUses);
+   printProjectCover(project,projectFields);
   }catch(error){output.textContent=error.message;}
   return;
  }
