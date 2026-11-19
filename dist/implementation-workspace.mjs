@@ -11,10 +11,11 @@ export function mountImplementation(host,project,page,save){
  const field=(key,label,value='')=>'<label class="field">'+label+'<input name="'+key+'" value="'+esc(value)+'"'+(key==='name'?' required':'')+'></label>';
  if(!selected&&!creating){
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+ (transport?'Transports':'Levages')+' du projet</h2>'+
-   '<a class="primary" href="'+url+'/nouveau">Nouveau '+noun+'</a></div>'+
+   '<button type="button" class="primary" data-implementation-new>Nouveau '+noun+'</button></div>'+
    (records.length?'<ul class="list">'+records.map(r=>'<li class="row between"><strong>'+esc([r.number,r.name].filter(Boolean).join(' · '))+
     '</strong><a href="'+url+'/'+encodeURIComponent(r.id)+'">Ouvrir</a></li>').join('')+'</ul>':
     '<p>Aucun '+noun+' enregistré.</p>')+'</section>';
+  host.querySelector('[data-implementation-new]').onclick=()=>{location.hash=url+'/nouveau';};
   return;
  }
  const record=selected??{};

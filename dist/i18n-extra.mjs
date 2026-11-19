@@ -198,4 +198,30 @@ Sur la tranche|Auf der Kante|Sobre el canto|On edge
 Marge latérale et haute (mm)|Seitlicher und oberer Abstand (mm)|Margen lateral y superior (mm)|Side and top clearance (mm)
 Épaisseur de l’élément (mm)|Elementdicke (mm)|Espesor del elemento (mm)|Element thickness (mm)
 Encombrement apparent compatible. Renseigner l’épaisseur de l’élément.|Abmessungen scheinen zu passen. Elementdicke eingeben.|Las dimensiones aparentes encajan. Introduzca el espesor del elemento.|Apparent envelope fits. Enter the element thickness.
+Normes|Normen|Normas|Standards
+Interroger les normes|Normen durchsuchen|Consultar las normas|Search standards
+Questions sur les normes|Fragen zu Normen|Preguntas sobre normas|Standards questions
+Posez une question pour retrouver des passages dans les documents indexés.|Stellen Sie eine Frage, um Abschnitte in den indexierten Dokumenten zu finden.|Formule una pregunta para encontrar pasajes en los documentos indexados.|Ask a question to find passages in indexed documents.
+Document à interroger|Dokument für die Suche|Documento que se va a consultar|Document to search
+Tous les documents indexés|Alle indexierten Dokumente|Todos los documentos indexados|All indexed documents
+Votre question|Ihre Frage|Su pregunta|Your question
+Ex. Comment la SIA 261 traite-t-elle les charges de neige ?|Z. B. Wie behandelt SIA 261 Schneelasten?|P. ej. ¿Cómo trata la SIA 261 las cargas de nieve?|E.g. How does SIA 261 treat snow loads?
+Documents de référence|Referenzdokumente|Documentos de referencia|Reference documents
+Norme|Norm|Norma|Standard
+Documentation fabricant|Herstellerunterlagen|Documentación del fabricante|Manufacturer documentation
+Guide technique|Technischer Leitfaden|Guía técnica|Technical guide
+Texte reconnu par OCR|Text per OCR erkannt|Texto reconocido por OCR|OCR text
+Texte indexé|Indexierter Text|Texto indexado|Indexed text
+Texte indisponible|Text nicht verfügbar|Texto no disponible|Text unavailable
+Recherche en cours…|Suche läuft…|Buscando…|Searching…
+Passages retrouvés|Gefundene Abschnitte|Pasajes encontrados|Matching passages
+Chapitre non identifié|Kapitel nicht identifiziert|Capítulo sin identificar|Chapter not identified
+Page PDF|PDF-Seite|Página del PDF|PDF page
+Texte reconnu par OCR. Vérifier la citation dans le document original.|OCR-Text. Zitat im Original prüfen.|Texto reconocido por OCR. Compruebe la cita en el original.|OCR text. Check the quotation in the original.
+Aucun passage suffisamment pertinent. Précisez le sujet, la référence ou le chapitre recherché.|Kein ausreichend relevanter Abschnitt. Thema, Referenz oder Kapitel präzisieren.|No se ha encontrado un pasaje suficientemente pertinente. Precise el tema, la referencia o el capítulo.|No sufficiently relevant passage found. Specify the topic, reference or chapter.
+Certains documents étaient indisponibles pendant la recherche.|Einige Dokumente waren bei der Suche nicht verfügbar.|Algunos documentos no estaban disponibles durante la búsqueda.|Some documents were unavailable during the search.
+Index indisponible.|Index nicht verfügbar.|Índice no disponible.|Index unavailable.
+Tous les éléments à contrôler|Alle zu prüfenden Elemente|Todos los elementos que se deben comprobar|All elements to check
+Pour certaines cotes, la poignée ajuste la valeur. Le tracé attend une ligne de rallongement associée.|Bei einigen Massen ändert der Griff den Wert. Die Zeichnung benötigt eine zugeordnete Verlängerungslinie.|Para algunas cotas, el tirador cambia el valor. El dibujo requiere una línea de extensión asociada.|For some dimensions the handle changes the value. The drawing requires an associated extension line.
+Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.|Die DXF-Masse sind Aussenmasse. Vor dem Vergleich an den gemessenen Nutzraum anpassen.|Las dimensiones DXF son exteriores. Ajústelas al espacio útil medido antes de comparar la colocación.|DXF dimensions are external. Adjust them to the measured usable space before comparing placement.
 `.trim().split('\n').map(row=>row.split('|'));

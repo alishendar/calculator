@@ -5,13 +5,8 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "28040",
-    "axis": "vertical",
-    "reference": 1200.0
-   },
-   {
-    "id": "2807E",
-    "axis": "vertical",
-    "reference": 1200.0
+    "reference": 1200.0,
+    "axis": "vertical"
    }
   ],
   "plan": "1.json"
@@ -22,8 +17,8 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "28094",
-    "axis": "horizontal",
-    "reference": 510.0
+    "reference": 510.0,
+    "axis": "horizontal"
    }
   ],
   "plan": "2.json"
@@ -34,23 +29,13 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "280AA",
-    "axis": "vertical",
-    "reference": 1065.0
-   },
-   {
-    "id": "280C9",
-    "axis": "vertical",
-    "reference": 1065.0
+    "reference": 1065.0,
+    "axis": "vertical"
    },
    {
     "id": "280F1",
-    "axis": "horizontal",
-    "reference": 810.0
-   },
-   {
-    "id": "28110",
-    "axis": "horizontal",
-    "reference": 810.0
+    "reference": 810.0,
+    "axis": "horizontal"
    }
   ],
   "plan": "3.json"
@@ -61,28 +46,13 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "28126",
-    "axis": "horizontal",
-    "reference": 2410.0
-   },
-   {
-    "id": "2813C",
-    "axis": "horizontal",
-    "reference": 2410.0
-   },
-   {
-    "id": "28152",
-    "axis": "horizontal",
-    "reference": 2410.0
+    "reference": 2410.0,
+    "axis": "horizontal"
    },
    {
     "id": "28183",
-    "axis": "vertical",
-    "reference": 1065.0
-   },
-   {
-    "id": "28199",
-    "axis": "vertical",
-    "reference": 1065.0
+    "reference": 1065.0,
+    "axis": "vertical"
    }
   ],
   "plan": "4.json"
@@ -93,13 +63,8 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "281C5",
-    "axis": "vertical",
-    "reference": 1050.0
-   },
-   {
-    "id": "281DB",
-    "axis": "vertical",
-    "reference": 1050.0
+    "reference": 1050.0,
+    "axis": "vertical"
    }
   ],
   "plan": "5.json"
@@ -122,13 +87,13 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "28203",
-    "axis": "horizontal",
-    "reference": 1150.0
+    "reference": 1150.0,
+    "axis": "horizontal"
    },
    {
     "id": "28222",
-    "axis": "horizontal",
-    "reference": 1150.0
+    "reference": 1150.0,
+    "axis": "horizontal"
    }
   ],
   "plan": "8.json"
@@ -139,13 +104,8 @@ export const chassisCatalogue = [
   "dimensions": [
    {
     "id": "28238",
-    "axis": "horizontal",
-    "reference": 2160.0
-   },
-   {
-    "id": "28257",
-    "axis": "vertical",
-    "reference": 2160.0
+    "reference": 2160.0,
+    "axis": "horizontal"
    }
   ],
   "plan": "9.json"

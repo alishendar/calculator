@@ -529,7 +529,7 @@ export function mountCalculation(host,project,availableActions,save){
  function render(){
   const content=()=>{
    switch(step){
-    case 0:return '<div class="row between"><label class="field">Élément de façade<select data-facade>'+facades.map(e=>option(e.id,label(e),id)).join('')+'</select></label><a href="#geometrie">Modifier la géométrie</a></div>';
+    case 0:return '<div class="row between"><strong>'+esc(label(element()))+'</strong><a href="#geometrie">Modifier la géométrie</a></div>';
     case 1:return actions();
     case 2:return cases();
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
@@ -540,7 +540,7 @@ export function mountCalculation(host,project,availableActions,save){
    }
   };
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+[0,1,2,3,4,5,6,8,7].map(i=>button(tabs[i],'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
-   '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span>'+'</div>'+
+   '<div class="facade-content"><div class="facade-toolbar"><a href="#calcul-facade">Tous les éléments à contrôler</a><span>'+esc(project.name)+'</span></div>'+
    '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
   if(step===0)host.querySelector('.panel').append(geometry.form);
   const annexHost=host.querySelector('[data-facade-annexes]');
@@ -592,9 +592,6 @@ export function mountCalculation(host,project,availableActions,save){
  };
  host.onchange=e=>{
   const t=e.target,s=study();
-  if(t.hasAttribute('data-facade')){
-   id=t.value;changeElement();persist();render();return;
-  }
   if(t.hasAttribute('data-effort-frame')){viewOptions.effortFrame=t.value;render();return;}
   if(t.dataset.axis||t.hasAttribute('data-amplification')){
    if(t.dataset.axis)viewOptions[t.dataset.axis]=t.checked;

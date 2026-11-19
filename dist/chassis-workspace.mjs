@@ -1,33 +1,96 @@
 import {chassisCatalogue} from './chassis-catalog.mjs';
-import {esc} from './facade-report.mjs';
+import {esc,geometryView} from './facade-report.mjs';
 
 const dimensions=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:1});
 const planCache=new Map();
 const positive=value=>Number.isFinite(Number(value))&&Number(value)>0;
 const labels={plate:'Planche DXF',top:'Vue de dessus',side:'Vue de côté',front:'Élévation'};
 
-export function adjustedChassisView(view,value,reference){
- if(!view.adjustment||!positive(value))return view;
- const {scale,top,base}=view.adjustment;
- const delta=(Number(value)-reference)*scale;
- const path=view.path.replace(/([ML])(-?[\d.]+) (-?[\d.]+)/g,(_,command,x,y)=>{
-  const z=Number(y),move=Math.min(1,Math.max(0,(base-z)/(base-top)));
-  return command+x+' '+(z-delta*move).toFixed(2);
- });
- const [x,y,width,height]=view.viewBox,shift=Math.min(0,-delta);
- return {...view,path,viewBox:[x,y+shift,width,height-shift],adjustment:{...view.adjustment,top:top-delta}};
+const readPaths=path=>path.split('M').slice(1).map(segment=>
+ [...segment.matchAll(/(?:^|L)(-?[\d.]+) (-?[\d.]+)/g)].map(([,x,y])=>[Number(x),Number(y)]));
+const inScope=([x,y],cut)=>x>=(cut.xMin??-Infinity)&&x<=(cut.xMax??Infinity)&&
+ y>=(cut.yMin??-Infinity)&&y<=(cut.yMax??Infinity);
+
+export function stretchAtCut(paths,cut,delta){
+ const axis=cut.axis==='x'?0:1;
+ const moving=point=>(point[axis]-cut.at)*cut.direction>1e-7&&inScope(point,cut);
+ const shift=point=>point.map((v,i)=>v+(i===axis?cut.direction*delta:0));
+ return paths.map(path=>path.flatMap((point,i)=>{
+  const previous=path[i-1];
+  if(!previous||moving(previous)===moving(point))return [moving(point)?shift(point):point];
+  const span=point[axis]-previous[axis];
+  const ratio=span?(cut.at-previous[axis])/span:-1;
+  if(ratio<0||ratio>1)return [moving(point)?shift(point):point];
+  const at=previous.map((v,j)=>v+(point[j]-v)*ratio);
+  return moving(previous)?[shift(at),at,point]:[at,shift(at),shift(point)];
+ }));
 }
-function drawing(view,value,reference){
- const shape=adjustedChassisView(view,value,reference);
+
+export function adjustedChassisView(view,settings){
+ const changes=(view.stretches??[]).flatMap(group=>{
+  const value=Number(settings['variable-'+group.id]??group.reference);
+  return Number.isFinite(value)&&value>0&&value!==group.reference?
+   group.cuts.map(cut=>({cut,delta:(value-group.reference)*cut.scale})):[];
+ });
+ if(!changes.length)return view;
+ let paths=readPaths(view.path);
+ for(const {cut,delta} of changes)paths=stretchAtCut(paths,cut,delta);
+ let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+ for(const path of paths)for(const [x,y] of path){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+ const scale=view.viewBox[2]/view.width;
+ return {...view,width:(right-left)/scale,height:(bottom-top)/scale,viewBox:[left,top,right-left,bottom-top],
+  path:paths.map(path=>'M'+path.map(point=>point.map(value=>value.toFixed(2)).join(' ')).join('L')).join('')};
+}
+function drawing(view,settings,kind,variableDimensions,translate){
+ const shape=adjustedChassisView(view,settings);
  const [x,y,width,height]=shape.viewBox;
- const handle=shape.adjustment;
- const gutter=handle?110:14;
- const dimX=x+width+34;
- const adjust=handle?'<g class="chassis-dimension" data-chassis-grip role="slider" tabindex="0" aria-label="Cote verticale (mm)" aria-valuemin="1" aria-valuenow="'+value+'">'+
-  '<path d="M'+dimX+' '+handle.base+'V'+handle.top+'m-10 12l10 -12 10 12 M'+(dimX-12)+' '+handle.base+'h24" fill="none" stroke="#a45c18" stroke-width="2" vector-effect="non-scaling-stroke"/>'+
-  '<circle cx="'+dimX+'" cy="'+handle.top+'" r="13" fill="#a45c18"/><text x="'+(dimX+18)+'" y="'+(handle.top+5)+'" font-size="17" fill="#683916">'+dimensions.format(value)+' mm</text></g>':'';
- return '<svg viewBox="'+[x-14,y-20,width+14+gutter,height+40].join(' ')+'" role="img" aria-label="Tracé du DXF">'+
-  '<path d="'+shape.path+'" fill="none" stroke="#263c48" stroke-width="1" vector-effect="non-scaling-stroke"/>'+adjust+'</svg>';
+ const font=Math.max(width,height)*.027;
+ const gap=font*1.8;
+ const gutter=variableDimensions.length?font*12:gap;
+ const length=kind==='front'||kind==='top'?shape.width:kind==='side'?shape.width:null;
+ const heightValue=kind==='top'?shape.height:kind==='front'||kind==='side'?shape.height:null;
+ const quantity=(label,value)=>esc(translate(label))+' '+dimensions.format(value)+' mm';
+ const lines=[];
+ if(positive(length)){
+  const yDim=y+height+gap;
+  lines.push('<path d="M'+x+' '+yDim+'h'+width+'" stroke="#1b7789" fill="none"/><text x="'+(x+width/2)+'" y="'+(yDim+font)+'" text-anchor="middle">'+
+   quantity(kind==='side'?'Profondeur':'Longueur',length)+'</text>');
+ }
+ if(positive(heightValue)){
+  const xDim=x-gap;
+  lines.push('<path d="M'+xDim+' '+y+'v'+height+'" stroke="#1b7789" fill="none"/><text transform="translate('+(xDim-font*.4)+' '+(y+height/2)+') rotate(-90)" text-anchor="middle">'+
+   quantity(kind==='top'?'Profondeur':'Hauteur',heightValue)+'</text>');
+ }
+ const guides=(view.stretches??[]).flatMap(group=>group.cuts).map(cut=>{
+  if(cut.axis==='y')return '<path d="M'+x+' '+cut.at+'h'+width+'" stroke="#a45c18" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>';
+  return '<path d="M'+cut.at+' '+Math.max(y,cut.yMin??y)+'V'+Math.min(y+height,cut.yMax??y+height)+'" stroke="#a45c18" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>';
+ }).join('');
+ const grips=variableDimensions.map((item,i)=>{
+  const key='variable-'+item.id,value=Number(settings[key]??item.reference)||item.reference;
+  const cut=view.stretches?.find(group=>group.id===item.id)?.cuts[0];
+  const xGrip=x+width+font*2,yGrip=cut?.axis==='y'?cut.at:y+font*(2+i*2.7);
+  const horizontal=item.axis==='horizontal';
+  const scale=cut?.scale??view.viewBox[2]/view.width;
+  const length=font*2,head=font*.38;
+  const arrow=horizontal?'M0 0h'+length+'m-'+head+' -'+head+'l'+head+' '+head+' -'+head+' '+head:
+   'M0 '+length+'V0m-'+head+' '+head+'l'+head+' -'+head+' '+head+' '+head;
+  return '<g class="chassis-dimension" data-chassis-grip="'+esc(key)+'" data-axis="'+(horizontal?'x':'y')+'" data-scale="'+scale+
+   '" role="slider" tabindex="0" aria-label="'+esc(translate(horizontal?'Cote horizontale':'Cote verticale'))+'" aria-valuemin="1" aria-valuenow="'+value+
+   '" transform="translate('+xGrip+' '+yGrip+')"><rect x="'+(-head*2)+'" y="'+(-head*2)+'" width="'+(font*9)+'" height="'+(font*2.5)+
+   '" fill="transparent"/><path d="'+arrow+'" fill="none" stroke="#a45c18" stroke-width="2" vector-effect="non-scaling-stroke"/>'+
+   '<text x="'+(font*2.5)+'" y="'+font+'">'+dimensions.format(value)+' mm</text></g>';
+ }).join('');
+ return '<svg viewBox="'+[x-gap*2,y-gap,width+gap*2+gutter,height+gap*3].join(' ')+'" role="img" aria-label="Tracé du DXF">'+
+  '<path d="'+shape.path+'" fill="none" stroke="#263c48" stroke-width="1" vector-effect="non-scaling-stroke"/>'+
+  guides+'<g fill="#334955" font-size="'+font+'">'+lines.join('')+'</g><g fill="#683916" font-size="'+font+'">'+grips+'</g></svg>';
+}
+
+function measuredEnvelope(plan,settings){
+ if(!plan)return {};
+ const {front,side,top}=plan.views;
+ const measure=view=>view?adjustedChassisView(view,settings):null;
+ const f=measure(front),s=measure(side),t=measure(top);
+ return {length:t?.width??f?.width,depth:t?.height??s?.width,height:f?.height??s?.height};
 }
 
 export function placementDimensions(width,height,thickness,orientation){
@@ -79,20 +142,53 @@ export function mountChassis(host,project,save,translate=s=>s){
  };
  const element=()=>project?.elements.find(item=>item.id===configuration().element);
  const status=()=>host.querySelector('[data-chassis-status]');
- const sharedKey='variable-28040';
- const heightReference=1200;
- const currentHeight=()=>Number(configuration()[sharedKey]??configuration()['variable-2807E']??heightReference);
- const adjustable=record=>record.id==='*U212';
+ const placementSettings=()=>{
+  const cfg=configuration(),measured=measuredEnvelope(currentPlan,cfg);
+  return {...cfg,...Object.fromEntries(['length','depth','height'].map(key=>[key,cfg[key]??measured[key]]))};
+ };
  function drawPlan(){
   const target=host.querySelector('[data-chassis-drawing]');
   if(!target||!currentPlan)return;
-  target.innerHTML=drawing(currentPlan.views[view]??currentPlan.plate,currentHeight(),heightReference);
+  const record=profile(),cfg=configuration();
+  const shown=currentPlan.views[view]??currentPlan.plate;
+  target.innerHTML=drawing(shown,cfg,view,record.dimensions,translate);
+  for(const key of ['length','depth','height']){
+   const field=host.querySelector('[data-chassis-field="'+key+'"]'),value=placementSettings()[key];
+   if(field&&cfg[key]==null&&document.activeElement!==field)field.value=positive(value)?Number(value).toFixed(1):'';
+  }
+  const details=host.querySelector('[data-chassis-measurements]');
+  if(details){
+   const m=measuredEnvelope(currentPlan,cfg);
+   details.textContent=[['Longueur',m.length],['Profondeur',m.depth],['Hauteur',m.height]].filter(([,v])=>positive(v))
+    .map(([label,v])=>translate(label)+' '+dimensions.format(v)+' mm').join(' · ');
+  }
+  const info=host.querySelector('[data-chassis-link-note]');
+  if(info)info.textContent=record.dimensions.some(item=>!currentPlan.plate.stretches?.some(group=>group.id===item.id))?
+   translate('Pour certaines cotes, la poignée ajuste la valeur. Le tracé attend une ligne de rallongement associée.'):'';
+  refreshPlacement();
  }
- function changeHeight(value){
-  configuration()[sharedKey]=Math.max(1,Math.round(value));
-  const input=host.querySelector('[data-chassis-field="'+sharedKey+'"]');
-  if(input)input.value=configuration()[sharedKey];
+ function changeDimension(key,value){
+  configuration()[key]=Math.max(1,Math.round(value));
+  const input=host.querySelector('[data-chassis-field="'+key+'"]');
+  if(input)input.value=configuration()[key];
   drawPlan();
+ }
+ function refreshElement(){
+  const preview=host.querySelector('[data-chassis-element-preview]'),selected=element();
+  if(!preview)return;
+  preview.replaceChildren();
+  if(!selected)return;
+  try{
+   const markup=geometryView(project,selected).form.querySelector('.facade-editor svg');
+   if(markup)preview.append(markup.cloneNode(true));
+  }catch{}
+  if(!preview.firstChild&&positive(selected.width)&&positive(selected.height)){
+   const ratio=Math.min(260/selected.width,180/selected.height);
+   preview.innerHTML='<svg viewBox="0 0 300 220" role="img" aria-label="Encombrement de l’élément"><rect x="20" y="20" width="'+
+    selected.width*ratio+'" height="'+selected.height*ratio+'" fill="#dbe7ec" stroke="#526c7c"/></svg>';
+  }
+  preview.insertAdjacentHTML('beforeend','<p>'+esc([selected.name,selected.elementName].filter(Boolean).join(' · '))+' · '+
+   dimensions.format(Number(selected.width)||0)+' × '+dimensions.format(Number(selected.height)||0)+' mm</p>');
  }
  function persist(){
   if(project&&!save(settings)&&status())status().textContent=translate('Impossible d’enregistrer la configuration.');
@@ -113,25 +209,25 @@ export function mountChassis(host,project,save,translate=s=>s){
    if(stamp!==request||!target.isConnected)return;
    currentPlan=plan;
    target.innerHTML='<div class="row">'+Object.keys(labels).filter(key=>key==='plate'||plan.views[key]).map(key=>
-    '<button type="button" data-view="'+key+'" aria-pressed="'+(key===view)+'">'+tr(labels[key])+'</button>').join('')+'</div><div data-chassis-drawing></div>';
+    '<button type="button" data-view="'+key+'" aria-pressed="'+(key===view)+'">'+tr(labels[key])+'</button>').join('')+'</div><div data-chassis-drawing></div><p data-chassis-measurements></p><p data-chassis-link-note></p>';
    drawPlan();
   }catch{if(stamp===request&&target.isConnected)target.textContent=translate('Plan indisponible.');}
  }
  function refreshPlacement(){
   const node=host.querySelector('[data-chassis-placement]');
-  if(node)node.innerHTML=placementMarkup(configuration(),element(),azimuth,elevation,translate);
+  if(node)node.innerHTML=placementMarkup(placementSettings(),element(),azimuth,elevation,translate);
  }
  function render(){
   const record=profile(),cfg=configuration();
   const list=project?.elements??[];
-  const variables=(adjustable(record)?record.dimensions.slice(0,1):record.dimensions).map((dimension,i)=>
-   '<div>'+input('variable-'+dimension.id,dimension.axis==='vertical'?'Cote verticale':'Cote horizontale',adjustable(record)?currentHeight():cfg['variable-'+dimension.id]??dimension.reference,' '+(i+1)+' (mm)')+
+  const variables=record.dimensions.map((dimension,i)=>
+   '<div>'+input('variable-'+dimension.id,dimension.axis==='vertical'?'Cote verticale':'Cote horizontale',cfg['variable-'+dimension.id]??dimension.reference,' '+(i+1)+' (mm)')+
    '<small>'+tr('Référence DXF')+' · '+dimensions.format(dimension.reference)+' mm</small></div>').join('');
   host.innerHTML='<section class="panel"><h2>'+tr('Catalogue des châssis internes')+'</h2>'+
    '<label class="field">'+tr('Châssis')+'<select data-chassis>'+chassisCatalogue.map(item=>option(item.id,item.name,record.id)).join('')+'</select></label>'+
    '<div class="chassis-plan" data-chassis-plan></div>'+
    (variables?'<h3>'+tr('Cotes variables')+'</h3><p>'+tr('Les cotes du DXF correspondent à la position dessinée. Les plages de réglage ne sont pas cotées.')+'</p><div class="form-grid">'+variables+'</div>':'')+'</section>'+
-   (project?'<section class="panel"><h2>'+tr('Placement schématique d’un élément')+'</h2><p>'+tr('Saisir l’enveloppe utile mesurée et la position souhaitée. La comparaison porte sur la géométrie.')+'</p>'+
+   (project?'<section class="panel"><h2>'+tr('Placement schématique d’un élément')+'</h2><p>'+tr('Les dimensions tirées du DXF sont des encombrements extérieurs. Ajustez-les à l’espace utile mesuré avant de comparer l’implantation.')+'</p>'+
     '<label class="field">'+tr('Élément du projet')+'<select data-chassis-element>'+option('','—',cfg.element??'')+
     list.map(item=>option(item.id,[item.name,item.elementName].filter(Boolean).join(' · '),cfg.element)).join('')+'</select></label>'+
     '<div class="form-grid">'+[['length','Longueur (mm)'],['depth','Profondeur (mm)'],['height','Hauteur (mm)'],['margin','Marge latérale et haute (mm)'],['thickness','Épaisseur de l’élément (mm)'],['x','Position longitudinale (mm)'],['y','Position en profondeur (mm)']].map(([key,label])=>input(key,label,cfg[key]??(['x','y'].includes(key)?cfg.margin:undefined))).join('')+'</div>'+
@@ -139,43 +235,49 @@ export function mountChassis(host,project,save,translate=s=>s){
     [['vertical','Vertical'],['edge','Sur la tranche'],['flat','À plat']].map(([key,label])=>option(key,translate(label),cfg.orientation??'vertical')).join('')+'</select></label>'+
     '<div class="row"><label class="field">'+tr('Rotation horizontale')+'<input type="range" data-chassis-angle min="-180" max="180" value="'+azimuth+'"></label>'+
     '<label class="field">'+tr('Inclinaison verticale')+'<input type="range" data-chassis-tilt min="-80" max="80" value="'+elevation+'"></label></div>'+
-    '<div class="chassis-placement" data-chassis-placement></div><p data-chassis-status role="status"></p></section>':'');
+    '<div class="chassis-placement-row"><div data-chassis-element-preview></div><div class="chassis-placement" data-chassis-placement></div></div><p data-chassis-status role="status"></p></section>':'');
   renderPlan(record);
+  refreshElement();
   refreshPlacement();
  }
  host.onclick=event=>{const button=event.target.closest('[data-view]');if(button){view=button.dataset.view;renderPlan(profile());}};
  host.onchange=event=>{
   const input=event.target;
   if(input.hasAttribute('data-chassis')){settings.chassis=input.value;view='plate';persist();render();return;}
-  if(input.hasAttribute('data-chassis-element'))configuration().element=input.value;
+  if(input.hasAttribute('data-chassis-element')){configuration().element=input.value;refreshElement();}
   else if(input.hasAttribute('data-chassis-orientation'))configuration().orientation=input.value;
   else if(input.dataset.chassisField)configuration()[input.dataset.chassisField]=input.value===''?null:input.valueAsNumber;
   else return;
   persist();
-  if(input.dataset.chassisField===sharedKey&&adjustable(profile()))drawPlan();
+  if(input.dataset.chassisField?.startsWith('variable-'))drawPlan();
   refreshPlacement();
  };
  host.onpointerdown=event=>{
-  if(!event.target.closest('[data-chassis-grip]'))return;
-  const svg=event.target.closest('svg'),shown=currentPlan?.views[view]??currentPlan?.plate;
-  const matrix=svg?.getScreenCTM();
-  if(!matrix||!shown?.adjustment)return;
+  const grip=event.target.closest('[data-chassis-grip]');
+  if(!grip)return;
+  const svg=grip.closest('svg'),matrix=svg?.getScreenCTM(),horizontal=grip.dataset.axis==='x';
+  if(!matrix)return;
   event.preventDefault();
-  drag={id:event.pointerId,y:event.clientY,value:currentHeight(),factor:matrix.d*shown.adjustment.scale};
+  drag={id:event.pointerId,key:grip.dataset.chassisGrip,horizontal,start:horizontal?event.clientX:event.clientY,
+   value:Number(grip.getAttribute('aria-valuenow')),factor:Number(grip.dataset.scale)*(horizontal?matrix.a:matrix.d)};
   host.setPointerCapture(event.pointerId);
  };
  host.onpointermove=event=>{
-  if(drag?.id===event.pointerId&&drag.factor>0)changeHeight(drag.value+(drag.y-event.clientY)/drag.factor);
+  if(drag?.id!==event.pointerId||!(drag.factor>0))return;
+  const delta=drag.horizontal?event.clientX-drag.start:drag.start-event.clientY;
+  changeDimension(drag.key,drag.value+delta/drag.factor);
  };
  host.onpointerup=host.onpointercancel=event=>{
   if(drag?.id!==event.pointerId)return;
   drag=null;persist();
  };
  host.onkeydown=event=>{
-  if(!event.target.closest('[data-chassis-grip]')||!['ArrowUp','ArrowDown'].includes(event.key))return;
+  const grip=event.target.closest('[data-chassis-grip]');
+  if(!grip||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
   event.preventDefault();
-  changeHeight(currentHeight()+(event.key==='ArrowUp'?1:-1)*(event.shiftKey?100:10));
-  host.querySelector('[data-chassis-grip]')?.focus();
+  const key=grip.dataset.chassisGrip,delta=['ArrowUp','ArrowRight'].includes(event.key)?1:-1;
+  changeDimension(key,Number(grip.getAttribute('aria-valuenow'))+delta*(event.shiftKey?100:10));
+  host.querySelector('[data-chassis-grip="'+key+'"]')?.focus();
   persist();
  };
  host.oninput=event=>{
