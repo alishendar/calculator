@@ -271,13 +271,21 @@ export function mountChassis(host,project,save,translate=s=>s){
      ' · '+(hasMass(fill.mass)?dimensions.format(fill.mass)+' kg':tr('Masse inconnue'))+'</label><br>').join('')+'</fieldset>':'';
   }
   const output=host.querySelector('[data-chassis-mass-summary]');
-  if(!output)return;
+  const placementMass=host.querySelector('[data-chassis-placement-mass]');
+  if(!output&&!placementMass)return;
   const quantity=element()?sideCounts(cfg).reduce((sum,value)=>sum+value,0):0;
   const {unit,total}=storageMass({tare:cfg.tare,bareMass:bare,included:record.included,quantity},fills);
   const kg=value=>value==null?'—':dimensions.format(value)+' kg';
-  output.innerHTML=tr('Masse par élément transporté')+' '+kg(unit)+' · '+tr('Quantité transportée')+' '+quantity+
+  if(output)output.innerHTML=tr('Masse par élément transporté')+' '+kg(unit)+' · '+tr('Quantité transportée')+' '+quantity+
    ' · <strong>'+tr('Masse totale du châssis chargé')+' '+kg(total)+'</strong>'+
    (total==null?'<br>'+tr('Renseigner les masses manquantes pour obtenir le total.'):'');
+  if(placementMass){
+   const loaded=quantity===0?0:unit==null?null:unit*quantity;
+   const rows=[['Masse du châssis à vide (kg)',hasMass(cfg.tare)?Number(cfg.tare):null],['Masse des éléments posés (kg)',loaded]];
+   placementMass.innerHTML='<h3>'+tr('Masse totale du châssis chargé')+'</h3><p class="chassis-total-value">'+kg(total)+'</p>'+
+    '<dl>'+rows.map(([label,value])=>'<div><dt>'+tr(label)+'</dt><dd>'+kg(value)+'</dd></div>').join('')+'</dl>'+
+    (total==null?'<p>'+tr('Renseigner les masses manquantes pour obtenir le total.')+'</p>':'');
+  }
  }
  const status=()=>host.querySelector('[data-chassis-status]');
  const placementSettings=()=>{
@@ -456,7 +464,8 @@ export function mountChassis(host,project,save,translate=s=>s){
       '<select data-chassis-choice="'+key+'"'+(i&&cfg.symmetry==='mirror'?' disabled':'')+'>'+
       [0,1,2,3].map(n=>option(n,String(n),i&&cfg.symmetry==='mirror'?cfg.frontCount??1:cfg[key]??(i?0:1))).join('')+'</select></label>').join('')+
     '</div><div data-chassis-fill-masses></div></div></div><p data-chassis-status role="status"></p></section>'+
-    '<section class="panel"><h2>'+tr('Placement schématique')+'</h2><div data-chassis-placement></div>'+
+    '<section class="panel"><h2>'+tr('Placement schématique')+'</h2><div class="chassis-placement-layout"><div data-chassis-placement></div>'+
+    '<aside class="chassis-placement-mass" data-chassis-placement-mass aria-live="polite"></aside></div>'+
     '<details><summary>'+tr('Vue 3D')+'</summary><div class="row"><label class="field">'+tr('Rotation horizontale')+
     '<input type="range" data-chassis-angle min="-180" max="180" value="'+azimuth+'"></label>'+
     '<label class="field">'+tr('Inclinaison verticale')+'<input type="range" data-chassis-tilt min="-80" max="80" value="'+elevation+

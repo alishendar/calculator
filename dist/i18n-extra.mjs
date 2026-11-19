@@ -256,6 +256,7 @@ Remplissages transportés|Transportierte Füllungen|Rellenos transportados|Trans
 Masse inconnue|Masse unbekannt|Masa desconocida|Unknown mass
 Masse par élément transporté|Masse je transportiertem Element|Masa por elemento transportado|Mass per transported element
 Quantité transportée|Transportierte Stückzahl|Cantidad transportada|Quantity transported
+Masse des éléments posés (kg)|Masse der aufliegenden Elemente (kg)|Masa de los elementos colocados (kg)|Mass of loaded elements (kg)
 Masse totale du châssis chargé|Gesamtmasse des beladenen Gestells|Masa total del bastidor cargado|Total loaded rack mass
 Renseigner les masses manquantes pour obtenir le total.|Fehlende Massen für die Gesamtsumme eingeben.|Introduzca las masas que faltan para obtener el total.|Enter the missing masses to calculate the total.
 Sélectionner un élément et renseigner sa profondeur ainsi que les dimensions utiles du châssis.|Element auswählen und seine Tiefe sowie die nutzbaren Gestellmasse eingeben.|Seleccione un elemento e introduzca su profundidad y las dimensiones útiles del bastidor.|Select an element and enter its depth and the usable rack dimensions.
