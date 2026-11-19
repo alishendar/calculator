@@ -1,5 +1,5 @@
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
-import {facadeModel, GRAVITY} from './facade-model.mjs';
+import {facadeModel, GRAVITY, facadeJunctionReleases, isArticulatedJunction} from './facade-model.mjs';
 import {supportLocks} from './facade-editor.mjs';
 
 import {profiles as catalogue} from './sections/catalog.mjs';
@@ -23,12 +23,12 @@ const matrix=n=>Array.from({length:n},()=>Array(n).fill(0));
 const locks=['ux','uy','uz','rx','ry','rz'];
 const positive=n=>Number.isFinite(n)&&n>0;
 
-export function section(profile){
+export function section(profile,{torsion=true}={}){
  const {area,iy,iz,nu}=profile??{};
  const iyz=Number(profile?.iyz??0);
- const E=Number(profile?.E), J=Number(torsionConstant(profile));
+ const E=Number(profile?.E), J=torsion?Number(torsionConstant(profile)):0;
  const v=Number(nu??.3);
- const missing=Object.entries({A:area,Iy:iy,Iz:iz,E,J}).filter(([,value])=>!positive(Number(value))).map(([key])=>key);
+ const missing=Object.entries({A:area,Iy:iy,Iz:iz,E,...(torsion?{J}:{})}).filter(([,value])=>!positive(Number(value))).map(([key])=>key);
  if(missing.length)throw Error('Propriétés manquantes ou non positives : '+missing.join(', ')+'.');
  if(!Number.isFinite(iyz)||Math.abs(iyz)>=Math.sqrt(iy*iz))throw Error('Inerties incohérentes : |Iyz| doit être inférieur à √(Iy × Iz).');
  if(!(v>=0&&v<.5))throw Error('Coefficient de Poisson invalide.');
@@ -216,6 +216,11 @@ export function facadeLoads(f, actions){
  return {model,members,lines,fullWidthLoads,seismicPoints};
 }
 
+const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
+export function memberNeedsTorsion(f,m,members){
+ return members.some(other=>intersects(m,other)&&!isArticulatedJunction(f,m.post?m.id+'|'+other.id:other.id+'|'+m.id));
+}
+
 export function analyseFacade(f,basis,profiles,terms){
  const {members,lines}=basis;
  const nodes=[],pieces=[],supports=[],pointLoads=[];
@@ -225,7 +230,6 @@ export function analyseFacade(f,basis,profiles,terms){
   nodes.push([0,y,z]);
   return nodes.length-1;
  };
- const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
  const released=new Map();
  let extraDofs=0;
  // A released component adds a relative displacement in the selected junction basis.
@@ -235,7 +239,12 @@ export function analyseFacade(f,basis,profiles,terms){
   if(m.post||!close(m.at,z))return terms;
   const post=members.find(p=>p.post&&close(p.at,y)&&intersects(m,p));
   if(!post)return terms;
-  const key=post.id+'|'+m.id,free=f.junctions?.[key];
+  const key=post.id+'|'+m.id,free=facadeJunctionReleases(f,key);
+  if(i>=3&&isArticulatedJunction(f,key)){
+   const dof=key+'|'+i;
+   if(!released.has(dof))released.set(dof,extraDofs++);
+   return [[-(released.get(dof)+1),1]];
+  }
   if(!free?.length)return terms;
   const frame=f.junctionFrames?.[key];
   const reference=frame==='post'?post:frame==='rail'?m:null;
@@ -265,7 +274,7 @@ export function analyseFacade(f,basis,profiles,terms){
  for(const m of members){
   const profile=profiles.find(p=>p.id===m.ref);
   let props;
-  try{props=section(profileAtMemberLength(profile,(m.end-m.start)*1000))}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
+  try{props=section(profileAtMemberLength(profile,(m.end-m.start)*1000),{torsion:memberNeedsTorsion(f,m,members)})}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
   for(const l of loads.filter(l=>l.point))pointLoads.push({...l,member:m,node:m.post?node(m.at,l.start):node(l.start,m.at)});
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
@@ -333,7 +342,11 @@ export function analyseFacade(f,basis,profiles,terms){
   const metres=v=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:4}).format(v);
   return descriptions[dof%6]+' au nœud Y = '+metres(y)+' m, Z = '+metres(z)+' m'+(names.length?' ('+names.join(' / ')+')':'');
  };
- const u=solve(K,F,F.map((_,i)=>i).filter(i=>!restrained.has(i)),describe);
+ // Unloaded rotations absent from the stiffness matrix have no effect on equilibrium.
+ const rotation=i=>i<base?i%6>=3:[...released].some(([key,j])=>j===i-base&&Number(key.split('|').at(-1))>=3);
+ const free=F.map((_,i)=>i).filter(i=>!restrained.has(i)&&
+  !(F[i]===0&&rotation(i)&&K[i].every(value=>value===0)));
+ const u=solve(K,F,free,describe);
  const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.dofs[i]],u)-F[a.dofs[i]]:0)}));
  for(const p of pieces){
   const d=p.T.map(row=>dot(row,p.dofs.map(terms=>terms.reduce((sum,[i,weight])=>sum+weight*u[i],0))));

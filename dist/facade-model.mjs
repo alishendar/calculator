@@ -147,3 +147,7 @@ function setFillUnit(fill,unit){
 }
 
 export {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,fillMassRate,FILL_TEMPLATES,GRAVITY};
+
+const articulatedRotations=['rx','ry','rz'];
+export const facadeJunctionReleases=(facade,key)=>facade.junctions?.[key]??articulatedRotations;
+export const isArticulatedJunction=(facade,key)=>articulatedRotations.every(dof=>facadeJunctionReleases(facade,key).includes(dof));

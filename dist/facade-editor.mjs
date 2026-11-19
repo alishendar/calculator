@@ -1,7 +1,7 @@
 import {restraintSymbol} from './restraint-symbol.mjs';
 import {sectionOutline,sectionFaceWidth} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
-import {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
+import {defaultFacade,facadeJunctionReleases,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
 
 const supportDofs=['ux','uy','uz','rx','ry','rz'];
 const supportTypes={
@@ -134,7 +134,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   const frameField=frames.size?'<label class="field">Repère commun aux deux extrémités<select data-member-junction-frame aria-label="'+esc('Repère · '+member.name)+'">'+
    (!frame||foreignFrame?'<option value="" disabled selected>'+(foreignFrame?'Repère enregistré depuis l’autre barre':'Repères différents aux deux extrémités')+'</option>':'')+
    choices.map(id=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+frameNames[id]+'</option>').join('')+'</select></label>':'';
-  return '<h4>Blocages des jonctions</h4><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit la barre et y/z suivent sa section. Changer de repère réoriente les blocages cochés.</p>'+
+  return '<h4>Blocages des jonctions</h4><p>Les traverses sont articulées par défaut aux montants.</p><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit la barre et y/z suivent sa section. Changer de repère réoriente les blocages cochés.</p>'+
    '<div data-member-junctions>'+frameField+['Début','Fin'].map((position,index)=>{
     const connection=connections[index];
     if(!connection)return '<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
@@ -143,7 +143,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
     const foreign=!choices.includes(rowFrame);
     const currentFrame=frame&&!foreign?'':' · '+frameNames[rowFrame];
     return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong><div class="row">'+
-     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
+     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!facadeJunctionReleases(f,key).includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
    }).join('')+'</div>';
  }
  function render(){
@@ -182,7 +182,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
    f.junctions??={};
    const free=[...input.closest('.geometry-junction').querySelectorAll('[data-junction]:not(:checked)')].map(el=>el.value);
    for(const other of host.querySelectorAll('[data-junction]'))if(other.dataset.junction===key)other.checked=!free.includes(other.value);
-   if(free.length)f.junctions[key]=free;else delete f.junctions[key];
+   f.junctions[key]=free;
   });
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
   host.querySelectorAll('[data-rebate-toggle]').forEach(el=>el.onchange=()=>{

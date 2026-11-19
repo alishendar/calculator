@@ -1,4 +1,5 @@
-import {section as verifySection,torsionConstant as sectionTorsion} from './facade-analysis.mjs';
+import {section as verifySection,torsionConstant as sectionTorsion,memberNeedsTorsion} from './facade-analysis.mjs';
+import {facadeJunctionReleases} from './facade-model.mjs';
 import {reportLoad} from './report-opening.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {windTable,combinationGrid} from './charge-tables.mjs';
@@ -176,11 +177,11 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
   if(other.post===member.post||!inside(other.at)||member.at<other.start-tolerance||member.at>other.end+tolerance)continue;
   const key=member.post?member.id+'|'+other.id:other.id+'|'+member.id;
   const frame=f.junctionFrames?.[key]??'global';
-  const rotations=(f.junctions?.[key]??[]).filter(dof=>['rx','ry','rz'].includes(dof)).map(dof=>'θ'+(frame==='global'?dof[1].toUpperCase():dof[1]));
+  const rotations=facadeJunctionReleases(f,key).filter(dof=>['rx','ry','rz'].includes(dof)).map(dof=>'θ'+(frame==='global'?dof[1].toUpperCase():dof[1]));
   const repere={global:'global',post:'local montant',rail:'local traverse'}[frame];
   stations.push({label:rotations.length?'Rotule · '+rotations.join(', ')+' · '+repere:'Jonction · '+other.name,
    position:other.at-member.start,kind:rotations.length?'hinge':'junction',
-   locks:['ux','uy','uz','rx','ry','rz'].filter(dof=>!(f.junctions?.[key]??[]).includes(dof)),details:other.name+' · Repère '+repere});
+   locks:['ux','uy','uz','rx','ry','rz'].filter(dof=>!facadeJunctionReleases(f,key).includes(dof)),details:other.name+' · Repère '+repere});
  }
  const loads=basis.lines.filter(line=>line.member===member.id&&terms[line.id]).map(line=>{
   const value=line.value*terms[line.id];
@@ -423,14 +424,14 @@ export function mountCalculation(host,project,availableActions,save){
  const resultState=()=>step===6?'ELS':'ELU';
  const resultCases=kind=>study().cases.filter(c=>c.state===kind);
  const activeCase=kind=>resultCases(kind).find(c=>c.id===selectedCases[kind])??resultCases(kind)[0];
- function sectionProperties(members){
+ function sectionProperties(f,members){
   const property=value=>value==null||value===''||!Number.isFinite(Number(value))?'—':fmt(Number(value),2);
   return '<h3>Propriétés utilisées par barre</h3><p>Les charges sont appliquées sur les axes passant par les centres de gravité des profilés.</p><p>A est l’aire utilisée pour la rigidité axiale. Aeff indique l’aire efficace lorsqu’elle est déclarée séparément.</p>'+
    table(['Barre','Profilé / modèle','A utilisée (mm²)','Aeff (mm²)','Iy (mm⁴)','Iz (mm⁴)','Iyz (mm⁴)','Wy (mm³)','Wz (mm³)','E (N/mm²)','J (mm⁴)','Diagnostic'],members.map(member=>{
     const {profile,error}=profileForBar(member);
     const mode=profile?.calculatedConnection?.method??({rigid:'Rigide',rate:'Rigidité à choix'})[profile?.insulatedStudio?.sottasReportMode];
     let diagnosis=error??'';
-    if(!diagnosis)try{verifySection(profile);}catch(error){diagnosis=error.message;}
+    if(!diagnosis)try{verifySection(profile,{torsion:memberNeedsTorsion(f,member,members)});}catch(error){diagnosis=error.message;}
     return [member.name,[profile?.name,mode].filter(Boolean).join(' · '),
      ...[profile?.area,profile?.aeff??profile?.Aeff,profile?.iy,profile?.iz,profile?.iyz??(profile?0:null),profile?.wy,profile?.wz,profile?.E,sectionTorsion(profile)].map(property),
      [diagnosis,...(profile?.calculatedConnection?.warnings??[])].filter(Boolean).join(' ')];
@@ -441,7 +442,7 @@ export function mountCalculation(host,project,availableActions,save){
   try{current=results()}catch(error){return '<p>'+esc(error.message)+'</p>';}
   const c=activeCase(kind);
   displayedResult=c?run(c,current):null;
-  return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+sectionProperties(current.basis.members)+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
+  return (c?'<label class="field">Combinaison<select data-result-case>'+resultCases(kind).map(r=>option(r.id,r.name,c.id)).join('')+'</select></label>'+sectionProperties(current.f,current.basis.members)+resultView(c,displayedResult,current.basis):'<p>Créer une combinaison '+kind+' dans Cas de charges.</p>');
  }
  function plausibility(){
   try{

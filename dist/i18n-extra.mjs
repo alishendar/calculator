@@ -141,4 +141,5 @@ Résistance de calcul saisie (MPa)|Eingegebener Bemessungswert der Festigkeit (M
 Résistance de calcul (MPa)|Bemessungswert der Festigkeit (MPa)|Resistencia de cálculo (MPa)|Design strength (MPa)
 Contrainte (MPa)|Spannung (MPa)|Tensión (MPa)|Stress (MPa)
 Saisie manuelle|Manuelle Eingabe|Entrada manual|Manual entry
+Les traverses sont articulées par défaut aux montants.|Riegel sind standardmässig gelenkig an die Pfosten angeschlossen.|Por defecto, los travesaños se unen de forma articulada a los montantes.|Transoms are pinned to mullions by default.
 `.trim().split('\n').map(row=>row.split('|'));
