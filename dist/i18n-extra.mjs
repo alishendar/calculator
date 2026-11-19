@@ -156,4 +156,33 @@ Indicatif · aire totale|Richtwert · Bruttofläche|Orientativo · área bruta|I
 Cisaillement indicatif sur aire totale en l’absence de l’aire de cisaillement dans la direction concernée.|Richtwert für Querkraft auf Basis der Bruttofläche, wenn die Schubfläche in der betreffenden Richtung fehlt.|Cortante orientativo sobre el área bruta cuando falta el área de cortante en la dirección correspondiente.|Indicative shear based on gross area when the shear area for the relevant direction is missing.
 Indicatif · parois DXF|Richtwert · DXF-Wandungen|Orientativo · paredes DXF|Indicative · DXF walls
 Les aires de cisaillement DXF sont estimées d’après les parois parallèles à chaque axe.|Die DXF-Schubflächen werden anhand der zur jeweiligen Achse parallelen Wandungen geschätzt.|Las áreas de cortante DXF se estiman a partir de las paredes paralelas a cada eje.|DXF shear areas are estimated from the walls parallel to each axis.
+Aires de cisaillement DXF|DXF-Schubflächen|Áreas de cortante DXF|DXF shear areas
+Aires de cisaillement validées|Schubflächen bestätigt|Áreas de cortante validadas|Shear areas approved
+Aires de cisaillement à valider|Schubflächen bestätigen|Áreas de cortante por validar|Shear areas awaiting approval
+Retirer la validation|Bestätigung zurückziehen|Retirar la validación|Withdraw approval
+Valider les aires de cisaillement|Schubflächen bestätigen|Validar las áreas de cortante|Approve shear areas
+Catalogue des châssis internes|Katalog der internen Lagergestelle|Catálogo de bastidores internos|Internal storage frame catalogue
+Châssis|Gestell|Bastidor|Frame
+Planche DXF|DXF-Zeichnung|Lámina DXF|DXF drawing sheet
+Vue de dessus|Draufsicht|Vista superior|Top view
+Vue de côté|Seitenansicht|Vista lateral|Side view
+Élévation|Ansicht|Alzado|Elevation
+Référence DXF|DXF-Referenz|Referencia DXF|DXF reference
+Cotes variables|Variable Masse|Cotas variables|Adjustable dimensions
+Cote verticale|Vertikales Mass|Cota vertical|Vertical dimension
+Cote horizontale|Horizontales Mass|Cota horizontal|Horizontal dimension
+Les cotes du DXF correspondent à la position dessinée. Les plages de réglage ne sont pas cotées.|Die DXF-Masse beziehen sich auf die gezeichnete Position. Einstellbereiche sind nicht bemasst.|Las cotas DXF corresponden a la posición dibujada. Los rangos de ajuste no están acotados.|DXF dimensions refer to the drawn position. Adjustment ranges are not dimensioned.
+Mention d’archive. Aucun tracé associé identifié.|Archivvermerk. Keine zugehörige Zeichnung gefunden.|Referencia de archivo. No se ha identificado un dibujo asociado.|Archive reference. No associated drawing identified.
+Plan indisponible.|Zeichnung nicht verfügbar.|Plano no disponible.|Drawing unavailable.
+Placement schématique d’un élément|Schematische Platzierung eines Elements|Colocación esquemática de un elemento|Schematic element placement
+Saisir l’enveloppe utile mesurée et la position souhaitée. La comparaison porte sur la géométrie.|Gemessenen Nutzraum und gewünschte Position eingeben. Verglichen wird die Geometrie.|Introduzca el espacio útil medido y la posición deseada. La comparación es geométrica.|Enter the measured usable envelope and desired position. The comparison is geometric.
+Élément du projet|Projektelement|Elemento del proyecto|Project element
+Longueur utile (mm)|Nutzlänge (mm)|Longitud útil (mm)|Usable length (mm)
+Profondeur utile (mm)|Nutztiefe (mm)|Profundidad útil (mm)|Usable depth (mm)
+Hauteur utile (mm)|Nutzhöhe (mm)|Altura útil (mm)|Usable height (mm)
+Position longitudinale (mm)|Längsposition (mm)|Posición longitudinal (mm)|Longitudinal position (mm)
+Position en profondeur (mm)|Position in Tiefenrichtung (mm)|Posición en profundidad (mm)|Depth position (mm)
+L’élément tient dans l’enveloppe saisie.|Das Element passt in den eingegebenen Nutzraum.|El elemento cabe en el espacio introducido.|The element fits inside the entered envelope.
+L’élément dépasse l’enveloppe saisie.|Das Element ragt über den eingegebenen Nutzraum hinaus.|El elemento sobresale del espacio introducido.|The element exceeds the entered envelope.
+Impossible d’enregistrer la configuration.|Die Konfiguration konnte nicht gespeichert werden.|No se pudo guardar la configuración.|Could not save the configuration.
 `.trim().split('\n').map(row=>row.split('|'));

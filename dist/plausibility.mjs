@@ -121,6 +121,28 @@ export function changedProjectActions(project,selected,available){
  const before=calculationDependencies(project,null,selected);
  return dependencyDifferences(before,calculationDependencies(project,null,available));
 }
+export function facadeProfileChanges(signature,profiles){
+ const snapshot=(()=>{try{return JSON.parse(signature)?.[2];}catch{return null;}})();
+ if(!Array.isArray(snapshot))return [];
+ const current=new Map(profiles.map(profile=>[profile.id,profile]));
+ const fields={name:'Nom',material:'Matériau',grade:'Nuance',area:'A',aeff:'Aeff',iy:'Iy',iz:'Iz',iyz:'Iyz',
+  wy:'Wy',wz:'Wz',E:'E',j:'J',mass:'Masse linéique',Avy:'Avy',Avz:'Avz'};
+ return [...new Map(snapshot.filter(profile=>profile?.id).map(profile=>[profile.id,profile])).values()].flatMap(before=>{
+  const after=current.get(before.id);
+  if(fingerprint(before)===fingerprint(after))return [];
+  const name=after?.name??before.name??before.id;
+  if(!after)return ['Profilé supprimé · '+name];
+  const differences=Object.entries(fields).flatMap(([key,label])=>changedFields(before[key],after[key],label));
+  const oldStudio=before.insulatedStudio,newStudio=after.insulatedStudio;
+  if(oldStudio?.sottasReportMode!==newStudio?.sottasReportMode)
+   differences.push(...changedFields(oldStudio?.sottasReportMode,newStudio?.sottasReportMode,'Méthode de calcul'));
+  if(fingerprint(oldStudio?.zones)!==fingerprint(newStudio?.zones))differences.push('Géométrie ou matériau des coques');
+  if(fingerprint(oldStudio?.mechanics)!==fingerprint(newStudio?.mechanics)||fingerprint(oldStudio?.connectionModel)!==fingerprint(newStudio?.connectionModel))differences.push('Paramètres de calcul de la liaison');
+  if(fingerprint(before.dxfShearValidation)!==fingerprint(after.dxfShearValidation))differences.push('Validation des aires de cisaillement');
+  return ['Profilé modifié · '+name+(differences.length?' · '+differences.join(' ; '):'')];
+ });
+}
+
 export function calculationReview(project,availableActions,studies=[],siaSignature){
  const actions=[...availableActions,...project.actions];
  const list=currentValidations(project,availableActions,studies,siaSignature);
@@ -141,7 +163,9 @@ export function calculationReview(project,availableActions,studies=[],siaSignatu
   const referencedElement=element&&pickedProfile?{...element,profile:pickedProfile.id}:element;
   const live=calculationDependencies(project,referencedElement,liveActions,study?.elements??[]);
   const currentSignature=record.tool==='Thermique'?thermalSignature(thermalStudy(project.id,record.id)):model?beamSignature(model):study?technicalSignature(study):null;
-  const reasons=[...new Set([...dependencyDifferences(saved,live),...inputChanges(record.tool,record.signature,currentSignature)])];
+  const profileReasons=record.tool==='Façade'?facadeProfileChanges(record.signature,project.profiles):[];
+  const dependencyReasons=dependencyDifferences(saved,live);
+  const reasons=[...new Set([...profileReasons,...dependencyReasons,...inputChanges(record.tool,record.signature,currentSignature)])];
   const current=currentIds.has(id(record))&&!record.invalidated&&!reasons.length;
   if(current&&!record.dependencies&&record.tool!=='Actions SIA'){
    const baseline=record.tool==='Façade'?actions.filter(action=>project.facadeStudies?.[record.id]?.actions.includes(action.id)):

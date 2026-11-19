@@ -28,8 +28,9 @@ function chords(contours,station,scan,along){
  return intervals;
 }
 
-export function directionalShearAreas(zones){
+export function directionalShearAreas(zones,draw=false){
  let Avy=0,Avz=0;
+ const cells=[];
  for(const solid of zones.filter(zone=>!zone.hole)){
   const contours=[solid.points,...zones.filter(zone=>zone.hole&&zone.parent===solid.id).map(zone=>zone.points)];
   const vertices=contours.flat();
@@ -43,11 +44,18 @@ export function directionalShearAreas(zones){
    const v=vertical[i].find(([a,b])=>z.center>a&&z.center<b);
    if(!v)continue;
    const runY=h[1]-h[0],runZ=v[1]-v[0],area=y.width*z.width;
-   if(runY>runZ*1.05)Avy+=area;
-   else if(runZ>runY*1.05)Avz+=area;
+   const axis=runY>runZ*1.05?'Y':runZ>runY*1.05?'Z':null;
+   if(!axis)continue;
+   if(axis==='Y')Avy+=area;else Avz+=area;
+   if(draw){
+    const x=y.center-y.width/2,top=z.center-z.width/2,previous=cells.at(-1);
+    if(previous?.axis===axis&&Math.abs(previous.top-top)<epsilon&&Math.abs(previous.x+previous.width-x)<epsilon)
+     previous.width+=y.width;
+    else cells.push({x,top,width:y.width,height:z.width,axis});
+   }
   }
  }
- return {Avy:Avy>epsilon?Avy:null,Avz:Avz>epsilon?Avz:null};
+ return {Avy:Avy>epsilon?Avy:null,Avz:Avz>epsilon?Avz:null,...(draw?{cells}:{})};
 }
 
 export function dxfShearAreas(profile){
@@ -57,7 +65,25 @@ export function dxfShearAreas(profile){
  const metal=section.zones.filter(zone=>!zone.hole&&
   !/polyamide|plastic|plastique|pvc|epdm|barrette/i.test(section.materials?.[zone.material]?.name??''));
  const parents=new Set(metal.map(zone=>zone.id));
- const result=directionalShearAreas([...metal,...section.zones.filter(zone=>zone.hole&&parents.has(zone.parent))]);
+ const zones=[...metal,...section.zones.filter(zone=>zone.hole&&parents.has(zone.parent))];
+ const result={...directionalShearAreas(zones,true),zones,
+  signature:JSON.stringify(['shear-walls-v1',zones.map(({id,hole,parent,points})=>[id,Boolean(hole),parent,points.map(({x,y})=>[x,y])])])};
  cache.set(section,result);
  return result;
+}
+
+export function isDxfShearValidated(profile,areas=dxfShearAreas(profile)){
+ return Boolean(areas.signature&&profile?.dxfShearValidation?.signature===areas.signature);
+}
+
+export function shearOverlay(areas){
+ if(!areas.zones?.length)return '';
+ const points=areas.zones.flatMap(zone=>zone.points);
+ const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x));
+ const bottom=Math.min(...points.map(p=>p.y)),top=Math.max(...points.map(p=>p.y));
+ const pad=Math.max(right-left,top-bottom)*.06;
+ const colors={Y:'#09869c',Z:'#a54b19'};
+ const shapes=areas.cells.map(c=>'<rect x="'+c.x+'" y="'+(-c.top-c.height)+'" width="'+c.width+'" height="'+c.height+'" fill="'+colors[c.axis]+'"/>').join('');
+ const lines=areas.zones.map(zone=>'<polygon points="'+zone.points.map(p=>p.x+','+(-p.y)).join(' ')+'" fill="none" stroke="#263b46" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('');
+ return '<svg viewBox="'+[left-pad,-top-pad,right-left+2*pad,top-bottom+2*pad].join(' ')+'" role="img" aria-label="Aires de cisaillement des parois DXF">'+shapes+lines+'</svg>';
 }
