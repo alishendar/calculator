@@ -1,0 +1,22 @@
+{
+  "name": "calculator",
+  "private": true,
+  "description": "Calculator Sottas : frontend (site statique) + backend (API Node.js).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "backend"
+  ],
+  "scripts": {
+    "start": "npm start -w backend",
+    "dev": "npm run dev -w backend",
+    "test": "npm test -w backend && npm run check:frontend",
+    "check:frontend": "node scripts/check-frontend.mjs",
+    "test:e2e": "node tests/e2e/pages.e2e.mjs && node tests/e2e/projects.e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

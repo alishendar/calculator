@@ -1,0 +1,10 @@
+node_modules/
+backend/.env
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.bundle
+.DS_Store
+Thumbs.db
+.idea/
