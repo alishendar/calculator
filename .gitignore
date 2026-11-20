@@ -8,3 +8,4 @@ backend/data/
 .DS_Store
 Thumbs.db
 .idea/
+*.tar.gz

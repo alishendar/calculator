@@ -66,6 +66,8 @@ Chaque utilisateur ne voit que ses projets. Les écritures venant d'un autre sit
 
 ## Mise en production
 
+Procédure complète pour le serveur Sottas (mise à jour, retour arrière, dépannage) : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
 1. `npm ci --omit=dev`, puis `backend/.env` avec `AUTH_MODE=header`, `HOST=127.0.0.1` et le nom de l'en-tête
    transmis par le proxy SSO (`AUTH_HEADER`).
 2. Lancer `npm start` comme service (systemd), derrière le proxy HTTPS qui authentifie les utilisateurs.
