@@ -36,8 +36,9 @@ function show(control,message){
 }
 function refreshControl(control){
  const [label,hint]=words();
- control.button.textContent=label;
- control.button.title=hint;
+ // Écrire seulement si le texte change : sinon les observateurs de traduction se relancent sans fin.
+ if(control.button.textContent!==label)control.button.textContent=label;
+ if(control.button.title!==hint)control.button.title=hint;
 }
 function visible(element){
  return Boolean(element?.getClientRects().length&&!element.closest('[hidden]'));
