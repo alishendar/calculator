@@ -1,0 +1,54 @@
+// Application Fastify : API + service du frontend statique.
+import fs from 'node:fs';
+import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import {openDatabase} from './db.mjs';
+import {authRoutes} from './auth.mjs';
+import {chargesRoutes} from './routes/charges.mjs';
+import {facadeRoutes} from './routes/facade.mjs';
+
+export async function buildApp(config) {
+  const app = Fastify({
+    logger: config.logLevel === 'silent' ? false : {level: config.logLevel},
+    trustProxy: config.authMode === 'header',
+  });
+  const db = openDatabase(config.database);
+  app.addHook('onClose', async () => db.close());
+
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+  });
+
+  // Erreurs au format attendu par les interfaces : {error: code}.
+  app.setErrorHandler((error, request, reply) => {
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({error: 'payload_too_large'});
+    if (error.statusCode === 415) return reply.code(415).send({error: 'json_required'});
+    if (error.statusCode === 400) return reply.code(400).send({error: 'invalid_project'});
+    request.log.error(error);
+    return reply.code(500).send({error: 'storage_error'});
+  });
+
+  app.get('/api/health', async () => {
+    db.prepare('SELECT 1').get();
+    return {status: 'ok'};
+  });
+  authRoutes(app, config);
+  chargesRoutes(app, config, db);
+  facadeRoutes(app, config, db);
+
+  app.setNotFoundHandler((request, reply) => request.url.startsWith('/api/')
+    ? reply.code(404).send({error: 'not_found'})
+    : reply.code(404).type('text/plain; charset=utf-8').send('Page introuvable'));
+
+  if (!fs.existsSync(config.frontendDir)) throw Error(`Dossier frontend introuvable : ${config.frontendDir}`);
+  await app.register(fastifyStatic, {
+    root: config.frontendDir,
+    index: 'index.html',
+    // Les fichiers changent à chaque version : le navigateur revalide (ETag) au lieu de garder une ancienne copie.
+    cacheControl: false,
+    setHeaders: res => res.setHeader('Cache-Control', 'no-cache'),
+  });
+  return app;
+}
