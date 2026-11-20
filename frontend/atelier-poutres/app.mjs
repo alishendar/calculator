@@ -330,6 +330,7 @@ function renderBeam(){
  put('beam-caption',general?'Géométrie, appuis et coupe à l’abscisse sélectionnée.':'Vue 3D · charges '+(pane==='loads'?'caractéristiques':view)+' · flèches schématiques.');
 }
 
+const specs=[['T','T','Torsion autour de X','kNm',-1],['phi','φ','Rotation de torsion','°',-1],['N','Nx','Effort normal','kN',-1],['Vy','Vy','Effort tranchant · Y','kN',1],['Vz','Vz','Effort tranchant · Z','kN',1],['My','My','Flexion autour de Y','kNm',-1],['Mz','Mz','Flexion autour de Z','kNm',-1],['uy','uy','Déformée · profondeur Y','mm',-1],['uz','uz','Déformée · verticale Z','mm',-1]];
 function renderPlots(){
  charts=specs.map(([key,letter,title,unit,direction])=>{
   const source=['uy','uz','phi'].includes(key)?calculation.service:calculation,peak=Math.abs(source.extrema[key][key]),scale=peak>1e-12?43/peak:1,X=a=>58+864*a/state.L,Y=v=>65+direction*v*scale,points=[];
