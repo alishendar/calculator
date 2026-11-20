@@ -22,6 +22,9 @@ export function loadConfig(env = process.env) {
     // Page de connexion du proxy SSO (mode header). {return_to} est remplacé par l'adresse de retour.
     loginUrl: env.LOGIN_URL ?? '',
     logLevel: env.LOG_LEVEL ?? 'info',
+    // Adresses publiques du site (séparées par des virgules) acceptées pour les écritures, quand le routeur
+    // placé devant l'API ne transmet pas le nom du site (Host: 127.0.0.1:8080). Ex. https://calculator.sottas.ch
+    publicOrigins: (env.PUBLIC_ORIGINS ?? '').split(',').map(v => v.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),
     // Assistant « Arès – Normes » : pipeline Arès (Open WebUI Pipelines). Vide = assistant désactivé.
     aresPipelinesUrl: env.ARES_PIPELINES_URL ?? '',
     aresPipelinesKey: env.ARES_PIPELINES_KEY ?? '',

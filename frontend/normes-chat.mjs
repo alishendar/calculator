@@ -64,6 +64,7 @@ const ERRORS = {
   ares_unreachable: 'Arès est injoignable pour le moment.',
   ares_error: 'Arès a renvoyé une erreur. Réessayez.',
   invalid_messages: 'Question trop longue ou vide.',
+  origin: 'Requête refusée par le serveur (adresse du site non reconnue : réglage PUBLIC_ORIGINS).',
 };
 
 const EXAMPLES = [

@@ -14,13 +14,17 @@ export function safeReturn(value) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/';
 }
 
-/** Refuse les écritures venant d'une autre origine (protection CSRF, comme l'ancienne API). */
-export function sameOrigin(request) {
+/** Refuse les écritures venant d'une autre origine (protection CSRF, comme l'ancienne API).
+ *  Derrière un routeur qui transmet « Host: 127.0.0.1:8080 », les adresses publiques du site sont
+ *  déclarées dans PUBLIC_ORIGINS (ex. https://calculator.sottas.ch). */
+export function sameOrigin(request, config = {}) {
   const origin = request.headers.origin;
   if (!origin) return true; // requêtes hors navigateur (scripts, tests)
   try {
+    const url = new URL(origin);
+    if ((config.publicOrigins ?? []).includes(url.origin.toLowerCase())) return true;
     const host = request.headers['x-forwarded-host'] ?? request.headers.host;
-    return new URL(origin).host === host;
+    return url.host === host;
   } catch {
     return false;
   }

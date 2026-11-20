@@ -149,7 +149,11 @@ ARES_PIPELINES_URL=http://sottas-ia:9099
 ARES_PIPELINES_KEY=<PIPELINES_API_KEY de /opt/ares/compose/.env sur sottas-ia>
 NORMES_USERS=
 NORMES_RATE_LIMIT=200
+PUBLIC_ORIGINS=https://calculator.sottas.ch
 ```
+
+- `PUBLIC_ORIGINS` est **obligatoire** ici : `fqdn-router` transmet `Host: 127.0.0.1:8080`, et sans ce réglage
+  toutes les écritures venant du navigateur sont refusées (`403 origin`) : questions Arès **et** enregistrement des projets.
 
 - Avec `AUTH_MODE=dev`, tout le monde est l'utilisateur `DEV_USER` (`sottas`) : `NORMES_USERS` reste **vide**
   (sinon refus) et la limite de questions est partagée par tous, d'où `200` / 10 min.

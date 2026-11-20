@@ -52,3 +52,12 @@ test('refus : conversation invalide, admin, autre origine, limite', async () => 
   await ask(app, [{role: 'user', content: 'deuxième'}]);
   assert.equal((await ask(app, [{role: 'user', content: 'troisième'}])).json().error, 'too_many_questions');
 });
+
+test('routeur en façade : PUBLIC_ORIGINS accepte l’adresse publique', async () => {
+  const proxied = await buildApp(loadConfig({DATABASE_FILE: ':memory:', LOG_LEVEL: 'silent', PUBLIC_ORIGINS: 'https://calculator.sottas.ch/'}));
+  const post = origin => proxied.inject({method: 'POST', url: '/api/charges/projects', headers: {'content-type': 'application/json', host: '127.0.0.1:8080', origin},
+    payload: JSON.stringify({id: 'p1', number: 'P-1', date: '2026-11-20', name: 'x', data: {version: 6, data: {}}})});
+  assert.equal((await post('https://calculator.sottas.ch')).statusCode, 200);
+  assert.equal((await post('https://ailleurs.example')).statusCode, 403);
+  await proxied.close();
+});

@@ -59,7 +59,7 @@ export function normesRoutes(app, config) {
   app.post('/api/normes/chat', {bodyLimit: 200_000}, async (request, reply) => {
     const user = userOf(config, request);
     if (!user) return reply.code(401).send({error: 'authentication_required'});
-    if (!sameOrigin(request)) return reply.code(403).send({error: 'origin'});
+    if (!sameOrigin(request, config)) return reply.code(403).send({error: 'origin'});
     if (!config.aresPipelinesUrl) return reply.code(503).send({error: 'normes_disabled'});
     if (!allowedUser(config, user)) return reply.code(403).send({error: 'normes_forbidden'});
     const messages = cleanMessages(request.body?.messages);

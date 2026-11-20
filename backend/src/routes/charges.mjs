@@ -36,7 +36,7 @@ export function chargesRoutes(app, config, db) {
   app.post(base, {bodyLimit: 2_000_000}, async (request, reply) => {
     const user = userOf(config, request);
     if (!user) return reply.code(401).send({error: 'sign_in_required'});
-    if (!sameOrigin(request)) return reply.code(403).send({error: 'origin'});
+    if (!sameOrigin(request, config)) return reply.code(403).send({error: 'origin'});
     const p = request.body;
     if (!validCharges(p)) return reply.code(400).send({error: 'invalid_project'});
     const saved = store.upsert(user, p.id, {number: p.number, date: p.date, name: p.name}, p.data);
@@ -46,7 +46,7 @@ export function chargesRoutes(app, config, db) {
   app.delete(base, async (request, reply) => {
     const user = userOf(config, request);
     if (!user) return reply.code(401).send({error: 'sign_in_required'});
-    if (!sameOrigin(request)) return reply.code(403).send({error: 'origin'});
+    if (!sameOrigin(request, config)) return reply.code(403).send({error: 'origin'});
     const id = request.query.id;
     if (typeof id !== 'string' || !id) return reply.code(400).send({error: 'id'});
     store.remove(user, id);

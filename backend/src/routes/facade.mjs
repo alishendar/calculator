@@ -42,7 +42,7 @@ export function facadeRoutes(app, config, db) {
   const guard = async (request, reply) => {
     request.user = userOf(config, request);
     if (!request.user) return reply.code(401).send({error: 'authentication_required'});
-    if (request.method !== 'GET' && !sameOrigin(request)) return reply.code(403).send({error: 'origin_rejected'});
+    if (request.method !== 'GET' && !sameOrigin(request, config)) return reply.code(403).send({error: 'origin_rejected'});
     const id = request.params?.id;
     if (id !== undefined && !UUID.test(id)) return reply.code(404).send({error: 'not_found'});
   };
