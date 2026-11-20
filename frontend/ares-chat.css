@@ -1,0 +1,38 @@
+.ares-chat-head{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between}
+.ares-chat-head p{margin:0;color:#4d5b63}
+.ares-thread{max-height:62vh;min-height:14rem;overflow:auto;margin:1rem 0;padding:.5rem;border:1px solid #dbe2e6;border-radius:6px;background:#f8fafb}
+.ares-msg{margin:.6rem 0;padding:.6rem .85rem;border-radius:6px;line-height:1.5;overflow-wrap:anywhere}
+.ares-user{background:#227587;color:#fff;margin-left:18%}
+.ares-assistant{background:#fff;border:1px solid #dbe2e6;margin-right:6%}
+.ares-msg p{margin:.35rem 0}
+.ares-msg blockquote{border-left:3px solid #227587;margin:.4rem 0;padding-left:.7rem;color:#33434b}
+.ares-msg h4,.ares-msg h5,.ares-msg h6{margin:.7rem 0 .3rem}
+.ares-table{overflow:auto}
+.ares-msg table{border-collapse:collapse;margin:.5rem 0}
+.ares-msg th,.ares-msg td{border:1px solid #cad3d8;padding:.25rem .5rem;text-align:left}
+.ares-examples{display:flex;flex-wrap:wrap;gap:.5rem}
+.ares-examples button{border:1px solid #b9c7ce;background:#fff;border-radius:999px;padding:.35rem .8rem;cursor:pointer;font:inherit;font-size:.9em}
+.ares-chat textarea{width:100%;resize:vertical;font:inherit}
+.ares-actions{display:flex;gap:.6rem;align-items:center;margin-top:.5rem}
+.ares-tools{text-align:right}
+.ares-tools button{font-size:.85em}
+.ares-error{color:#a12a2a}
+.ares-msg pre{white-space:pre-wrap;background:#f1f4f6;padding:.5rem;border-radius:4px}
+/* Bulle flottante (ares-bubble.mjs) */
+.ares-bubble-button{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:flex;align-items:center;gap:.45rem;border:0;border-radius:999px;padding:.7rem 1.1rem;background:#227587;color:#fff;font:600 15px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
+.ares-bubble-button[hidden]{display:none}
+.ares-bubble-button:hover{background:#1b5f6e}
+.ares-bubble-panel{position:fixed;right:20px;bottom:80px;z-index:2147483000;width:min(440px,calc(100vw - 40px));height:min(680px,calc(100vh - 110px));display:flex;flex-direction:column;background:#fff;border:1px solid #cad3d8;border-radius:10px;box-shadow:0 10px 36px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;color:#1d2a30}
+.ares-bubble-panel[hidden]{display:none}
+.ares-bubble-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem .9rem;background:#227587;color:#fff;border-radius:10px 10px 0 0}
+.ares-bubble-top strong{font-size:15px}
+.ares-bubble-top button{border:0;background:transparent;color:#fff;font-size:20px;line-height:1;cursor:pointer}
+.ares-bubble-body{flex:1;min-height:0;padding:.6rem .8rem;overflow:hidden;display:flex;flex-direction:column}
+.ares-bubble-body .ares-chat{display:flex;flex-direction:column;height:100%}
+.ares-bubble-body .ares-chat-head{flex-direction:column;gap:.4rem;font-size:12.5px}
+.ares-bubble-body .ares-thread{flex:1;max-height:none;min-height:0;margin:.5rem 0}
+.ares-bubble-body .ares-user{margin-left:10%}
+.ares-bubble-body .ares-assistant{margin-right:0}
+.ares-bubble-body textarea{box-sizing:border-box;font-size:14px}
+.ares-bubble-body button{font:inherit}
+@media print{.ares-bubble-button,.ares-bubble-panel{display:none!important}}

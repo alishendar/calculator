@@ -1,4 +1,5 @@
 import {searchNorms,passageExcerpt,normArticle} from './normes-search.mjs';
+import {mountNormesChat} from './normes-chat.mjs';
 
 const port=new URL('./normes-index/',import.meta.url);
 const request=async name=>{
@@ -21,7 +22,10 @@ export async function mountNormes(host,translate=value=>value){
  const catalogue=await request('catalogue.json');
  if(!host.isConnected)return;
  const ready=catalogue.filter(doc=>doc.available);
- host.innerHTML='<div class="normes-grid"><section class="panel normes-chat"><h2>'+tr('Questions sur les normes')+'</h2>'+
+ host.innerHTML='<div class="normes-tabs" role="tablist"><button type="button" role="tab" data-norm-tab="ares" aria-selected="true">'+tr('Assistant Arès – Normes')+'</button>'+
+  '<button type="button" role="tab" data-norm-tab="local" aria-selected="false">'+tr('Recherche dans l’index')+'</button></div>'+
+  '<section class="panel" data-norm-panel="ares"><h2>'+tr('Assistant Arès – Normes')+'</h2><div data-ares-host><p class="muted">'+tr('Connexion à Arès…')+'</p></div></section>'+
+  '<div class="normes-grid" data-norm-panel="local" hidden><section class="panel normes-chat"><h2>'+tr('Questions sur les normes')+'</h2>'+
   '<p>'+tr('Posez une question pour retrouver des passages dans les documents indexés.')+'</p>'+
   '<div class="normes-thread" data-norm-thread role="log" aria-live="polite"></div>'+
   '<form data-norm-form><label class="field">'+tr('Document à interroger')+'<select name="source"><option value="">'+tr('Tous les documents indexés')+'</option>'+
@@ -35,7 +39,15 @@ export async function mountNormes(host,translate=value=>value){
   '<dialog class="normes-reader" aria-labelledby="normes-reader-title"><div class="normes-reader-head">'+
   '<h2 id="normes-reader-title"></h2><button type="button" data-close-norm>'+tr('Fermer')+'</button></div>'+
   '<div data-norm-reader-content></div></dialog>';
- const form=host.querySelector('form'),thread=host.querySelector('[data-norm-thread]'),status=form.querySelector('[role=status]');
+ const tabs=[...host.querySelectorAll('[data-norm-tab]')];
+ const show=name=>{
+  for(const tab of tabs)tab.setAttribute('aria-selected',String(tab.dataset.normTab===name));
+  for(const panel of host.querySelectorAll('[data-norm-panel]'))panel.hidden=panel.dataset.normPanel!==name;
+ };
+ for(const tab of tabs)tab.onclick=()=>show(tab.dataset.normTab);
+ mountNormesChat(host.querySelector('[data-ares-host]'),translate).then(({available})=>{if(!available&&host.isConnected)show('local');})
+  .catch(()=>{if(host.isConnected)show('local');});
+ const form=host.querySelector('form[data-norm-form]'),thread=host.querySelector('[data-norm-thread]'),status=form.querySelector('[role=status]');
  const control=form.elements.namedItem('question'),source=form.elements.namedItem('source');
  const reader=host.querySelector('dialog'),readerTitle=reader.querySelector('h2');
  const readerContent=reader.querySelector('[data-norm-reader-content]');

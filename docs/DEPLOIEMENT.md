@@ -139,6 +139,25 @@ Les projets du hub restent dans le navigateur de chaque utilisateur : export JSO
 
 5. `sudo systemctl daemon-reload && sudo systemctl enable --now calculator-v2`.
 
+## Assistant Arès – Normes (depuis le 20.11.2026)
+
+Page Normes et bulle « 💬 Normes » : le backend relaie les questions vers le pipeline Arès (`sottas-ia:9099`).
+Sans ces lignes dans `backend/.env`, l'assistant est simplement masqué (la recherche locale reste).
+
+```
+ARES_PIPELINES_URL=http://sottas-ia:9099
+ARES_PIPELINES_KEY=<PIPELINES_API_KEY de /opt/ares/compose/.env sur sottas-ia>
+NORMES_USERS=
+NORMES_RATE_LIMIT=200
+```
+
+- Avec `AUTH_MODE=dev`, tout le monde est l'utilisateur `DEV_USER` (`sottas`) : `NORMES_USERS` reste **vide**
+  (sinon refus) et la limite de questions est partagée par tous, d'où `200` / 10 min.
+  Dans le journal Arès, les questions apparaissent au nom `sottas`. Avec la connexion Entra, mettre `@sottas.ch`.
+- Contrôle depuis le serveur : `curl -s -m 5 -o /dev/null -w "%{http_code}\n" http://sottas-ia:9099/v1/models` → `401` ou `200`
+  (`000` = port bloqué entre `sotexpress01` et `sottas-ia`).
+- Après redémarrage : `curl -s http://127.0.0.1:8080/api/normes/status` → `"enabled":true,"allowed":true`.
+
 ## À savoir
 
 - `AUTH_MODE=dev` : pas de connexion, tous les utilisateurs partagent les projets enregistrés sur le serveur.

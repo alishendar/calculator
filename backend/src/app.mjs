@@ -6,6 +6,7 @@ import {openDatabase} from './db.mjs';
 import {authRoutes} from './auth.mjs';
 import {chargesRoutes} from './routes/charges.mjs';
 import {facadeRoutes} from './routes/facade.mjs';
+import {normesRoutes} from './routes/normes.mjs';
 
 export async function buildApp(config) {
   const app = Fastify({
@@ -37,6 +38,7 @@ export async function buildApp(config) {
   authRoutes(app, config);
   chargesRoutes(app, config, db);
   facadeRoutes(app, config, db);
+  normesRoutes(app, config);
 
   app.setNotFoundHandler((request, reply) => request.url.startsWith('/api/')
     ? reply.code(404).send({error: 'not_found'})
