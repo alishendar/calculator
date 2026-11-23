@@ -1,0 +1,356 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOTTAS · Transport & Levage</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#142337;font:16px system-ui,sans-serif}header{background:#102439;color:white;padding:18px 5vw;display:flex;justify-content:space-between;align-items:center}header b{letter-spacing:.12em}header span{color:#a7c3db;margin-left:12px}.layout{max-width:1320px;margin:auto;padding:34px 4vw;display:grid;grid-template-columns:225px 1fr;gap:28px}nav button{width:100%;text-align:left;margin-bottom:8px;background:white;color:#182d43}nav button[aria-pressed=true]{background:#155caa;color:white}.hero{background:#16334f;color:white;padding:28px;border-radius:15px;margin-bottom:20px}.hero p{color:#c6daec}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(28px,4vw,42px)}h2{font-size:21px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.card,details{background:white;border:1px solid #d9e2eb;border-radius:13px;padding:21px}details{margin-bottom:18px}summary{cursor:pointer;font-weight:650}details p{margin:12px 0 0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}label{display:grid;gap:6px;font-size:14px;font-weight:600}input,select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #b8c9da;min-width:0}button{cursor:pointer;background:#155caa;color:white;font-weight:650;border:0}button.secondary{background:#eaf1f8;color:#153651}small,.muted{color:#51667e}.result{border-top:1px solid #dde6ef;margin-top:14px;padding-top:14px}.status{display:inline-block;background:#fff0cb;color:#614500;border-radius:6px;padding:5px 8px;font-size:13px;font-weight:700;margin-bottom:10px}a{color:#155caa}dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:12px 0}dd{margin:0;font-weight:650}.actions{display:flex;flex-wrap:wrap;gap:8px}@media(max-width:900px){.layout{grid-template-columns:1fr;padding:18px}nav{display:flex;gap:8px}}@media(max-width:650px){.columns{grid-template-columns:1fr}}@media print{header,nav,details,form,button{display:none!important}.layout,.columns{display:block;padding:0}.hero{background:white;color:black;padding:5px}.hero p{color:black}.card{border:0}}
+fieldset{margin:12px 0;border:1px solid #b8c9da;border-radius:8px}label[hidden]{display:none}canvas{width:100%;height:auto;background:#e5eef7}@media print{details.result{display:block!important}}.route-map{width:100%;height:360px;border:1px solid #d9e2eb;border-radius:12px;margin:12px 0}.route-verdict{padding:12px;border-radius:8px;background:#fff0cb;color:#614500}.route-verdict[data-state="no"]{background:#fee8e7;color:#8d211f}.route-verdict[data-state="ok"]{background:#e4f5ea;color:#185332}.choice{margin-top:8px}</style><header><div><b>SOTTAS</b><span>STATIQUE</span></div><select id="language" aria-label="Language"><option value="0">Français</option><option value="1">Deutsch</option><option value="2">English</option><option value="3">Español</option></select></header>
+<div class="layout"><nav id="nav"></nav><main><section class="hero"><h1 id="title"></h1><p id="subtitle"></p></section><details><summary id="manual"></summary><p id="help"></p></details><div class="columns"><form class="card" id="form"></form><section class="card" id="out" aria-live="polite"></section></div><section class="card" id="routePanel" style="margin-top:18px"></section></main></div>
+<script>
+const words={
+title:['Transport et levage','Transport und Heben','Transport and lifting','Transporte e izaje'],
+subtitle:['Préparer la demande pour une pièce ou un châssis.','Anfrage für ein Bauteil oder einen Rahmen vorbereiten.','Prepare a request for a part or frame.','Prepara una solicitud para una pieza o bastidor.'],
+road:['Transport routier','Strassentransport','Road transport','Transporte por carretera'],
+lift:['Levage à la grue','Kranhub','Crane lift','Izaje con grúa'],
+manual:["Mode d’emploi",'Anleitung','User guide','Guía de uso'],
+roadHelp:['Saisir les dimensions dans la position de transport, calage compris. Le filtre compare les valeurs publiées par famille de remorques.','Abmessungen in Transportlage einschliesslich Unterlagen eingeben. Der Filter vergleicht publizierte Werte je Anhängertyp.','Enter dimensions in transport position, including supports. The filter compares published figures by trailer family.','Introduce las dimensiones en posición de transporte, incluidos los apoyos. El filtro compara datos publicados por familia de remolques.'],
+liftHelp:['La portée est la distance horizontale entre l’axe de rotation et le centre de gravité de la charge. Saisir la portée maximale sur le trajet et la hauteur nécessaire sous crochet, accessoires compris.','Der Radius ist der horizontale Abstand von der Drehachse zum Lastschwerpunkt. Maximalen Radius und erforderliche Hakenhöhe einschliesslich Anschlagmittel eingeben.','Radius is the horizontal distance from the slewing axis to the load centre of gravity. Enter maximum radius and required hook height including rigging.','El radio es la distancia horizontal entre el eje de giro y el centro de gravedad. Introduce el radio máximo y la altura bajo gancho, incluidos los aparejos.'],
+supplier:['Prestataire','Anbieter','Provider','Proveedor'],mass:['Poids de la pièce (t)','Bauteilgewicht (t)','Part weight (t)','Peso de la pieza (t)'],length:['Longueur (m)','Länge (m)','Length (m)','Longitud (m)'],width:['Largeur (m)','Breite (m)','Width (m)','Anchura (m)'],height:['Hauteur chargée de la pièce (m)','Ladehöhe des Bauteils (m)','Loaded part height (m)','Altura de la pieza cargada (m)'],gear:['Accessoires (t)','Anschlagmittel (t)','Rigging (t)','Aparejos (t)'],radius:['Portée maximale (m)','Maximale Ausladung (m)','Maximum radius (m)','Radio máximo (m)'],hook:['Hauteur sous crochet (m)','Hakenhöhe (m)','Hook height (m)','Altura bajo gancho (m)'],
+run:['Voir la présélection','Vorauswahl anzeigen','View shortlist','Ver preselección'],result:['Résultats','Ergebnisse','Results','Resultados'],source:['Documentation du prestataire','Unterlagen des Anbieters','Provider documentation','Documentación del proveedor'],print:['Imprimer la synthèse','Übersicht drucken','Print summary','Imprimir resumen'],check:['À confirmer','Zu bestätigen','To be confirmed','Por confirmar'],sample:['Charger un exemple','Beispiel laden','Load example','Cargar ejemplo'],
+waiting:['Renseigne les paramètres pour afficher la synthèse.','Parameter eingeben, um die Zusammenfassung anzuzeigen.','Enter the parameters to see the summary.','Introduce los parámetros para ver el resumen.'],
+missing:['Les données intégrées pour ce prestataire permettent de préparer la demande. La configuration doit être confirmée sur sa documentation.','Die erfassten Daten dienen zur Anfrage. Die Konfiguration ist anhand der Unterlagen zu bestätigen.','The included data can be used to prepare an enquiry. Confirm the configuration against the provider documentation.','Los datos incluidos permiten preparar la consulta. Confirma la configuración con la documentación del proveedor.'],
+nomatch:['Aucune famille du catalogue intégré ne passe le filtre. Demander une configuration au prestataire.','Kein erfasster Anhängertyp erfüllt den Filter. Konfiguration beim Anbieter anfragen.','No trailer family in the included catalogue passes the filter. Ask the provider for a configuration.','Ninguna familia del catálogo incluido pasa el filtro. Solicita una configuración al proveedor.'],
+restriction:['Largeur de plateau, charge utile à l’extension retenue et itinéraire à confirmer.','Plattformbreite, Nutzlast bei gewählter Verlängerung und Route bestätigen.','Confirm deck width, payload at the selected extension and route.','Confirma anchura de plataforma, carga útil a la extensión elegida y ruta.'],
+crane:['Configuration à vérifier dans l’abaque : charge totale, portée et hauteur simultanées.','Konfiguration im Lastdiagramm prüfen: Gesamtlast, Ausladung und Hakenhöhe gleichzeitig.','Check the configuration in the load chart for the combined gross load, radius and hook height.','Verifica en la tabla la configuración para carga total, radio y altura simultáneos.'],
+total:['Charge totale','Gesamtlast','Gross load','Carga total'],
+platform:['Plateau extensible','Ausziehbarer Plateauauflieger','Extendable flatbed','Plataforma extensible'],
+low:['Surbaissée extensible','Ausziehbarer Tiefbettauflieger','Extendable low loader','Góndola extensible'],
+extra:['Extra-surbaissée extensible','Ausziehbarer Tieflader','Extendable extra-low loader','Góndola extrabaja extensible']
+};
+const providers=[
+['Friderici Spécial','https://www.friderici.com/notre-flotte/camions-et-semi-remorques/','https://www.friderici.com/notre-flotte/camions-grues/'],
+['Emil Egger','https://www.ete.ch/fr/logistique-lourde/service-de-transports-lourds/','https://www.ete.ch/fr/logistique-lourde/logistique-des-grues/'],
+['Gyger Levages','https://www.gygerlevage.ch/transports/','https://www.gygerlevage.ch/fiches-techniques/']];
+const trailers=[['platform',60,28.5,2.65],['low',78,21.6,3.15],['extra',86,12.35,3.7]];
+const $=id=>document.getElementById(id);
+let lang=0,mode=location.hash==='#levage'?'lift':'road',provider=0;
+const saved={road:{},lift:{}};
+const keys=()=>mode==='road'?['mass','length','width','height']:['mass','radius','hook'];
+const t=k=>words[k][lang];
+const n=x=>new Intl.NumberFormat(['fr-CH','de-CH','en-GB','es-ES'][lang],{maximumFractionDigits:3}).format(x);
+const trailerCandidates=({mass,length,height})=>trailers.filter(([,m,l,h])=>mass<=m&&length<=l&&height<=h);
+function render(){
+document.documentElement.lang=['fr','de','en','es'][lang];
+for(const k of ['title','subtitle','manual']) $(k).textContent=t(k);
+$('help').textContent=t(mode+'Help');
+$('nav').innerHTML=['road','lift'].map(k=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(k===mode)+'">'+t(k)+'</button>').join('');
+$('form').innerHTML='<h2>'+t(mode)+'</h2><label id="supplierLabel">'+t('supplier')+'<select id="provider">'+providers.map(([p],i)=>'<option value="'+i+'">'+p+'</option>').join('')+'</select></label><div class="fields">'+keys().map(k=>'<label>'+(mode==='lift'&&k==='mass'?t('grossLift'):t(k))+'<input id="'+k+'" type="number" required min="'+(k==='gear'?0:0.001)+'" step="any"></label>').join('')+'</div>'+(mode==='road'?roadForm():'')+'<div class="actions"><button type="submit">'+t('run')+'</button><button type="button" class="secondary" id="sample">'+t('sample')+'</button></div>';
+$('provider').value=provider;
+$('supplierLabel').hidden=mode==='lift';
+if(mode==='road')for(const id of ['vehicle',...roadIds])$(id).value=saved.road[id]??'';
+for(const k of keys()) $(k).value=saved[mode][k]??'';
+$('sample').onclick=()=>{
+const example=mode==='road'?[8,10,2.4,2.9]:[3.3,18,12];
+keys().forEach((k,i)=>{$(k).value=example[i];saved[mode][k]=String(example[i]);});
+if(mode==='road')['art',16.2,2.6,3.8,23].forEach((v,i)=>{const id=['vehicle',...roadIds][i];$(id).value=v;saved.road[id]=v;});
+$('form').requestSubmit();updateRoute();
+};
+result();
+showRoute();
+}
+function result(){
+const out=$('out');out.innerHTML='<h2>'+t('result')+'</h2>';
+if(!keys().every(k=>Number(saved[mode][k])>=0.001)){out.innerHTML+='<p class="muted">'+t('waiting')+'</p>';return;}
+const data=Object.fromEntries(keys().map(k=>[k,Number(saved[mode][k])]));
+if(mode==='lift'){showLifts(out,data);return;}
+const [name,road]=providers[provider];
+const hits=provider===0?trailerCandidates(data):[];
+if(chosen&&((provider===0&&!hits.some(([label])=>label===chosen))||(provider===2&&data.length>({platform:31,low:25,extra:20}[chosen]||0))))chosen=null;
+let content='<p><strong>'+name+'</strong></p><dl>'+keys().map(k=>'<dt>'+t(k)+'</dt><dd>'+n(data[k])+'</dd>').join('');
+content+='</dl><div class="status">'+t('check')+'</div>';
+if(provider!==0){
+content+=otherTrailers(data);
+} else if(hits.length) {
+content+='<p class="muted">'+t('restriction')+'</p>'+hits.map(([label,m,l,h])=>'<details class="result" open><summary>'+t(label)+' · '+t('sheet')+ '</summary><button class="secondary choice" type="button" data-trailer="'+label+'">'+rt(chosen===label?'selected':'pick')+'</button><p>≤ '+n(m)+' t · L ≤ '+n(l)+' m · H ≤ '+n(h)+' m</p><p>'+t('restriction')+'</p></details>').join('');
+} else {
+content+='<p>'+t(mode==='lift'?'crane':provider===0?'nomatch':'missing')+'</p>';
+}
+out.innerHTML+=content+selectionSummary()+roadResult(data)+'<p><a href="'+road+'" target="_blank" rel="noopener">'+t('source')+' ↗</a></p><button type="button" class="secondary" id="print">'+t('print')+'</button>';
+out.querySelectorAll('[data-trailer]').forEach(button=>button.onclick=()=>{
+chosen=button.dataset.trailer;
+if(!saved.road.vehicle){saved.road.vehicle='art';$('vehicle').value='art';}
+result();updateRoute();
+const next=out.querySelector('[data-trailer="'+chosen+'"]');if(next)next.focus();
+});
+{
+ const print=$('print'),label=document.createElement('label');
+ label.innerHTML='<input type="checkbox"> Contrôle de plausibilité effectué';
+ print.before(label);print.hidden=true;
+ const review=label.querySelector('input');
+ review.onchange=()=>{print.hidden=!review.checked;};
+ print.onclick=()=>{if(review.checked)window.print();};
+}
+}
+$('nav').onclick=e=>{const k=e.target.dataset.mode;if(k&&k!==mode){mode=k;render();}};
+$('form').oninput=e=>{if(e.target.id==='provider'){provider=Number(e.target.value);chosen=null;}else saved[mode][e.target.id]=e.target.value;result();updateRoute();};
+$('form').onsubmit=e=>{e.preventDefault();provider=Number($('provider').value);result();};
+$('language').onchange=e=>{lang=Number(e.target.value);render();};
+
+Object.assign(words,{
+grossLift:['Poids à lever, accessoires compris (t)','Hubgewicht inkl. Anschlagmittel (t)','Lift weight including rigging (t)','Peso con aparejos (t)'],
+loaded:['Ensemble chargé, hors tout','Beladener Fahrzeugzug','Loaded combination','Conjunto cargado'],
+gross:['Poids effectif total (t)','Betriebsgewicht (t)','Actual gross weight (t)','Peso efectivo total (t)'],
+totalHeight:['Hauteur totale (m)','Gesamthöhe (m)','Overall height (m)','Altura total (m)'],
+art:['Véhicule articulé','Sattelmotorfahrzeug','Articulated vehicle','Vehículo articulado'],
+train:['Train routier','Anhängerzug','Road train','Tren de carretera'],
+unknown:['Configuration à préciser','Konfiguration offen','Configuration unknown','Configuración pendiente'],
+law:['Diagnostic OFROU','ASTRA-Prüfung','FEDRO assessment','Evaluación OFROU'],
+ok:['Dans les limites générales','Innerhalb der allgemeinen Grenzen','Within general limits','Dentro de los límites generales'],
+special:['Convoi exceptionnel · autorisation écrite requise','Ausnahmetransport · schriftliche Bewilligung nötig','Exceptional transport · written permit needed','Transporte excepcional · permiso escrito obligatorio'],
+pending:['Données de l’ensemble chargé à compléter ou corriger','Daten des beladenen Fahrzeugs ergänzen oder korrigieren','Complete or correct loaded vehicle data','Completa o corrige los datos del conjunto cargado'],
+routine:['Vérifier les charges par essieu, le permis de circulation, les porte-à-faux et les restrictions locales.','Achslasten, Fahrzeugausweis, Überhänge und örtliche Einschränkungen prüfen.','Check axle loads, registration, overhangs and local restrictions.','Comprueba ejes, documentación, voladizos y restricciones locales.'],
+permit:['Course intérieure ou exportation : canton de départ. Importation ou transit : OFROU. Préparer le parcours, les charges par essieu et les données du véhicule et de la charge.','Inland oder Export: Abfahrtskanton. Import oder Transit: ASTRA. Route, Achslasten, Fahrzeug- und Ladungsdaten vorbereiten.','Domestic or export: departure canton. Import or transit: FEDRO. Prepare route, axle loads, vehicle and load data.','Nacional o exportación: cantón de partida. Importación o tránsito: OFROU. Prepara ruta, ejes, vehículo y carga.'],
+escort:['Accompagnement privé agréé ou escorte policière selon le parcours et les conditions du permis. Vérifier signalisation, horaires, ponts et tunnels.','Zugelassene Privatbegleitung oder Polizei gemäss Route und Bewilligung. Signalisation, Zeiten, Brücken und Tunnel prüfen.','Accredited private or police escort depends on the route and permit. Check signage, timing, bridges and tunnels.','Escolta privada autorizada o policial según ruta y permiso. Revisa señalización, horarios, puentes y túneles.'],
+night:['Vérifier les restrictions de nuit (22 h–5 h) et du dimanche selon le véhicule.','Nacht- und Sonntagsfahrverbot prüfen (22–5 Uhr).','Check night (22:00–05:00) and Sunday restrictions.','Comprueba restricciones nocturnas (22:00–05:00) y dominicales.'],
+sheet:['Fiche technique','Datenblatt','Data sheet','Ficha técnica'],chart:['Tableau des charges','Lasttabelle','Load chart','Tabla de cargas'],range:['Diagramme de portée','Arbeitsbereich','Working range','Diagrama de alcance'],
+view:['Vue 3D','3D-Ansicht','3D view','Vista 3D'],rotation:['Rotation','Drehung','Rotation','Rotación'],
+schematic:['Vue schématique cotée','Schematische Ansicht','Dimensioned schematic','Vista esquemática acotada']
+});
+const roadIds=['totalLength','totalWidth','totalHeight','gross'];
+const roadLabels=['length','width','totalHeight','gross'];
+function roadForm(){
+return '<fieldset><legend>'+t('loaded')+'</legend><select id="vehicle" aria-label="'+t('loaded')+'">'+[['','unknown'],['art','art'],['train','train']].map(([v,k])=>'<option value="'+v+'">'+t(k)+'</option>').join('')+'</select><div class="fields">'+roadIds.map((k,i)=>'<label>'+t(roadLabels[i])+'<input id="'+k+'" type="number" min="0.001" step="any"></label>').join('')+'</div></fieldset>';
+}
+function classify(v,cargo,type){
+const limits=[type==='art'?16.5:18.75,2.55,4,40];
+const exceeds=v.map((x,i)=>Math.max(x,cargo[i])>limits[i]);
+const invalid=v.some((x,i)=>x>0&&x<cargo[i]);
+return {limits,exceeds,status:invalid?'pending':exceeds.some(Boolean)?'special':type&&v.every(x=>x>0)?'ok':'pending'};
+}
+const a=(label,url)=>'<a href="'+url+'" target="_blank" rel="noopener">'+label+' ↗</a>';
+function roadResult(data){
+const v=roadIds.map(k=>Number(saved.road[k]||0));
+const {limits,exceeds,status}=classify(v,[data.length,data.width,data.height,data.mass],saved.road.vehicle);
+const links=[['OFROU / ASTRA','transports-et-vehicules-speciaux'],['OFROU · AT','requetes-pour-transports-speciaux-et-vehicules-speciaux-at'],['OFROU · Escorte','escorte-des-convois-exceptionnels'],['OFROU · Routes','catalogues-parcours-autorisations-durables']];
+return '<section class="result"><h3>'+t('law')+'</h3><div class="status">'+t(status)+'</div><dl>'+v.map((x,i)=>'<dt>'+t(roadLabels[i])+'</dt><dd>'+(x?n(x):'—')+' / '+n(limits[i])+(exceeds[i]?' ↑':'')+'</dd>').join('')+'</dl>'+
+(status==='ok'?'<p>'+t('routine')+'</p>':status==='special'?'<p>'+t('permit')+'</p><p>'+t('escort')+'</p>':'')+
+'<p>'+t('night')+'</p><p>'+links.map(([label,path])=>a(label,'https://www.astra.admin.ch/fr/'+path)).join(' · ')+'</p></section>';
+}
+let active=0;
+Object.assign(words,{
+candidate:['Candidat à vérifier','Kandidat zur Prüfung','Candidate to verify','Candidato por verificar'],
+excluded:['Hors des valeurs documentées','Ausserhalb der dokumentierten Werte','Outside documented limits','Fuera de los valores documentados'],
+maxRated:['Capacité maximale nominale','Maximale Nenntraglast','Maximum rated capacity','Capacidad nominal máxima'],
+boom:['Flèche principale','Hauptausleger','Main boom','Pluma principal'],
+maxReach:['Portée maximale publiée','Publizierte maximale Ausladung','Published maximum radius','Radio máximo publicado'],
+maxHook:['Hauteur maximale publiée','Publizierte maximale Hubhöhe','Published maximum lifting height','Altura máxima publicada'],
+separate:['Les maxima sont des valeurs distinctes. Vérifier la charge, la portée et la hauteur dans une même configuration de l’abaque.','Maximalwerte gelten einzeln. Last, Ausladung und Höhe in derselben Tabellenkonfiguration prüfen.','These are separate maxima. Check load, radius and height in the same chart configuration.','Los máximos son independientes. Comprueba carga, radio y altura en una misma configuración.'],
+payload:['Charge utile publiée','Publizierte Nutzlast','Published payload','Carga útil publicada'],
+lowFive:['Semi-remorque surbaissée à 5 essieux','5-Achs-Tieflader','5-axle low-loader semi-trailer','Semirremolque rebajado de 5 ejes'],
+missingGeometry:['Confirmer les dimensions utiles, le calage et la configuration exacte.','Nutzmasse, Unterlagen und genaue Konfiguration bestätigen.','Confirm usable dimensions, supports and exact configuration.','Confirma dimensiones útiles, apoyos y configuración exacta.'],
+missingPayload:['Confirmer la charge utile, la largeur et la hauteur disponibles à cette extension.','Nutzlast, Breite und Höhe bei dieser Verlängerung bestätigen.','Confirm payload, width and height at this extension.','Confirma carga útil, anchura y altura con esa extensión.']
+});
+const eggerTrailer='https://www.ete.ch/fr/nouvelle-semi-remorque-a-5-essieux-avec-une-charge-utile-de-plus-de-65-tonnes/';
+const gygerTransport='https://www.gygerlevage.ch/transports/';
+function trailerButton(key){return '<button class="secondary choice" type="button" data-trailer="'+key+'">'+rt(chosen===key?'selected':'pick')+'</button>';}
+function otherTrailers(data){
+if(provider===1){
+return '<section class="result"><h3>'+t('lowFive')+'</h3><p>'+t('payload')+' &gt; 65 t</p>'+trailerButton('lowFive')+'<p>'+t(data.mass<=65?'candidate':'check')+' · '+t('missingGeometry')+'</p>'+a(t('sheet'),eggerTrailer)+'</section>';
+}
+const rows=[['platform',31],['low',25],['extra',20]];
+return rows.map(([key,length])=>'<section class="result"><h3>'+t(key)+'</h3><p>L ≤ '+n(length)+' m · '+t(data.length<=length?'candidate':'excluded')+'</p><p>'+t('missingPayload')+'</p>'+(data.length<=length?trailerButton(key):'')+a(t('sheet'),gygerTransport)+'</section>').join('');
+}
+const craneSpecs={
+'Grove GMK 6400':{rated:400,boom:60,hook:136},
+'Liebherr LTM 1130-5.1':{rated:130,boom:60},
+'Liebherr LTM 1100-4.2':{rated:100,boom:60,radius:58,hook:78},
+'Grove GMK 4100L-1':{rated:100,boom:60}
+};
+function craneEnvelope(name,data){
+const {rated,boom,radius,hook}=craneSpecs[name];
+const excluded=data.mass>rated||(radius&&data.radius>radius)||(hook&&data.hook>hook);
+const metrics=[['maxRated',rated,'t'],['boom',boom,'m'],['maxReach',radius,'m'],['maxHook',hook,'m']];
+return '<p class="status">'+t(excluded?'excluded':'candidate')+'</p><dl>'+metrics.filter(([,v])=>v).map(([k,v,u])=>'<dt>'+t(k)+'</dt><dd>'+n(v)+' '+u+'</dd>').join('')+'</dl>';
+}
+const sheets=[
+[['Grove GMK 6400','https://www.friderici.com/wp-content/uploads/2026/03/friderici-special-fiche-technique-grue-mobile-Grove-GMK-6400-G401.pdf',7,6]],
+[['Liebherr LTM 1130-5.1','https://livret.ete.ch/']],
+[['Liebherr LTM 1100-4.2','https://www.gygerlevage.ch/wp-content/uploads/2025/05/100-tonnes-LTM-1100-4.2.pdf'],['Grove GMK 4100L-1','https://www.gygerlevage.ch/wp-content/uploads/2025/05/100-tonnes-GMK-4100L-1.pdf',3,4]]
+];
+function showLifts(out,data){
+out.innerHTML+='<div class="actions">'+providers.map(([p],i)=>'<button type="button" data-choice="'+i+'" aria-pressed="'+(active===i)+'" class="'+(active===i?'':'secondary')+'">'+p+'</button>').join('')+'</div><dl>'+
+[['grossLift',data.mass],['radius',data.radius],['hook',data.hook]].map(([k,v])=>'<dt>'+t(k)+'</dt><dd>'+n(v)+'</dd>').join('')+'</dl><p>'+t('crane')+'</p>'+
+sheets[active].map(([name,url,chart,range])=>'<div class="result"><h3>'+name+'</h3>'+craneEnvelope(name,data)+a(t('sheet'),url.endsWith('.pdf')?url+'#page=1':url)+(chart?' · '+a(t('chart'),url+'#page='+chart)+' · '+a(t('range'),url+'#page='+range):'')+
+(name.startsWith('Liebherr')?'<details class="result"><summary>'+t('view')+'</summary><p>'+t('schematic')+' · 13,503 × 2,75 m · 8,59 × 7 m · 11,5–60 m</p><canvas id="crane" width="600" height="300" aria-label="'+t('view')+'"></canvas><label>'+t('rotation')+'<input id="spin" type="range" min="0" max="360" value="35"></label><p>'+a(t('sheet'),'https://www.bkl.de/cms/wp-content/uploads/2016/12/BKL_LH_LTM_1100-4.2-1.pdf')+'</p></details>':'')+'</div>').join('')+
+'<p class="result">'+a(t('source'),active===1?'https://livret.ete.ch/':providers[active][2])+'</p><button type="button" class="secondary" id="print">'+t('print')+'</button>';
+out.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>{active=Number(btn.dataset.choice);result();out.querySelector('[aria-pressed=true]').focus();});
+{
+ const print=$('print'),label=document.createElement('label');
+ label.innerHTML='<input type="checkbox"> Contrôle de plausibilité effectué';
+ print.before(label);print.hidden=true;
+ const review=label.querySelector('input');
+ review.onchange=()=>{print.hidden=!review.checked;};
+ print.onclick=()=>{if(review.checked)window.print();};
+}
+if($('spin')){$('spin').oninput=draw;draw();}
+}
+function draw(){
+const ctx=$('crane').getContext('2d'),r=Number($('spin').value)*Math.PI/180;
+const project=([x,y,z])=>[300+18*(x*Math.cos(r)-y*Math.sin(r)),230+7*(x*Math.sin(r)+y*Math.cos(r))-15*z];
+function line(p,q,color,width=2){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...project(p));ctx.lineTo(...project(q));ctx.stroke();}
+function box(x,y,z,l,w,h){
+const points=[[x,y],[x+l,y],[x+l,y+w],[x,y+w]];
+for(let i=0;i<4;i++){const p=points[i],q=points[(i+1)%4];line([...p,z],[...q,z],'#244e75');line([...p,z+h],[...q,z+h],'#244e75');line([...p,z],[...p,z+h],'#244e75');}
+}
+ctx.clearRect(0,0,600,300);
+for(let i=-8;i<=8;i+=2){line([i,-8,0],[i,8,0],'#cad9e8',1);line([-8,i,0],[8,i,0],'#cad9e8',1);}
+box(-6.7515,-1.375,.55,13.503,2.75,1.15);box(-6.3,-1.35,1.7,3,2.7,2);box(-1.6,-1.1,1.7,4.2,2.2,1.15);
+for(const x of [-4.295,4.295]){line([x,-3.5,.8],[x,3.5,.8],'#244e75',4);for(const y of [-3.5,3.5])line([x,y,.8],[x,y,0],'#244e75',4);}
+for(const x of [-4.5,-2.2,2.1,4.1])for(const y of [-1.46,1.46])for(let i=0;i<16;i++){
+const p=i*Math.PI/8,q=(i+1)*Math.PI/8;
+line([x+.62*Math.cos(p),y,.65+.62*Math.sin(p)],[x+.62*Math.cos(q),y,.65+.62*Math.sin(q)],'#172b43');
+}
+const tip=[11.5*Math.cos(1),0,2.8+11.5*Math.sin(1)];line([0,0,2.8],tip,'#b57509',9);line(tip,[tip[0],0,4.2],'#244e75');
+}
+
+
+const routeText={
+ heading:['Itinéraire et points critiques','Route und Engstellen','Route and critical points','Ruta y puntos críticos'],
+ start:['Adresse de départ','Startadresse','Departure address','Dirección de salida'],
+ end:['Adresse d’arrivée','Zieladresse','Destination address','Dirección de llegada'],
+ maps:['Ouvrir dans Google Maps','In Google Maps öffnen','Open in Google Maps','Abrir en Google Maps'],
+ help:['Ouvre le tracé indicatif dans Google Maps. Relève les limites dans les catalogues OFROU, auprès des cantons ou sur place, puis ajoute les points à vérifier.','Unverbindliche Route in Google Maps öffnen. Grenzwerte aus ASTRA-Katalogen, von Kantonen oder vor Ort erfassen.','Open the indicative route in Google Maps. Record limits from FEDRO, cantonal sources or site surveys, then add checkpoints.','Abre la ruta orientativa en Google Maps. Registra límites de OFROU, cantones o mediciones in situ.'],
+ add:['Ajouter un point critique','Engstelle hinzufügen','Add checkpoint','Añadir punto crítico'],
+ place:['Lieu ou coordonnées','Ort oder Koordinaten','Place or coordinates','Lugar o coordenadas'],
+ kind:['Contrôle','Prüfung','Check','Control'],
+ clear:['Hauteur libre (m)','Lichte Höhe (m)','Vertical clearance (m)','Altura libre (m)'],
+ width:['Largeur libre (m)','Lichte Breite (m)','Clear width (m)','Anchura libre (m)'],
+ length:['Longueur autorisée (m)','Zulässige Länge (m)','Permitted length (m)','Longitud permitida (m)'],
+ weight:['Poids total admis (t)','Zulässiges Gesamtgewicht (t)','Gross weight limit (t)','Peso total admitido (t)'],
+ axle:['Charge par essieu admise (t)','Zulässige Achslast (t)','Axle load limit (t)','Carga por eje admitida (t)'],
+ turn:['Virage · largeur balayée (m)','Kurve · Schleppkurvenbreite (m)','Turn · swept width (m)','Curva · anchura barrida (m)'],
+ limit:['Limite relevée','Erfasster Grenzwert','Recorded limit','Límite registrado'],
+ truck:['Valeur du convoi','Wert des Fahrzeugzugs','Vehicle value','Valor del conjunto'],
+ source:['Source ou référence','Quelle oder Referenz','Source or reference','Fuente o referencia'],
+ remove:['Retirer ce point','Punkt entfernen','Remove checkpoint','Eliminar punto'],
+ ok:['Dans la limite saisie','Innerhalb des erfassten Grenzwerts','Within entered limit','Dentro del límite registrado'],
+ no:['Limite dépassée','Grenzwert überschritten','Limit exceeded','Límite superado'],
+ unknown:['À vérifier','Zu prüfen','Needs verification','Por verificar'],
+ none:['Aucun point critique renseigné.','Keine Engstellen erfasst.','No checkpoints recorded.','No hay puntos registrados.'],
+ turnHelp:['Pour un virage, indique la largeur libre au point critique et la largeur balayée issue d’une étude de trajectoire du convoi à ce même endroit.','Für eine Kurve lichte Breite und Schleppkurvenbreite aus einer Fahrstudie am selben Punkt eingeben.','For turns, enter available width and swept width from a vehicle tracking study at the same point.','Para curvas, introduce la anchura libre y la anchura barrida obtenida en un estudio del mismo punto.'],
+ partial:['Contrôle limité aux points saisis. Faire confirmer le parcours, les accès et les prescriptions de circulation.','Prüfung der erfassten Punkte. Route, Zufahrten und Auflagen bestätigen lassen.','Only recorded checkpoints are assessed. Confirm the route, access and restrictions.','Solo se evalúan los puntos registrados. Confirma la ruta, los accesos y las restricciones.'],
+ blocked:['Un point saisi bloque le passage avec les valeurs actuelles.','Ein erfasster Punkt blockiert die Durchfahrt mit den aktuellen Werten.','An entered checkpoint blocks passage with current values.','Un punto registrado impide el paso con los valores actuales.']
+};
+Object.assign(routeText,{
+selected:['Remorque sélectionnée','Gewählter Auflieger','Selected trailer','Remolque seleccionado'],
+pick:['Sélectionner cette remorque','Auflieger wählen','Select this trailer','Seleccionar remolque'],
+estimate:['Hauteur indicative du convoi','Geschätzte Gesamthöhe','Estimated vehicle height','Altura total estimada'],
+estimateNote:['Calcul à partir de la hauteur utile publiée. Saisis la hauteur réelle si elle est connue.','Aus publizierter Nutzhöhe berechnet. Bekannte Ist-Höhe eingeben.','Calculated from published usable height. Enter measured height when available.','Calculada con la altura útil publicada. Introduce la altura real si se conoce.'],
+unverified:['Trajet à vérifier','Route zu prüfen','Route needs verification','Ruta por verificar'],
+checked:['OK sur les points contrôlés','Geprüfte Punkte OK','OK at checked points','OK en puntos verificados'],
+noAddress:['Renseigne les deux adresses.','Beide Adressen eingeben.','Enter both addresses.','Introduce ambas direcciones.'],
+noVehicle:['Complète les cotes hors tout et le poids réel pour le diagnostic OFROU.','Gesamtmasse und Ist-Gewicht für die ASTRA-Prüfung ergänzen.','Complete overall dimensions and actual weight for FEDRO assessment.','Completa las dimensiones y el peso real para la evaluación OFROU.'],
+permit:['Autorisation spéciale requise selon le diagnostic OFROU.','Sonderbewilligung gemäss ASTRA-Prüfung nötig.','Special permit required per FEDRO assessment.','Permiso especial necesario según la evaluación OFROU.'],
+noPoints:['Aucun point du parcours contrôlé.','Keine Streckenpunkte geprüft.','No route checkpoints assessed.','Ningún punto de la ruta verificado.'],
+mapTitle:['Itinéraire Google Maps','Google Maps Route','Google Maps directions','Ruta de Google Maps']
+});
+let chosen=null;
+let mapTimer;
+const route={start:'',end:'',points:[]};
+const routeKinds={clear:2,width:1,length:0,weight:3,axle:null,turn:null};
+const rt=key=>routeText[key][lang];
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const positive=value=>Number.isFinite(Number(value))&&Number(value)>0;
+function estimatedHeight(){
+ if(provider!==0||!chosen)return 0;
+ const row=trailers.find(([key])=>key===chosen);
+ return row&&positive(saved.road.height)?Number((Number(saved.road.height)+4-row[3]).toFixed(3)):0;
+}
+function selectionSummary(){
+ if(!chosen)return '';
+ const height=estimatedHeight();
+ return '<p class="status">'+rt('selected')+' · '+t(chosen)+'</p>'+(height?'<p>'+rt('estimate')+' <strong>'+n(height)+' m</strong></p><p class="muted">'+rt('estimateNote')+'</p>':'');
+}
+function routeCheck(value,limit){
+ return positive(value)&&positive(limit)?(Number(value)>Number(limit)?'no':'ok'):'unknown';
+}
+function showRoute(){
+ clearTimeout(mapTimer);
+ const panel=$('routePanel');
+ panel.hidden=mode!=='road';
+ if(panel.hidden)return;
+ panel.innerHTML='<h2>'+rt('heading')+'</h2><p>'+rt('help')+'</p><div class="fields">'+
+ ['start','end'].map(key=>'<label>'+rt(key)+'<input type="text" data-address="'+key+'" value="'+esc(route[key])+'"></label>').join('')+
+ '</div><div class="actions"><a id="mapsRoute" target="_blank" rel="noopener">'+rt('maps')+' ↗</a><a href="https://www.astra.admin.ch/fr/catalogues-parcours-autorisations-durables" target="_blank" rel="noopener">OFROU / ASTRA ↗</a></div>'+
+ '<div id="routeStatus" class="route-verdict" aria-live="polite"></div><iframe id="routeMap" class="route-map" title="'+rt('mapTitle')+'" referrerpolicy="strict-origin-when-cross-origin" hidden></iframe><div id="checkpoints"></div><button type="button" id="addPoint">'+rt('add')+'</button>';
+ $('addPoint').onclick=()=>{route.points.push({kind:'clear',place:'',limit:'',truck:'',source:''});showPoints();$('checkpoints').lastElementChild.querySelector('input').focus();};
+ showPoints();
+}
+function showPoints(){
+ const list=$('checkpoints');
+ list.innerHTML=route.points.length?route.points.map((point,i)=>{
+ const input=(key,type='text')=>'<label>'+rt(key)+'<input type="'+type+'" '+(type==='number'?'min="0" step="any" ':'')+'data-field="'+key+'" value="'+esc(point[key])+'"></label>';
+ return '<fieldset data-point="'+i+'"><legend>'+rt('kind')+' '+(i+1)+'</legend><div class="fields">'+input('place')+
+ '<label>'+rt('kind')+'<select data-field="kind">'+Object.keys(routeKinds).map(k=>'<option value="'+k+'" '+(point.kind===k?'selected':'')+'>'+rt(k)+'</option>').join('')+'</select></label>'+
+ input('limit','number')+(routeKinds[point.kind]===null?input('truck','number'):'')+input('source')+
+ '</div>'+(point.kind==='turn'?'<p>'+rt('turnHelp')+'</p>':'')+'<p data-check aria-live="polite"></p><p><a data-location target="_blank" rel="noopener">Google Maps ↗</a></p>'+
+ '<button type="button" class="secondary" data-remove>'+rt('remove')+'</button></fieldset>';
+ }).join(''):'<p class="result">'+rt('none')+'</p>';
+ list.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{route.points.splice(Number(button.closest('[data-point]').dataset.point),1);showPoints();$('addPoint').focus();});
+ updateRoute();
+}
+function updateRoute(){
+ const map=$('mapsRoute');
+ if(!map)return;
+ const ready=Boolean(route.start.trim()&&route.end.trim());
+ const frame=$('routeMap');
+ frame.hidden=!ready;
+ const embed=ready?'https://maps.google.com/maps?'+new URLSearchParams({saddr:route.start.trim(),daddr:route.end.trim(),output:'embed'}):'';
+ if(frame.dataset.url!==embed){
+  clearTimeout(mapTimer);
+  frame.dataset.url=embed;
+  frame.removeAttribute('src');
+  if(ready)mapTimer=setTimeout(()=>{frame.src=embed;},450);
+ }
+ map.hidden=!ready;
+ if(ready)map.href='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:route.start.trim(),destination:route.end.trim(),travelmode:'driving'});
+ else map.removeAttribute('href');
+ const checks=route.points.map((point,i)=>{
+ const row=$('checkpoints').children[i];
+ const index=routeKinds[point.kind];
+ const value=index===null?point.truck:saved.road[roadIds[index]]||(index===2?estimatedHeight():0);
+ const cargoValue=index===null?0:saved.road[['length','width','height','mass'][index]];
+ const status=routeCheck(cargoValue,point.limit)==='no'?'no':routeCheck(value,point.limit);
+ row.querySelector('[data-check]').textContent=rt(status)+(index===2&&!saved.road[roadIds[2]]&&estimatedHeight()?' · '+rt('estimate'):'')+(positive(value)?' · '+rt('truck')+' '+n(Number(value)):'')+(positive(point.limit)?' / '+rt('limit')+' '+n(Number(point.limit)):'');
+ const location=row.querySelector('[data-location]');
+ location.hidden=!point.place.trim();
+ if(!location.hidden)location.href='https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:point.place.trim()});
+ return status;
+ });
+ const cargo=['length','width','height','mass'].map(k=>Number(saved.road[k]||0));
+ const loaded=roadIds.map(k=>Number(saved.road[k]||0));
+ const rule=classify(loaded,cargo,saved.road.vehicle).status;
+ const blocked=checks.includes('no');
+ const complete=ready&&rule!=='pending'&&checks.length>0&&checks.every(s=>s==='ok');
+ const notes=[!ready?'noAddress':null,rule==='pending'?'noVehicle':null,rule==='special'?'permit':null,!checks.length?'noPoints':null,'partial'].filter(Boolean);
+ const verdict=$('routeStatus');
+ verdict.dataset.state=blocked?'no':complete&&rule==='ok'?'ok':'pending';
+ verdict.innerHTML='<strong>'+rt(blocked?'blocked':complete?'checked':'unverified')+'</strong><div>'+notes.map(rt).join(' ')+'</div>';
+}
+$('routePanel').addEventListener('input',event=>{
+ const {address,field}=event.target.dataset;
+ if(address) route[address]=event.target.value;
+ if(field){
+  const index=Number(event.target.closest('[data-point]').dataset.point);
+  route.points[index][field]=event.target.value;
+  if(field==='kind'){
+   route.points[index].limit='';
+   route.points[index].truck='';
+   route.points[index].source='';
+   showPoints();
+   $('checkpoints').children[index].querySelector('select').focus();
+   return;
+  }
+ }
+ updateRoute();
+});
+
+render();
+</script></html>

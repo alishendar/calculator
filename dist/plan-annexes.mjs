@@ -51,10 +51,10 @@ export const annexStyle='<style>@page annex-landscape{size:A4 landscape;margin:1
 export async function annexMarkup(project,id){
  return annexRecordsMarkup(await readAnnexes(project,id));
 }
-export async function previewAnnexPDF(file){
+export async function previewAnnexPDF(file,{detailed=false}={}){
  if(!isPDF(file))throw Error('Choisis un rapport PDF.');
  const {pdf,close}=await openPDF(file);
- try{return {...await pdfPage(pdf,1,1000,1.5,'display'),pages:pdf.numPages};}
+ try{return {...await pdfPage(pdf,1,detailed?3000:1000,detailed?4:1.5,'display'),pages:pdf.numPages};}
  finally{await close();}
 }
 export async function annexRecordsMarkup(records,{heading='Annexe'}={}){
@@ -97,7 +97,7 @@ export async function mountAnnexes(host,project,id,{heading='Plans et annexes',p
    (records.length?'<ul class="list">'+records.map(record=>'<li data-annex-id="'+esc(record.id)+'"><div class="row between"><strong>'+
     esc(record.file.name)+(record.pages?' · '+record.pages+' p.':'')+'</strong><div class="row"><button type="button" class="compact" data-annex-open>Ouvrir l’original</button>'+
     '<button type="button" class="compact" data-annex-remove>Retirer</button></div></div>'+
-    '<figure style="margin:12px 0;max-width:540px"><img style="display:block;max-width:100%;max-height:390px;object-fit:contain" data-annex-preview alt="'+esc(record.file.name)+'">'+
+    '<figure style="margin:12px 0;max-width:540px"><div data-annex-viewport style="overflow:auto;max-height:390px"><img style="display:block;width:100%;height:auto" data-annex-preview alt="'+esc(record.file.name)+'"></div>'+
     '<figcaption class="row"><span data-annex-preview-caption aria-live="polite"></span>'+
     (record.pages>1?'<button type="button" class="compact" data-annex-page="-1" aria-label="Page précédente">Précédente</button>'+
      '<button type="button" class="compact" data-annex-page="1" aria-label="Page suivante">Suivante</button>':'')+'</figcaption></figure>'+
@@ -107,6 +107,18 @@ export async function mountAnnexes(host,project,id,{heading='Plans et annexes',p
   for(const row of host.querySelectorAll('[data-annex-id]')){
    const record=records.find(r=>r.id===row.dataset.annexId);
    if(record)preview(row,record);
+   const view=row.querySelector('[data-annex-viewport]'),img=row.querySelector('[data-annex-preview]');
+   let zoom=1;
+   view.addEventListener('wheel',event=>{
+    if(Math.abs(event.deltaX)<=Math.abs(event.deltaY))return;
+    event.preventDefault();
+    const unit=event.deltaMode===1?16:event.deltaMode===2?view.clientWidth:1;
+    const next=Math.max(1,Math.min(8,zoom*Math.exp(-Math.max(-240,Math.min(240,event.deltaX*unit))*.002)));
+    const rect=view.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+    const left=(view.scrollLeft+x)*next/zoom-x,top=(view.scrollTop+y)*next/zoom-y;
+    zoom=next;img.style.width=zoom*100+'%';
+    view.scrollTo(left,top);
+   },{passive:false});
   }
  }
  async function preview(row,record){

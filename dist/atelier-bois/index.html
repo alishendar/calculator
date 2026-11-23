@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Atelier de prédimensionnement des structures bois"><title>SOTTAS · Atelier Bois</title><link rel="stylesheet" href="style.css"><script defer src="study-storage.js"></script><script defer src="calc.js"></script><script defer src="materials.js"></script><script defer src="tcb-panels.js"></script><script defer src="plateau.js"></script><script defer src="steel-plate.js"></script><script defer src="joints.js"></script><script defer src="joint-view.js"></script><script defer src="joint-plan.js"></script><script defer src="help.js"></script><script defer src="beam-loads.js?v=appuis-2"></script><script defer src="beam-supports.js?v=etudes-1"></script><script defer src="beam-view.js?v=etudes-1"></script><script defer src="end-reduction.js"></script><script defer src="stability.js"></script><script defer src="app.js?v=plausibilite-1"></script></head>
+<body><header><div class="bar"><a class="brand" href="#poutres"><b>SOTTAS</b><span>ATELIER STATIQUE</span></a><div class="header-actions"><button id="toggleHelp" type="button" aria-pressed="true">Aides : activées</button></div></div></header>
+<main><div class="hero"><div><div class="kicker">STRUCTURES · BOIS</div><h1>Atelier Bois<span>.</span></h1><p>Prédimensionnement des poutres, plateaux et assemblages sur données de projet</p></div><div class="hero-note">CADRE DE RÉFÉRENCE<br><strong>SIA 265 · Lignum TCB 1</strong></div></div>
+<div class="wood-workspace"><nav aria-label="Modules"><a href="#poutres">Poutres</a><a href="#plateaux">Plateaux</a><a href="#assemblages">Assemblages</a><a href="#stabilite">Stabilité</a><a href="#reduction">Réduction en bout</a><a href="#outils">Outils & références</a></nav><div class="wood-modules">
+<section id="poutres" class="module"><div class="intro"><h2>Poutre en bois</h2><p>Poutre rectangulaire simple ou continue, avec charges verticales ponctuelles ou réparties et lecture des efforts à la coupe.</p></div>
+<div class="layout"><form id="beam" class="panel"></form><article class="panel results" id="beamResult" aria-live="polite"></article></div></section>
+<section id="plateaux" class="module" hidden><div class="intro"><h2>Plateau porteur en bois</h2><p>Plancher, toiture ou panneau chargé uniformément entre deux lignes d’appui. Calcul dans le sens porteur, par bande de 1 m.</p></div>
+<div class="layout"><form id="plateau" class="panel"></form><article class="panel results" id="plateauResult" aria-live="polite"></article></div></section>
+<section id="assemblages" class="module" hidden><div class="intro"><h2>Assemblage en bois</h2><p>Assemblages bois sur bois, groupes de fixations et plaques acier. Choisissez la configuration et les directions des efforts.</p></div>
+<div class="layout"><form id="joint" class="panel"></form><article class="panel results" id="jointResult" aria-live="polite"></article></div></section>
+<section id="stabilite" class="module" hidden><div class="intro"><h2>Flambage et déversement</h2><p>Stabilité des pièces rectangulaires en bois résineux selon la SIA 265.</p></div><div class="layout"><form id="stabilityForm" class="panel"></form><article class="panel results" id="stabilityResult" aria-live="polite"></article></div></section>
+<section id="reduction" class="module" hidden><div class="intro"><h2>Réduction de section en bout de poutre</h2><p>Vérification au cisaillement d’une réduction rectangulaire non renforcée à l’appui selon la SIA 265.</p></div>
+<div class="layout"><form id="reductionForm" class="panel"></form><article class="panel results" id="reductionResult" aria-live="polite"></article></div></section>
+<section id="outils" class="module" hidden><div class="intro"><h2>Outils & références</h2><p>Propriétés de section et passage d’une charge surfacique à une charge linéique.</p></div>
+<div class="layout"><form id="sectionTool" class="panel"></form><article class="panel results" id="sectionResult" aria-live="polite"></article></div>
+<article class="panel guide"><h3>Références de projet</h3><p>Relevez l’édition et la page de la table, les conditions d’application et les valeurs de calcul. Les champs de référence sont repris dans la note imprimée.</p>
+<ul><li><a href="https://www.lignum.ch/fr/shop/documentation_lignum/" target="_blank" rel="noopener">Lignum · Tables pour la construction en bois, TCB 1</a></li><li><a href="https://www.swedishwood.com/siteassets/5-publikationer/pdfer/sw-design-of-timber-structures-vol2-2022.pdf" target="_blank" rel="noopener">Swedish Wood · Formules et principes de calcul selon l’Eurocode 5</a></li></ul></article></section>
+</div></div><footer>SOTTAS · Atelier statique <span>Prédimensionnement</span></footer></main>
+<dialog id="jointDimensionDialog" aria-labelledby="jointDimensionTitle">
+  <h2 id="jointDimensionTitle"></h2>
+  <form id="jointDimensionApply">
+    <label>Nouvelle valeur [mm]<input id="jointDimensionValue" type="number" required step="any"></label>
+    <div class="load-actions"><button type="button" onclick="this.closest('dialog').close()">Annuler</button><button type="submit">Appliquer</button></div>
+  </form>
+</dialog>
+<dialog id="fieldHelpDialog" aria-labelledby="fieldHelpTitle">
+  <div class="help-header"><h2 id="fieldHelpTitle"></h2><form method="dialog"><button autofocus>Fermer</button></form></div>
+  <div id="fieldHelpBody"></div>
+</dialog>
+</body></html>

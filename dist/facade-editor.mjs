@@ -1,7 +1,8 @@
+import {junctionFrame} from './facade-junction-frame.mjs';
 import {restraintSymbol} from './restraint-symbol.mjs';
 import {sectionOutline,sectionFaceWidth} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
-import {defaultFacade,facadeJunctionReleases,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
+import {defaultFacade,facadeModel,beamLevel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
 
 const supportDofs=['ux','uy','uz','rx','ry','rz'];
 const supportTypes={
@@ -24,23 +25,54 @@ function supportControls(a,attr){
  return '<label class="field">Type d’appui<select '+attr('type')+'>'+options+'</select></label><div style="display:flex;flex-wrap:wrap;gap:8px">'+checks+'</div><p class="help">Cases cochées = déplacements ou rotations bloqués. Le calcul des réactions verticales au poids propre utilise le blocage uz.</p>';
 }
 
-export function mountFacade(form,project,old,{readOnly=false,externalDimensions=false,idPrefix='',faceTitle=''}={}){
+export function mountFacade(form,project,old,{readOnly=false,externalDimensions=false,faceTitle='',navigation=false}={}){
  const host=form.querySelector('[data-facade-grid]'), type=form.elements.kind.value, roof=type==='Verrière';
  if(!roof&&type!=='Panneau de façade'){host.hidden=true;return ()=>({});}
  const unit=['m','cm','mm'].includes(project.preferences?.lengthUnit)?project.preferences.lengthUnit:null;
  const factor=({mm:1,cm:10,m:1000})[unit]??1, perMetre=1000/factor;
  const dimensions=['width','height'].map(k=>form.elements[k]);
- const savedFacade=old.facade&&typeof old.facade==='object'?old.facade:null;
- const f=structuredClone(savedFacade??defaultFacade());
- if(!savedFacade){
+ const existingFacade=old.facade&&typeof old.facade==='object'?old.facade:null;
+ const f=structuredClone(existingFacade??defaultFacade());
+ if(!existingFacade){
   f.posts=(old.grid?.posts??[{ref:old.profile},{ref:old.profile}]).map((p,i,a)=>({...f.posts[0],id:i===0?'left':i===a.length-1?'right':'m'+i,name:i===0?'Montant gauche':i===a.length-1?'Montant droit':'Montant intermédiaire '+i,ref:p.ref,x:(p.at??0)/1000}));
   f.beams=(old.grid?.rails??[{ref:old.secondary},{ref:old.secondary}]).map((p,i,a)=>({...f.beams[0],id:i===0?'bottom':i===a.length-1?'top':'t'+i,name:i===0?'Traverse inférieure':i===a.length-1?'Traverse supérieure':'Traverse intermédiaire '+i,ref:p.ref,start:'left',end:'right',y:(p.at??0)/1000}));
  }
- let slope=old.grid?.slope??0, migrated=Boolean(savedFacade);
+ let slope=old.grid?.slope??0, migrated=Boolean(existingFacade);
  const state={facade:f,tab:'dead',deadMode:'facade'};
  let facadePlacementId='';
- const $=id=>host.querySelector('#'+idPrefix+id);
+ const $=id=>host.querySelector('#'+id);
  const document={querySelectorAll:s=>host.querySelectorAll(s)};
+ let activeSection=0,nav,baseFields;
+ if(navigation){
+  baseFields=host.previousElementSibling;
+  const layout=form.ownerDocument.createElement('div');
+  layout.className='geometry-record';
+  layout.innerHTML='<nav class="geometry-record-nav" aria-label="Géométrie de l’élément">'+
+   ['Informations de base','Dimensions, montants et traverses','Remplissages','Points d’attache et réactions'].map((label,i)=>
+    '<button type="button" data-geometry-tab="'+i+'">'+label+'</button>').join('')+'</nav><div></div>';
+  host.before(layout);
+  layout.lastElementChild.append(baseFields,host);
+  nav=layout.firstElementChild;
+  nav.onclick=event=>{
+   const button=event.target.closest('button');
+   if(button){activeSection=Number(button.dataset.geometryTab);showSection();}
+  };
+  layout.addEventListener('invalid',event=>{
+   if(!event.target.getClientRects().length){
+    activeSection=baseFields.contains(event.target)?0:1;
+    showSection();
+   }
+  },true);
+ }
+ function showSection(){
+  if(!navigation)return;
+  nav.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===activeSection)));
+  baseFields.hidden=activeSection!==0;
+  host.hidden=activeSection===0;
+  host.querySelectorAll('.facade-settings > .geometry-card').forEach((section,i)=>{section.hidden=(i<3?1:i-1)!==activeSection;});
+  const reactions=host.querySelector('.reaction-results');
+  if(reactions)reactions.hidden=activeSection!==3;
+ }
  const fmt=(v,n=3)=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:n}).format(v);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
  const card=(n,title,ref,html)=>'<section class="geometry-card"><h3><span>'+n+'</span>'+title+' <small>'+ref+'</small></h3><div>'+html+'</div></section>';
@@ -112,30 +144,33 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   const post=kind==='post';
   member=(post?m.postMap:m.beamMap)[member.id];
   if(!member)return '';
-  const ends=post
-   ?(member.spanMode==='between'?[member.startBeam??'bottom',member.endBeam??'top']:['bottom','top'])
-   :[member.start,member.end];
+  if(post){
+   if(externalDimensions)return '';
+   return '<h4>Appuis aux extrémités du montant</h4><p>Case cochée = mouvement bloqué par rapport au bâtiment, dans le repère global. Laisse les cases décochées à une extrémité libre. Les liaisons avec les traverses se règlent dans chaque traverse.</p>'+
+    [['start','En bas · début (pied)'],['end','En haut · fin (tête)']].map(([end,label])=>'<fieldset class="geometry-junction"><legend>'+label+' du montant</legend><div class="row">'+
+     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-post-end="'+end+'" data-post-id="'+esc(member.id)+'" value="'+d+'"'+(member.endLocks?.[end]?.includes(d)?' checked':'')+'>'+['UX','UY','UZ','θX','θY','θZ'][i]+'</label>').join('')+'</div></fieldset>').join('');
+  }
+  const ends=[member.start,member.end];
   const connections=ends.map(id=>{
-   const p=post?member:m.postMap[id];
-   const b=post?m.beams.find(beam=>beam.id===id):member;
+   const p=m.postMap[id];
+   const b=member;
    const first=b&&m.postMap[b.start],last=b&&m.postMap[b.end];
    const crosses=p&&first&&last&&p.x>=first.x&&p.x<=last.x;
    const reaches=crosses&&((b.y>=p.y0-1e-8&&b.y<=p.y1+1e-8)||
     p.spanMode==='between'&&[p.startBeam??'bottom',p.endBeam??'top'].includes(b.id));
-   return reaches?{key:p.id+'|'+b.id,name:(post?b:p).name}:null;
+   return reaches?{key:p.id+'|'+b.id,name:p.name}:null;
   });
-  const frameFor=connection=>f.junctionFrames?.[connection.key]??'global';
+  const frameFor=connection=>junctionFrame(f,connection.key);
   const frames=new Set(connections.filter(Boolean).map(frameFor));
   const frame=frames.size===1?[...frames][0]:'';
-  const localFrame=post?'post':'rail';
   const frameNames={global:'Global',post:'Local du montant',rail:'Local de la traverse'};
-  const choices=['global',localFrame];
+  const choices=['post','rail','global'];
   const foreignFrame=frame&&!choices.includes(frame);
   const frameField=frames.size?'<label class="field">Repère commun aux deux extrémités<select data-member-junction-frame aria-label="'+esc('Repère · '+member.name)+'">'+
    (!frame||foreignFrame?'<option value="" disabled selected>'+(foreignFrame?'Repère enregistré depuis l’autre barre':'Repères différents aux deux extrémités')+'</option>':'')+
    choices.map(id=>'<option value="'+id+'" '+(id===frame?'selected':'')+'>'+frameNames[id]+'</option>').join('')+'</select></label>':'';
-  return '<h4>Blocages des jonctions</h4><p>Les traverses sont articulées par défaut aux montants.</p><p>Case cochée = mouvement relatif bloqué. '+(post?'Début en bas, fin en haut.':'Début à gauche, fin à droite.')+' En local, x suit la barre et y/z suivent sa section. Changer de repère réoriente les blocages cochés.</p>'+
-   '<div data-member-junctions>'+frameField+['Début','Fin'].map((position,index)=>{
+  return '<h4>Liaisons traverse–montant</h4><p>Case cochée = mouvement relatif bloqué entre la traverse et le montant, au niveau de la traverse. En local, x suit la barre choisie comme repère. Changer de repère réoriente les blocages cochés.</p>'+
+   '<div data-member-junctions>'+frameField+['Côté gauche · début','Côté droit · fin'].map((position,index)=>{
     const connection=connections[index];
     if(!connection)return '<p><strong>'+position+'</strong> · Aucune jonction avec un autre profilé.</p>';
     const {key,name}=connection,rowFrame=frameFor(connection);
@@ -143,46 +178,79 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
     const foreign=!choices.includes(rowFrame);
     const currentFrame=frame&&!foreign?'':' · '+frameNames[rowFrame];
     return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong><div class="row">'+
-     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!facadeJunctionReleases(f,key).includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div></div>';
+     supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div>'+
+     '<div class="row"><button type="button" data-junction-preset="'+esc(key)+'" data-free-rotations="ry,rz">Libérer θY et θZ</button>'+
+     '<button type="button" data-junction-preset="'+esc(key)+'" data-free-rotations="rx,ry,rz">Libérer les trois rotations</button></div></div>';
    }).join('')+'</div>';
+ }
+ async function updateStability(){
+  const status=host.querySelector('[data-geometry-stability]');
+  if(!status)return;
+  const show=(kind,title,detail)=>{
+   status.dataset.state=kind;
+   status.querySelector('strong').textContent=title;
+   status.querySelector('span').textContent=detail;
+  };
+  if(!(f.width>0&&f.height>0)){show('pending','Stabilité à vérifier','Renseignez les dimensions.');return;}
+  if(roof&&slope!==90){show('pending','Stabilité à vérifier','Ce contrôle 3D est disponible pour les éléments verticaux.');return;}
+  try{
+   const {facadeStability}=await import('./facade-analysis.mjs?v=articulations-locales');
+   if(!status.isConnected)return;
+   const result=facadeStability(f,project.profiles);
+   show(result.state,({stable:'Modèle stable',unstable:'Modèle instable',pending:'Stabilité à vérifier'})[result.state],result.message);
+  }catch(error){if(status.isConnected)show('pending','Contrôle indisponible',error.message);}
  }
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
   const valid=f.width>0&&f.height>0, m=valid?model():null;
   const slopeControl=roof?'<label class="field">Inclinaison (°) · 0° = horizontale · 90° = verticale<input id="geometry-slope" type="number" min="0" max="90" step="any" value="'+esc(slope)+'"></label>':'';
-  const drawing=card('',roof?'Plan de la verrière':faceTitle?'Élévation · '+faceTitle:'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''));
-  const mass=(m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'');
-  const settings=(faceTitle?'<h3>'+esc(faceTitle)+'</h3>':'')+
-   card('01',externalDimensions?'Accessoires':'Dimensions','', (externalDimensions?'':'<div class="form-grid" id="geometry-dimensions"></div>')+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
+  host.innerHTML='<div class="facade-editor"><div class="facade-settings">'+
+   card('01',faceTitle||'Dimensions','', (externalDimensions?'':'<div class="form-grid" id="geometry-dimensions"></div>')+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post',m)).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
    card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam',m)).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
-   card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor());
-  host.innerHTML='<div class="facade-editor"><div class="facade-settings">'+settings+(faceTitle?mass:'')+
-   '</div><div class="facade-visualization">'+drawing+(faceTitle?'':mass)+'</div></div>';
-  if(idPrefix)for(const el of host.querySelectorAll('[id]'))el.id=idPrefix+el.id;
+   card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
+   '</div><div class="facade-visualization">'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(readOnly?'':'<p class="geometry-stability" data-geometry-stability data-state="pending" role="status"><strong>Contrôle de stabilité…</strong> <span></span></p>')+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''))+
+   (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
   if(!externalDimensions)$('geometry-dimensions').append(...dimensions.map(el=>el.closest('label')));
+  showSection();
+  if(!readOnly)updateStability();
   if(readOnly){
    const inputs=host.querySelector('.facade-editor > div');
    inputs.hidden=true;
    host.querySelector('.facade-editor').style.gridTemplateColumns='minmax(0, 1fr)';
   }
   host.querySelectorAll('button').forEach(b=>b.type='button');
+  host.querySelectorAll('[data-post-end]').forEach(input=>input.onchange=()=>{
+   const post=f.posts.find(p=>p.id===input.dataset.postId);
+   post.endLocks??={};
+   post.endLocks[input.dataset.postEnd]=[...input.closest('fieldset').querySelectorAll('input:checked')].map(el=>el.value);
+   updateStability();
+  });
+  host.querySelectorAll('[data-junction-preset]').forEach(button=>button.onclick=()=>{
+   const key=button.dataset.junctionPreset;
+   (f.junctionFrames??={})[key]=junctionFrame(f,key);
+   (f.junctions??={})[key]=button.dataset.freeRotations.split(',');
+   render();
+  });
   host.querySelectorAll('[data-member-junction-frame]').forEach(select=>select.onchange=()=>{
    const editor=select.closest('[data-member-editor]').dataset.memberEditor;
    const keys=new Set([...select.closest('[data-member-junctions]').querySelectorAll('[data-junction]')].map(input=>input.dataset.junction));
    f.junctionFrames??={};
    for(const key of keys){
-    if(select.value==='global')delete f.junctionFrames[key];else f.junctionFrames[key]=select.value;
+    f.junctionFrames[key]=select.value;
    }
    render();
    [...host.querySelectorAll('[data-member-junction-frame]')].find(el=>el.closest('[data-member-editor]').dataset.memberEditor===editor)?.focus();
   });
   host.querySelectorAll('[data-junction]').forEach(input=>input.onchange=()=>{
    const key=input.dataset.junction;
+   f.junctionFrames??={};
+   f.junctionFrames[key]=junctionFrame(f,key);
    f.junctions??={};
    const free=[...input.closest('.geometry-junction').querySelectorAll('[data-junction]:not(:checked)')].map(el=>el.value);
    for(const other of host.querySelectorAll('[data-junction]'))if(other.dataset.junction===key)other.checked=!free.includes(other.value);
-   f.junctions[key]=free;
+   if(free.length)f.junctions[key]=free;else delete f.junctions[key];
+   updateStability();
   });
   host.querySelectorAll('[data-profile-ref]').forEach(el=>el.onchange=()=>{const item=[...f.posts,...f.beams].find(m=>m.id===el.dataset.profileRef);item.ref=el.value;item.massMode='project';render()});
   host.querySelectorAll('[data-rebate-toggle]').forEach(el=>el.onchange=()=>{
@@ -220,7 +288,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   });
   host.querySelectorAll('[data-cut-slider]').forEach(slider=>slider.oninput=()=>updateCut(slider.dataset.cutSlider,slider.valueAsNumber*factor,m));
   bindFacade();
-  host.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills={...f.openFills,[f.activeCell]:true};render();host.querySelector('[data-fill-editor="'+CSS.escape(f.activeCell)+'"]')?.scrollIntoView({block:'nearest'})}});
+  host.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{if(navigation)activeSection=2;f.activeCell=el.dataset.facadeCell;f.openFills={...f.openFills,[f.activeCell]:true};render();host.querySelector('[data-fill-editor="'+CSS.escape(f.activeCell)+'"]')?.scrollIntoView({block:'nearest'})}});
  }
 function facadeField(label,attr,value,sourceUnit='',type='number',disabled=false){const scale=unit&&sourceUnit==='mm'?1/factor:unit&&sourceUnit==='m'?perMetre:1;const fieldUnit=unit&&['mm','m'].includes(sourceUnit)?unit:sourceUnit;if(value!=null&&type==='number')value=Number((value*scale).toPrecision(14));return `<label class="field">${label}<span class="unit">${fieldUnit}</span><input ${attr} type="${type}" ${type==='number'?'step="any" min="0"':''} value="${value===null||value===undefined?'':esc(value)}" ${disabled?'disabled':''}></label>`}
 function facadeUnitSelect(attr,value,fill=false){const units=fill?['kg/m²','kN/m²']:['kg/m','kN/m','kg/m²','kN/m²','kg','kN'];return `<label class="field">Unité<select ${attr}>${units.map(u=>`<option ${value===u?'selected':''}>${u}</option>`).join('')}</select></label>`}
@@ -308,7 +376,7 @@ function facadeDiagram(model){
  for(let i=0;i<positionsX.length;i++){const x=positionsX[i];svg+=line(xx(x),yy(0)+8,xx(x),bottom+6)+line(xx(x)-3,bottom+3,xx(x)+3,bottom-3);if(i){const a=positionsX[i-1];svg+=line(xx(a),bottom,xx(x),bottom)+`<text x="${xx((a+x)/2)}" y="${bottom-7}" text-anchor="middle" font-size="12" fill="#344e42">${mm(x-a)}</text>`}}
  const levels=[...new Set(model.beams.map(b=>b.y))].sort((a,b)=>a-b),right=xx(f.width)+30;
  for(let i=0;i<levels.length;i++){const y=levels[i],tags=model.beams.filter(b=>b.y===y).map(facadeMemberTag).join(' / ');svg+=line(xx(f.width)+8,yy(y),right+6,yy(y))+line(right-3,yy(y)+3,right+3,yy(y)-3)+`<text x="${right+12}" y="${yy(y)+4}" font-size="12" fill="#344e42">${esc(tags)} · z ${mm(y)}</text>`;if(i){const prev=levels[i-1],mid=yy((prev+y)/2);svg+=line(right,yy(prev),right,yy(y))+`<text x="${right-7}" y="${mid}" text-anchor="middle" transform="rotate(-90 ${right-7} ${mid})" font-size="12" fill="#344e42">${mm(y-prev)}</text>`}}
- const positions=[...model.posts.map(p=>({tag:facadeMemberTag(p),name:p.name,position:'y = '+mm(p.x),span:p.spanMode==='between'?facadeMemberTag(model.beamMap[p.startBeam||'bottom'])+' → '+facadeMemberTag(model.beamMap[p.endBeam||'top']):'TI → TS (continu)'})),...model.beams.map(b=>({tag:facadeMemberTag(b),name:b.name,position:'z = '+mm(b.y),span:facadeMemberTag(model.postMap[b.start])+' → '+facadeMemberTag(model.postMap[b.end])}))];
+ const positions=[...model.posts.map(p=>({tag:facadeMemberTag(p),name:p.name,position:'y = '+mm(p.x),span:p.spanMode==='between'?facadeMemberTag(model.beamMap[p.startBeam||'bottom'])+' → '+facadeMemberTag(model.beamMap[p.endBeam||'top']):'Sur toute la hauteur'})),...model.beams.map(b=>({tag:facadeMemberTag(b),name:b.name,position:'z = '+mm(b.y),span:facadeMemberTag(model.postMap[b.start])+' → '+facadeMemberTag(model.postMap[b.end])}))];
  const axisX=20,axisY=base+67;
  svg+=`<g class="facade-axes" stroke="#b54b2b" stroke-width="1.6" fill="none"><path d="M${axisX} ${axisY-38}V${axisY}H${axisX+38}"/><path d="M${axisX-3} ${axisY-32}L${axisX} ${axisY-38}L${axisX+3} ${axisY-32}M${axisX+32} ${axisY-3}L${axisX+38} ${axisY}L${axisX+32} ${axisY+3}"/></g><g fill="#b54b2b" font-size="11"><text x="${axisX+43}" y="${axisY+4}">y</text><text x="${axisX-4}" y="${axisY-44}">z</text></g><text x="${ox-13}" y="${base+14}" fill="#607d72" font-size="9">O</text>`;
  svg+=cutOverlay(model,xx,yy,ox,oy,W,base);
@@ -318,7 +386,7 @@ function facadeDiagram(model){
 function memberEditor(member,index,kind){
  const f=state.facade,post=kind==='post',fixed=post?['left','right'].includes(member.id):['top','bottom'].includes(member.id),attribute=prop=>`data-member-kind="${kind}" data-member-id="${member.id}" data-member-prop="${prop}"`,model=facadeModel(f),comp=model.components.find(c=>c.id===member.id&&c.type===(post?'Montant':'Traverse')),material=PROFILE_MATERIALS[member.material||'aluminium'];
  const select=(label,prop,value,items)=>`<label class="field">${label}<select ${attribute(prop)}>${items.map(([id,name])=>`<option value="${id}" ${id===value?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
- return `<details class="member-editor" data-member-editor="${kind}-${member.id}" ${(f.openMembers?.[kind+'-'+member.id]??index===0)?'open':''}><summary>${esc(facadeMemberTag(member))} · ${esc(member.name)} <span>${fmt((comp?.length||0)*(unit?perMetre:1),6)} ${unit??'m'} · ${fmt(comp?.kgM||0,3)} kg/m${member.massMode==='section'?' · '+fmt(member.section,0)+' mm²':''}</span></summary><div class="pad"><div class="fields three">${facadeField('Désignation',attribute('name'),member.name,'','text')}${facadeField(post?'Position y depuis la gauche':'Niveau z depuis le bas',attribute(post?'x':'y'),fixed?(post?(member.id==='left'?0:f.width):(member.id==='bottom'?0:f.height)):(post?member.x:member.y),'m','number',fixed)}${facadeField(automaticWidths.has(member.id)?'Largeur vue calculée':'Largeur vue du profil',attribute('face'),member.face==null?null:+(member.face*1000).toFixed(3),'mm','number',automaticWidths.has(member.id))}${select('Définition du poids','massMode',member.massMode||'project',[['project','Masse du profilé du projet'],['value','Poids unitaire fourni'],['section','Matériau + surface de coupe']])}${member.massMode==='section'?select('Matériau','material',member.material||'aluminium',Object.entries(PROFILE_MATERIALS).map(([id,m])=>[id,m.name]))+facadeField('Surface nette de matériau A',attribute('section'),member.section,'mm²')+facadeField('Masse volumique ρ',attribute('density'),profileDensity(member),'kg/m³'):!member.massMode||member.massMode==='project'?'':facadeField('Poids ou masse unitaire',attribute('value'),member.value)+facadeUnitSelect(attribute('unit'),member.unit)}</div>${member.massMode==='section'?`<div class="formula">m′ = A × 10⁻⁶ × ρ = <b>${fmt(profileKgM(member),3)} kg/m</b><br>M = m′ × ${fmt(comp?.length||0,3)} m = <b>${fmt(comp?.mass||0,2)} kg</b> · ${fmt((comp?.mass||0)*GRAVITY/1000,3)} kN</div><p class="help">A est la surface de matériau dans la coupe, hors vides. Pour un profil composite, saisir le poids fournisseur ou calculer séparément ses matériaux. ρ est modifiable selon la nuance, l’essence et l’humidité ; C24 : valeur moyenne initiale, pas une masse volumique garantie. <a href="${material.source}" target="_blank" rel="noopener">Source du matériau ↗</a></p>`:''}${post&&!fixed?`<div class="fields" style="margin-top:14px">${select('Étendue du montant','spanMode',member.spanMode||'full',[['full','Continu de bas en haut'],['between','Entre deux traverses']])}${member.spanMode==='between'?select('Traverse basse','startBeam',member.startBeam||'bottom',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name]))+select('Traverse haute','endBeam',member.endBeam||'top',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name])):''}</div><p class="help">Entre traverses : longueur nette entre faces des profils. Les remplissages sont recalculés dans chaque zone.</p>`:post?'':`<div class="fields" style="margin-top:14px">${select('Du montant','start',member.start,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}${select('Au montant','end',member.end,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}</div>`}${!fixed?`<button class="quiet" data-member-remove="${member.id}" data-member-kind="${kind}" style="margin-top:12px">Supprimer cet élément</button>`:''}</div></details>`;
+ return `<details class="member-editor" data-member-editor="${kind}-${member.id}" ${(f.openMembers?.[kind+'-'+member.id]??index===0)?'open':''}><summary>${esc(facadeMemberTag(member))} · ${esc(member.name)} <span>${fmt((comp?.length||0)*(unit?perMetre:1),6)} ${unit??'m'} · ${fmt(comp?.kgM||0,3)} kg/m${member.massMode==='section'?' · '+fmt(member.section,0)+' mm²':''}</span></summary><div class="pad"><div class="fields three">${facadeField('Désignation',attribute('name'),member.name,'','text')}${facadeField(post?'Position y depuis la gauche':fixed?(member.id==='bottom'?'Niveau z · face inférieure depuis le bas':'Niveau z · face supérieure depuis le bas'):'Niveau z depuis le bas',attribute(post?'x':fixed?'edgeLevel':'y'),post?(fixed?(member.id==='left'?0:f.width):member.x):beamLevel(member,f.height),'m','number',fixed&&post)}${facadeField(automaticWidths.has(member.id)?'Largeur vue calculée':'Largeur vue du profil',attribute('face'),member.face==null?null:+(member.face*1000).toFixed(3),'mm','number',automaticWidths.has(member.id))}${select('Définition du poids','massMode',member.massMode||'project',[['project','Masse du profilé du projet'],['value','Poids unitaire fourni'],['section','Matériau + surface de coupe']])}${member.massMode==='section'?select('Matériau','material',member.material||'aluminium',Object.entries(PROFILE_MATERIALS).map(([id,m])=>[id,m.name]))+facadeField('Surface nette de matériau A',attribute('section'),member.section,'mm²')+facadeField('Masse volumique ρ',attribute('density'),profileDensity(member),'kg/m³'):!member.massMode||member.massMode==='project'?'':facadeField('Poids ou masse unitaire',attribute('value'),member.value)+facadeUnitSelect(attribute('unit'),member.unit)}</div>${member.massMode==='section'?`<div class="formula">m′ = A × 10⁻⁶ × ρ = <b>${fmt(profileKgM(member),3)} kg/m</b><br>M = m′ × ${fmt(comp?.length||0,3)} m = <b>${fmt(comp?.mass||0,2)} kg</b> · ${fmt((comp?.mass||0)*GRAVITY/1000,3)} kN</div><p class="help">A est la surface de matériau dans la coupe, hors vides. Pour un profil composite, saisir le poids fournisseur ou calculer séparément ses matériaux. ρ est modifiable selon la nuance, l’essence et l’humidité ; C24 : valeur moyenne initiale, pas une masse volumique garantie. <a href="${material.source}" target="_blank" rel="noopener">Source du matériau ↗</a></p>`:''}${post&&!fixed?`<div class="fields" style="margin-top:14px">${select('Étendue du montant','spanMode',member.spanMode||'full',[['full','Continu de bas en haut'],['between','Entre deux traverses']])}${member.spanMode==='between'?select('Traverse basse','startBeam',member.startBeam||'bottom',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name]))+select('Traverse haute','endBeam',member.endBeam||'top',f.beams.map(b=>[b.id,facadeMemberTag(b)+' · '+b.name])):''}</div><p class="help">Entre traverses : longueur nette entre faces des profils. Les remplissages sont recalculés dans chaque zone.</p>`:post?'':`<div class="fields" style="margin-top:14px">${select('Du montant','start',member.start,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}${select('Au montant','end',member.end,f.posts.map(p=>[p.id,facadeMemberTag(p)+' · '+p.name]))}</div>`}${!fixed?`<button class="quiet" data-member-remove="${member.id}" data-member-kind="${kind}" style="margin-top:12px">Supprimer cet élément</button>`:''}</div></details>`;
 }
 function supportsEditor(){
  const f=state.facade;
@@ -336,16 +404,20 @@ function bindFacade(){
  document.querySelectorAll('[data-fill-editor]').forEach(el=>el.ontoggle=()=>{f.openFills=f.openFills||{};f.openFills[el.dataset.fillEditor]=el.open;persist()});
  document.querySelectorAll('[data-support-editor]').forEach(el=>el.ontoggle=()=>{f.openSupports=f.openSupports||{};f.openSupports[el.dataset.supportEditor]=el.open;persist()});
  document.querySelectorAll('[data-facade-prop]').forEach(el=>el.onchange=()=>{f[el.dataset.facadeProp]=el.value===''?null:Number(el.value);update()});
+ document.querySelectorAll('[data-member-prop=edgeLevel]').forEach(el=>el.oninput=()=>{
+  const beam=f.beams.find(b=>b.id===el.dataset.memberId);
+  beam.edgeLevel=el.value===''?null:Number(el.value)/(unit?perMetre:1);
+ });
  document.querySelectorAll('[data-member-prop]').forEach(el=>el.onchange=()=>{const list=el.dataset.memberKind==='post'?f.posts:f.beams,item=list.find(m=>m.id===el.dataset.memberId),prop=el.dataset.memberProp;
  if(prop==='material'){item.material=el.value;item.density=PROFILE_MATERIALS[el.value].rho}
  else if(prop==='massMode'){const current=facadeModel(f).components.find(c=>c.id===item.id);if(el.value==='value'&&item.massMode==='section'){item.value=current?.kgM||0;item.unit='kg/m'}item.massMode=el.value;if(el.value==='section'){item.material=item.material||'aluminium';if(item.section===undefined)item.section=Math.max(0,current?.kgM||0)*1e6/profileDensity(item)}}
  else if(prop==='face'){item.face=el.value===''?null:Number(el.value)*factor/1000;item.manualFace=item.face}
- else item[prop]=['name','unit','start','end','spanMode','startBeam','endBeam'].includes(prop)?el.value:el.value===''?null:Number(el.value)/(unit&&['x','y'].includes(prop)?perMetre:1);
+ else item[prop]=['name','unit','start','end','spanMode','startBeam','endBeam'].includes(prop)?el.value:el.value===''?null:Number(el.value)/(unit&&['x','y','edgeLevel'].includes(prop)?perMetre:1);
  if(prop==='rotation'){f.openMembers={...f.openMembers,[el.dataset.memberKind+'-'+item.id]:true}}
  update()});
  document.querySelectorAll('[data-member-remove]').forEach(b=>b.onclick=()=>{if(b.dataset.memberKind==='post'){f.posts=f.posts.filter(p=>p.id!==b.dataset.memberRemove);f.beams.forEach(t=>{if(t.start===b.dataset.memberRemove)t.start='left';if(t.end===b.dataset.memberRemove)t.end='right'})}else{f.beams=f.beams.filter(t=>t.id!==b.dataset.memberRemove);f.posts.forEach(p=>{if(p.startBeam===b.dataset.memberRemove)p.startBeam='bottom';if(p.endBeam===b.dataset.memberRemove)p.endBeam='top'})}update()});
  if($('post-add'))$('post-add').onclick=()=>{const n=Math.max(0,...f.posts.map(p=>parseInt(p.id.slice(1))||0))+1,ordered=[0,...f.posts.filter(p=>!['left','right'].includes(p.id)).map(p=>p.x),f.width].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<ordered.length-1;i++)if(ordered[i+1]-ordered[i]>best[1]-best[0])best=[ordered[i],ordered[i+1]];f.posts.push({id:'m'+n,name:'Montant intermédiaire '+n,x:(best[0]+best[1])/2,face:.05,value:2,unit:'kg/m',spanMode:'full',startBeam:'bottom',endBeam:'top'});update()};
- if($('beam-add'))$('beam-add').onclick=()=>{const n=Math.max(0,...f.beams.map(p=>parseInt(p.id.slice(1))||0))+1,levels=[...new Set([0,f.height,...f.beams.filter(b=>!['top','bottom'].includes(b.id)).map(b=>b.y)])].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<levels.length-1;i++)if(levels[i+1]-levels[i]>best[1]-best[0])best=[levels[i],levels[i+1]];f.beams.push({id:'t'+n,name:'Traverse intermédiaire '+n,y:(best[0]+best[1])/2,start:'left',end:'right',face:.05,value:2,unit:'kg/m'});update()};
+ if($('beam-add'))$('beam-add').onclick=()=>{const n=Math.max(0,...f.beams.map(p=>parseInt(p.id.slice(1))||0))+1,levels=[...new Set(f.beams.map(b=>beamLevel(b,f.height)))].sort((a,b)=>a-b);let best=[0,0];for(let i=0;i<levels.length-1;i++)if(levels[i+1]-levels[i]>best[1]-best[0])best=[levels[i],levels[i+1]];f.beams.push({id:'t'+n,name:'Traverse intermédiaire '+n,y:(best[0]+best[1])/2,start:'left',end:'right',face:.05,value:2,unit:'kg/m'});update()};
  document.querySelectorAll('[data-facade-cell]').forEach(el=>{el.onclick=()=>{f.activeCell=el.dataset.facadeCell;f.openFills=f.openFills||{};f.openFills[f.activeCell]=true;update()};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
  if($('reaction-method'))$('reaction-method').onchange=e=>{f.reactionMethod=e.target.value;update()};
  if($('facade-gamma'))$('facade-gamma').onchange=e=>{f.gammaG=+e.target.value;update()};

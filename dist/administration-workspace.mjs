@@ -1,0 +1,384 @@
+import {esc,printReport} from './facade-report.mjs';
+
+const labels={approbations:'Suivi des approbations','pv-seances':'PV de séance',taches:'Mes tâches'};
+const textField=(key,label,type='text',required=false)=>({key,label,type,required});
+const selection=(key,label,choices)=>({key,label,type:'select',choices});
+const definitions={
+ approbations:[
+  textField('title','Objet ou référence du document','text',true),
+  selection('document','Type de document',['Protocole / PV','Fiche technique matériau','Plan','Note de calcul','Fiche de validation matériau','Échantillon','Détail d’exécution','Méthode de pose','Autre']),
+  textField('revision','Indice de révision'),textField('theme','Thème'),textField('owner','Responsable du suivi'),
+  selection('senderRole','Fonction de l’expéditeur',['Chef de projet','Responsable technique','Dessinateur','Autre']),
+  textField('sender','Nom de l’expéditeur'),textField('senderEmail','Courriel de l’expéditeur','email'),
+  selection('visa','Visa externe',['Direction des travaux (DT)','Architecte','Ingénieur spécialisé','Maître d’ouvrage','Autre']),
+  textField('recipient','Destinataire externe'),textField('recipientEmail','Courriel du destinataire','email'),
+  textField('date','Date d’envoi','date'),textField('approvalDays','Délai prévu (jours calendaires)','number'),
+  textField('due','Retour attendu','date'),textField('returned','Retour reçu le','date'),
+  selection('decision','Décision',['Approuvé','Approuvé avec réserves','À corriger','Refusé']),
+  textField('reviewDate','Date de contrôle de plausibilité','date'),
+  textField('notes','Documents transmis, demande ou observations','textarea'),textField('answer','Réponse reçue','textarea')
+ ],
+ 'pv-seances':[
+  textField('title','Objet de la séance','text',true),textField('date','Date','date')
+ ],
+ taches:[
+  textField('title','Tâche','text',true),textField('owner','Responsable'),textField('due','Échéance','date'),
+  textField('source','Demande reçue de'),textField('notes','Travail à faire','textarea'),
+  textField('received','Informations reçues','textarea'),textField('calculation','Lien vers le calcul')
+ ]
+};
+const status=(page,row)=>page==='approbations'?(row.returned||row.answer?.trim()||row.decision?'Retour reçu':row.siaReport&&!row.date?'Validé en interne':'Sans retour'):
+ page==='taches'?(row.done?'Terminée':'À faire'):'';
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const safeLink=value=>/^#[\w/%.-]+$|^https?:\/\/[^\s]+$/i.test(value??'')?value:'';
+const options=(list,value)=>list.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===value?' selected':'')+'>'+esc(label)+'</option>').join('');
+const cell=(value)=>'<td>'+value+'</td>';
+const asData=(file,kind)=>new Promise((resolve,reject)=>{
+ const reader=new FileReader();
+ reader.onerror=reject;
+ reader.onload=()=>resolve({name:file.name,type:file.type,size:file.size,kind,data:reader.result});
+ reader.readAsDataURL(file);
+});
+const attachmentKind=file=>file.kind??(/\.(?:eml|msg|mbox)$/i.test(file.name)||file.type==='message/rfc822'?'email':'document');
+const nameKey=name=>name.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr');
+const participantsOf=record=>Array.isArray(record?.attendance)?record.attendance:
+ String(record?.participants??'').split(/[,;\r\n]+/).map(name=>name.trim()).filter(Boolean).map(name=>({name,present:true}));
+const taskKey=row=>JSON.stringify([row.projectId,row.id]);
+const attachmentLimit=2*1024*1024;
+
+export function mountAdministration(host,project,page,save,uid,workspace={}){
+ let list=project?.administration?.[page]??[];
+ let selected=null;
+ let all=page==='taches'&&location.hash.endsWith('/tous');
+ let sort=null,direction=0;
+ let filters={};
+ const otherProjects=()=>workspace.projects?.()??[];
+ const done=(p,row)=>p==='taches'?row.done:status(p,row)!=='Sans retour';
+ const readTasks=()=>project?.administration?.taches??[];
+ function persist(next,patch={}){
+  const administration={...project.administration,...patch,[page]:next};
+  if(!save(administration))return false;
+  list=next;
+  project={...project,administration};
+  return true;
+ }
+ function attachments(files=[],kind){
+  const matches=files.map((file,index)=>({file,index})).filter(({file})=>!kind||attachmentKind(file)===kind);
+  return matches.length?'<ul class="admin-attachments">'+matches.map(({file,index})=>
+   '<li><button type="button" data-download="'+index+'">'+esc(file.name)+'</button> '+
+   '<button type="button" data-detach="'+index+'">Retirer</button></li>').join('')+'</ul>':'';
+ }
+ function openMeeting(record){
+  const roster=new Map();
+  const remember=person=>{
+   if(person.name.trim())roster.set(nameKey(person.name),person.name);
+  };
+  for(const name of project.administration?.meetingParticipants??[])remember({name});
+  for(const meeting of list)participantsOf(meeting).forEach(remember);
+  const attendance=new Map(participantsOf(record).map(person=>[nameKey(person.name),person]));
+  for(const [key,person] of attendance)roster.set(key,person.name);
+  const points=record.points??(record.notes?.trim()?[{id:uid(),title:'Échanges et décisions',notes:record.notes}]:[]);
+  const people=[...roster].map(([key,name])=>({name,present:attendance.get(key)?.present??false}));
+  return {...record,attendance:people.length?people:[{name:'',present:true}],
+   points:points.length?points:[{id:uid(),title:'',notes:'',task:false}]};
+ }
+ function meetingFields(){
+  return '<fieldset class="admin-wide admin-meeting"><legend>Participants du projet</legend>'+
+   '<p class="muted">Coche les personnes présentes. Les noms sont réutilisables dans le prochain PV du projet.</p>'+
+   selected.attendance.map((person,index)=>'<div class="admin-participant">'+
+    '<label class="field">Participant '+(index+1)+'<input name="participant-'+index+'" value="'+esc(person.name)+'"></label>'+
+    '<label class="row"><input type="checkbox" name="present-'+index+'"'+
+    (person.present?' checked':'')+'> Présent</label></div>').join('')+
+   '<button type="button" data-add-participant>Ajouter un participant</button></fieldset>'+
+   '<fieldset class="admin-wide admin-meeting"><legend>Échanges et décisions</legend>'+
+   selected.points.map((point,index)=>'<section class="admin-meeting-point"><div class="row between">'+
+    '<label class="row"><input type="checkbox" name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter à Mes tâches</label>'+
+    '<button type="button" data-remove-point="'+index+'">Retirer le point</button></div>'+
+    '<label class="field">Titre du point '+(index+1)+'<input name="point-title-'+index+'" value="'+esc(point.title)+'"></label>'+
+    '<label class="field">Explication, discussion ou décision<textarea name="point-notes-'+index+'">'+esc(point.notes)+'</textarea></label></section>').join('')+
+   '<button type="button" data-add-point>Ajouter un point</button>'+
+   '<p class="muted">Les points cochés sont ajoutés à Mes tâches à l’enregistrement. Les tâches déjà créées restent accessibles depuis Mes tâches.</p></fieldset>';
+ }
+ function captureMeeting(fields){
+  const trim=key=>String(fields.get(key)??'').trim();
+  return {...selected,title:trim('title'),date:trim('date'),
+   attendance:selected.attendance.map((_,index)=>({
+    name:trim('participant-'+index).replace(/\s+/g,' '),present:fields.has('present-'+index)
+   })),
+   points:selected.points.map((item,index)=>({...item,title:trim('point-title-'+index),notes:trim('point-notes-'+index),task:fields.has('point-task-'+index)}))};
+ }
+ function meetingPatch(record){
+  const tasks=[...readTasks()];
+  const previous=list.find(meeting=>meeting.id===record.id);
+  for(const point of record.points){
+   if(!point.task)continue;
+   const index=tasks.findIndex(task=>task.pvId===record.id&&task.pvPointId===point.id);
+   if(index<0){
+    tasks.push({id:uid(),title:point.title,notes:point.notes,source:'PV · '+record.title,pvId:record.id,pvPointId:point.id,done:false});
+   }else{
+    const old=previous?.points?.find(item=>item.id===point.id);
+    tasks[index]={...tasks[index],...(old?.title!==point.title?{title:point.title}:{}),
+     ...(old?.notes!==point.notes?{notes:point.notes}:{}),source:'PV · '+record.title};
+   }
+  }
+  return {taches:tasks,meetingParticipants:record.attendance.map(person=>person.name)};
+ }
+ function editor(){
+  if(!selected)return '';
+  return '<section class="panel"><h2>'+esc(selected.id?'Modifier la fiche':'Nouvelle fiche')+'</h2><form data-admin-editor>'+
+   '<div class="form-grid">'+definitions[page].map(({key,label,type,required,choices})=>{
+    const value=esc(selected[key]??'');
+    const input=type==='select'?'<select name="'+key+'">'+options([['','Sélectionner'],...choices.map(choice=>[choice,choice])],selected[key])+'</select>':
+     type==='textarea'?'<textarea name="'+key+'">'+value+'</textarea>':
+     '<input name="'+key+'" type="'+type+'" value="'+value+'" '+(required?'required':'')+'>';
+    return '<label class="field '+(type==='textarea'?'admin-wide':'')+'">'+esc(label)+input+'</label>';
+    }).join('')+(page==='approbations'?
+    '<div class="admin-wide form-grid">'+
+    '<div><label class="field">Joindre des courriels<input type="file" multiple name="emailAttachments" accept=".eml,.msg,.mbox,message/rfc822"></label>'+attachments(selected.attachments,'email')+'</div>'+
+    '<div><label class="field">Joindre les documents transmis<input type="file" multiple name="documentAttachments"></label>'+attachments(selected.attachments,'document')+'</div>'+
+    '<p class="admin-wide muted">2 Mo au total par demande.</p></div>'+
+    (selected.siaReport?'<div class="admin-wide row"><span class="admin-status admin-done">Plausibilité validée</span>'+
+     '<button type="button" data-sia-download>Télécharger le rapport archivé</button>'+
+     '<a href="#actions/plausibilite">Ouvrir la validation SIA</a></div>':''):'')+
+   (page==='pv-seances'?meetingFields():'')+
+   (page==='taches'?'<label class="row"><input type="checkbox" name="done" '+(selected.done?'checked':'')+'> Terminée</label>'+
+    '<div class="admin-wide"><label class="field">Joindre des fichiers à la demande<input type="file" multiple name="taskAttachments"></label>'+
+    attachments(selected.attachments)+'<p class="muted">2 Mo au total par tâche.</p></div>':'')+
+   '</div><div class="row"><button class="primary">Enregistrer</button><button type="button" data-close-admin>Fermer</button>'+
+   (selected.id?'<button type="button" data-delete-admin>Supprimer</button>':'')+'</div></form>'+
+   (page==='pv-seances'&&selected.id?'<h3>Actions du PV</h3>'+
+    readTasks().filter(task=>task.pvId===selected.id).map(task=>'<p>'+esc(task.title)+' · '+esc(status('taches',task))+'</p>').join('')+
+    '<form data-pv-task><div class="form-grid"><label class="field">Action à suivre<input name="title" required></label>'+
+    '<label class="field">Responsable<input name="owner"></label><label class="field">Échéance<input type="date" name="due"></label></div>'+
+    '<div class="row"><button>Ajouter à la liste de tâches</button><button type="button" data-print-pv>Imprimer le PV</button></div></form>':'')+
+   '<p role="status" data-admin-message></p></section>';
+ }
+ const columnSets={
+  approbations:[['title','Document'],['document','Type'],['theme','Thème'],['owner','Responsable'],['date','Envoi'],['due','Retour attendu'],['returned','Retour reçu'],['status','Statut'],['decision','Décision']],
+  'pv-seances':[['title','Séance'],['date','Date'],['participants','Participants']],
+  taches:[['title','Tâche'],['owner','Responsable'],['due','Échéance'],['status','Statut']]
+ };
+ function dataRows(){
+  if(!all)return list.map(row=>({...row,projectId:project?.id,projectName:project?.name}));
+  return otherProjects().flatMap(p=>(p.administration?.taches??[]).map(row=>({...row,projectId:p.id,projectName:p.name})));
+ }
+ function listing(){
+  const rows=dataRows();
+  const columns=all?[['projectName','Projet'],...columnSets[page]]:columnSets[page];
+  const value=(row,key)=>key==='status'?status(page,row):String(row[key]??'');
+  const filtered=visibleRows;
+  const filterKeys=page==='pv-seances'?[]:all?['projectId','task','owner','status']:page==='approbations'?['document','theme','owner','due','status','decision']:['task','owner','due','status'];
+  const choices=filterKeys.map(key=>{
+   if(key==='projectId')return '<label class="field">Projet<select data-filter="projectId">'+
+    options([['','Tous les projets'],...otherProjects().map(item=>[item.id,item.name])],filters.projectId)+'</select></label>';
+   if(key==='task'){
+    const choices=rows.filter(row=>!filters.projectId||row.projectId===filters.projectId)
+     .map(row=>[taskKey(row),all&&!filters.projectId?row.title+' · '+row.projectName:row.title]);
+    return '<label class="field">Tâche<select data-filter="task">'+options([['','Toutes les tâches'],...choices],filters.task)+'</select></label>';
+   }
+   const unique=[...new Set(rows.map(row=>value(row,key)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+   return '<label class="field">'+esc(columns.find(([col])=>col===key)[1])+
+    '<select data-filter="'+key+'">'+options([['','Tous'],...unique.map(v=>[v,v])],filters[key])+'</select></label>';
+  }).join('');
+  return (choices?'<div class="admin-filters">'+choices+'</div>':'')+
+   (filtered.length?'<div class="admin-table"><table><thead><tr>'+
+   columns.map(([key,name])=>'<th'+(sort===key?' aria-sort="'+(direction>0?'ascending':'descending')+'"':'')+'><button data-sort="'+key+'">'+esc(name)+(sort===key?(direction>0?' ↑':' ↓'):'')+'</button></th>').join('')+
+   '<th>Actions</th></tr></thead><tbody>'+filtered.map((row,index)=>{
+    const link=safeLink(row.calculation);
+    return '<tr>'+columns.map(([key])=>{
+     const entry=esc(value(row,key));
+     if(key==='status')return cell('<span class="admin-status '+(done(page,row)?'admin-done':'admin-open')+'">'+entry+'</span>');
+     if(key==='due'&&row.due&&row.due<today()&&!done(page,row))return cell('<span class="admin-due">'+entry+' · En retard</span>');
+     return cell(entry);
+    }).join('')+cell('<div class="row">'+
+     (page==='taches'?'<label><input type="checkbox" data-complete="'+index+'" '+(row.done?'checked':'')+'> Terminée</label>':'')+
+     '<button data-edit="'+index+'">Ouvrir</button>'+
+     (link?(row.projectId===project?.id?'<a href="'+esc(link)+'">Calcul</a>':'<button data-calculation="'+index+'">Calcul</button>'):'')+'</div>')+'</tr>';
+   }).join('')+'</tbody></table></div>':'<p>Aucune fiche pour cette sélection.</p>');
+ }
+ function render(){
+  const nav=Object.entries(labels).map(([id,name])=>'<a href="#'+id+(id==='taches'?'/tous':'')+'" '+(id===page?'aria-current="page"':'')+'>'+esc(name)+'</a>').join('');
+  host.className='admin-dashboard';
+  host.innerHTML='<nav class="admin-links" aria-label="Administratif"><a href="#accueil">Accueil</a>'+nav+'</nav>'+
+   '<section class="panel"><div class="row between"><h2>'+esc(all?'Tous les projets':project?.name)+'</h2>'+
+   '<div class="row">'+(page==='taches'?'<a href="#taches'+(all?'':'/tous')+'">'+(all?'Projet actif':'Tous mes projets')+'</a>':'')+
+   (project?'<button class="primary" data-new-admin>Nouvelle '+(page==='taches'?'tâche':page==='approbations'?'demande':'fiche de séance')+'</button>':'')+
+   '</div></div><div data-admin-list></div><p data-list-message role="status"></p></section>'+editor();
+  refresh();
+  host.querySelector('[data-admin-editor]')?.addEventListener('submit',submit);
+  host.querySelector('[data-pv-task]')?.addEventListener('submit',createTask);
+ }
+ let visibleRows=[];
+ function refresh(){
+  visibleRows=dataRows().filter(row=>Object.entries(filters).every(([key,entry])=>
+   !entry||(key==='task'?taskKey(row):key==='status'?status(page,row):String(row[key]??''))===entry));
+  if(sort)visibleRows.sort((a,b)=>{
+   const first=sort==='status'?status(page,a):String(a[sort]??'');
+   const second=sort==='status'?status(page,b):String(b[sort]??'');
+   if(!first||!second)return Number(!first)-Number(!second);
+   return direction*first.localeCompare(second,'fr',{numeric:true});
+  });
+  host.querySelector('[data-admin-list]').innerHTML=listing();
+ }
+ const message=text=>{
+  const target=host.querySelector('[data-admin-message]')??host.querySelector('[data-list-message]');
+  target.textContent=text;
+ };
+ async function submit(event){
+  event.preventDefault();
+  const form=event.currentTarget;
+  const button=form.querySelector('.primary');
+  button.disabled=true;
+  try{
+   const fields=new FormData(form);
+   const record={...(page==='pv-seances'?captureMeeting(fields):selected),id:selected.id??uid()};
+   for(const {key} of definitions[page])record[key]=fields.get(key).trim();
+   if(!record.title)return message('Saisir un titre.');
+   if(page==='pv-seances'){
+    if(record.points.some(point=>!point.title&&(point.notes||point.task)))return message('Donne un titre à chaque point renseigné ou envoyé dans Mes tâches.');
+    record.points=record.points.filter(point=>point.title);
+    record.attendance=record.attendance.filter(person=>person.name);
+    const names=record.attendance.map(person=>nameKey(person.name));
+    if(new Set(names).size!==names.length)return message('Chaque participant doit figurer une seule fois.');
+    record.participants=record.attendance.filter(person=>person.present).map(person=>person.name).join(', ');
+    record.notes=record.points.map(point=>[point.title,point.notes].filter(Boolean).join('\n')).join('\n\n');
+   }
+   if(page==='taches'){
+    record.done=fields.has('done');
+    if(record.calculation&&!safeLink(record.calculation))return message('Utiliser un lien https://, http:// ou une adresse interne commençant par #.');
+    const files=[...form.elements.taskAttachments.files];
+    const bytes=[...files,...(selected.attachments??[])].reduce((sum,file)=>sum+file.size,0);
+    if(bytes>attachmentLimit)return message('Les pièces de cette tâche doivent totaliser au maximum 2 Mo.');
+    if(files.length)record.attachments=[...(selected.attachments??[]),...await Promise.all(files.map(file=>asData(file,'document')))];
+   }
+   if(page==='approbations'){
+    if(record.approvalDays!==''&&(!Number.isSafeInteger(Number(record.approvalDays))||Number(record.approvalDays)<0||Number(record.approvalDays)>3650))
+     return message('Le délai doit être un nombre entier de 0 à 3 650 jours.');
+    if(record.date&&[record.due,record.returned].some(date=>date&&date<record.date))
+     return message('Les dates de retour doivent être égales ou postérieures à l’envoi.');
+    const files=[
+     ...Array.from(form.elements.emailAttachments.files,file=>({file,kind:'email'})),
+     ...Array.from(form.elements.documentAttachments.files,file=>({file,kind:'document'}))
+    ];
+    const bytes=files.reduce((sum,{file})=>sum+file.size,0)+(selected.attachments??[]).reduce((sum,file)=>sum+file.size,0);
+    if(bytes>attachmentLimit)return message('Les pièces de cette demande doivent totaliser au maximum 2 Mo.');
+    record.attachments=[...(selected.attachments??[]),...await Promise.all(files.map(({file,kind})=>asData(file,kind)))];
+   }
+   const next=selected.id?list.map(row=>row.id===record.id?record:row):[...list,record];
+   if(!persist(next,page==='pv-seances'?meetingPatch(record):{}))return message('Enregistrement impossible. Vérifier l’espace disponible dans le navigateur.');
+   selected=record;
+   render();
+   message('Fiche enregistrée.');
+  }catch{
+   message('Impossible de lire les pièces jointes.');
+  }finally{button.disabled=false;}
+ }
+ function createTask(event){
+  event.preventDefault();
+  const values=new FormData(event.currentTarget);
+  const title=values.get('title').trim();
+  if(!title)return message('Saisir une action.');
+  const task={id:uid(),title,owner:values.get('owner').trim(),due:values.get('due'),
+   source:'PV · '+selected.title,pvId:selected.id,done:false};
+  const data={...project.administration,taches:[...readTasks(),task]};
+  if(!save(data))return message('Impossible d’enregistrer la tâche.');
+  project={...project,administration:data};
+  render();
+  message('Action ajoutée à la liste de tâches.');
+ }
+ host.oninput=event=>{
+  const field=event.target;
+  if(page!=='approbations'||!['date','approvalDays'].includes(field.name))return;
+  const {date,approvalDays,due}=field.form.elements;
+  if(!date.value||approvalDays.value==='')return;
+  const days=Number(approvalDays.value);
+  if(!Number.isSafeInteger(days)||days<0||days>3650)return;
+  const target=new Date(date.value+'T00:00:00Z');
+  target.setUTCDate(target.getUTCDate()+days);
+  due.value=target.toISOString().slice(0,10);
+ };
+ host.onchange=event=>{
+  const el=event.target;
+  if(el.dataset.filter){
+   filters[el.dataset.filter]=el.value;
+   if(el.dataset.filter==='projectId')delete filters.task;
+   refresh();
+  }
+  if(el.hasAttribute('data-complete')){
+   const row=visibleRows[Number(el.dataset.complete)];
+   const target=otherProjects().find(p=>p.id===row.projectId)??project;
+   const next=(target.administration?.taches??[]).map(item=>item.id===row.id?{...item,done:el.checked}:item);
+   const ok=target.id===project?.id?persist(next):workspace.saveTasks?.(target.id,next);
+   if(!ok){el.checked=!el.checked;message('Impossible d’enregistrer la tâche.');return;}
+   if(selected?.id===row.id){selected={...selected,done:el.checked};render();}else refresh();
+  }
+ };
+ host.onclick=event=>{
+  const el=event.target.closest('button');
+  if(!el)return;
+  if(el.dataset.sort){
+   const key=el.dataset.sort;
+   direction=sort===key?(direction===-1?1:0):-1;
+   sort=direction?key:null;
+   refresh();
+   host.querySelector('[data-sort="'+key+'"]')?.focus();
+   return;
+  }
+  if(el.hasAttribute('data-new-admin')){selected=page==='pv-seances'?openMeeting({date:today()}):page==='approbations'?{approvalDays:'14'}:{};render();return;}
+  if(el.hasAttribute('data-close-admin')){selected=null;render();return;}
+  if(el.hasAttribute('data-edit')||el.hasAttribute('data-calculation')){
+   const row=visibleRows[Number(el.dataset.edit??el.dataset.calculation)];
+   if(row.projectId!==project?.id){
+    workspace.openProject?.(row.projectId,el.hasAttribute('data-calculation')?safeLink(row.calculation):'#taches/'+encodeURIComponent(row.id));return;
+   }
+   selected=list.find(item=>item.id===row.id);
+   if(page==='pv-seances')selected=openMeeting(selected);
+   render();
+  }
+  if(el.hasAttribute('data-add-participant')||el.hasAttribute('data-add-point')||el.hasAttribute('data-remove-point')){
+   const fields=new FormData(el.form);
+   selected=captureMeeting(fields);
+   if(el.hasAttribute('data-add-participant'))selected.attendance.push({name:'',present:true});
+   if(el.hasAttribute('data-add-point'))selected.points.push({id:uid(),title:'',notes:'',task:false});
+   if(el.hasAttribute('data-remove-point'))selected.points.splice(Number(el.dataset.removePoint),1);
+   render();
+   const focus=el.hasAttribute('data-add-point')?'[name="point-title-'+(selected.points.length-1)+'"]':
+    el.hasAttribute('data-add-participant')?'[name="participant-'+(selected.attendance.length-1)+'"]':'[data-add-point]';
+   host.querySelector(focus)?.focus();
+   return;
+  }
+  if(el.hasAttribute('data-delete-admin')&&confirm('Supprimer cette fiche ?')){
+   if(!persist(list.filter(row=>row.id!==selected.id)))return message('Impossible de supprimer cette fiche.');
+   selected=null;render();
+  }
+  if(el.hasAttribute('data-detach')){
+   const files=selected.attachments.filter((_,index)=>index!==Number(el.dataset.detach));
+   if(!persist(list.map(row=>row.id===selected.id?{...row,attachments:files}:row)))return message('Impossible de retirer cette pièce jointe.');
+   selected={...selected,attachments:files};render();
+  }
+  if(el.hasAttribute('data-download')){
+   const file=selected.attachments[Number(el.dataset.download)];
+   const a=document.createElement('a');
+   a.href=file.data;a.download=file.name;a.click();
+  }
+  if(el.hasAttribute('data-sia-download')){
+   const url=URL.createObjectURL(new Blob([selected.siaReport.html],{type:'text/html;charset=utf-8'}));
+   const link=document.createElement('a');
+   link.href=url;
+   link.download='Note-de-calcul-SIA-261-'+selected.siaReport.validatedAt.slice(0,10)+'.html';
+   link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  if(el.hasAttribute('data-print-pv')){
+   const tasks=readTasks().filter(task=>task.pvId===selected.id);
+   const attendance=participantsOf(selected);
+   const people=attendance.length?table(['Participant','Présence'],attendance.map(person=>[person.name,person.present?'Présent':'Absent'])):'<p>Aucun participant renseigné.</p>';
+   const points=(selected.points??[]).map(point=>'<h3>'+esc(point.title)+'</h3><p>'+esc(point.notes)+'</p>').join('');
+   printReport(project,'PV · '+selected.title,'<p>'+esc(selected.date)+'</p><h2>Participants</h2>'+people+
+    '<h2>Échanges et décisions</h2>'+points+'<h2>Actions</h2><ul>'+
+    tasks.map(task=>'<li>'+esc([task.title,task.owner,task.due,status('taches',task)].filter(Boolean).join(' · '))+'</li>').join('')+'</ul>');
+  }
+ };
+ if(page==='taches'&&!all)selected=list.find(row=>encodeURIComponent(row.id)===location.hash.split('/')[1])??null;
+ render();
+}

@@ -1,0 +1,16 @@
+:root{color:#1c1e21;background:#f3f3f2;font:14px/1.5 system-ui,sans-serif}
+body>header{background:#1c1e21;border-bottom:3px solid #bc1327;padding:.9rem 1.25rem}
+body>header h1{font-size:1.25rem}
+.metre-shell{display:grid;grid-template-columns:minmax(190px,240px) minmax(0,1fr);gap:16px;align-items:start}
+.metre-sidebar{background:#1c1e21;color:white;padding:16px;min-width:0}
+.metre-sidebar h2{margin:0 0 14px}.metre-sidebar h3{margin:15px 0 6px}
+.metre-sidebar label{display:grid;gap:4px;margin:.65rem 0}
+.metre-sidebar input,.metre-sidebar select{min-width:0;width:100%;color:#1c1e21;background:white}
+.metre-sidebar button{display:grid;gap:2px;width:100%;text-align:left;margin:4px 0;color:#fff;background:#292c2f;border-color:#4b4d4f;overflow-wrap:anywhere}
+.metre-sidebar button[aria-current]{background:#492a2e;border-left:3px solid #bc1327}
+.metre-sidebar small{font-weight:400}
+.metre-main{min-width:0}
+.metre-card{background:white;border:1px solid #dcdcdf;padding:14px;margin-bottom:14px}
+.metre-card h2{margin:0 0 8px}.metre-building-total{background:#f3f3f2;font-weight:700}
+.metre-main button[aria-pressed=true],.metre-main button[data-act=export]{background:#bc1327;border-color:#bc1327;color:white}
+@media(max-width:760px){.metre-shell{grid-template-columns:minmax(0,1fr)}}

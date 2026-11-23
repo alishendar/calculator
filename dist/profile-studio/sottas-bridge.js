@@ -1,21 +1,26 @@
-import {sottasConnectedSection} from './connection-models.js';
+import {connectedSection} from './connection-models.js';
 import {geometricSection} from './statics.js';
 
 export function connectProjectLibrary({api,getBank,replace,blank,sync}){
  const parentOrigin=location.origin;
+ const button=document.createElement('button');
+ button.className='primary';
+ button.textContent='Enregistrer dans le projet';
+ button.disabled=true;
  const status=document.createElement('p');
- status.className='muted sottas-profile-save';
+ status.className='muted';
  status.setAttribute('role','status');
- document.querySelector('.canvas-head').after(status);
- let ready=false,saving=false,saveAgain=false,scheduled=false,lastSent=null;
+ const saveRow=document.createElement('div');
+ saveRow.className='sottas-profile-save';
+ saveRow.append(button,status);
+ document.querySelector('.canvas-head').after(saveRow);
+ let ready=false;
  window.addEventListener('message',event=>{
   if(event.source!==window.parent||event.origin!==parentOrigin)return;
   const message=event.data;
   if(message?.type==='sottas-profiles-saved'){
-   status.textContent=message.error||'Enregistrement automatique effectué.';
-   saving=false;
-   if(message.error)lastSent=null;
-   if(saveAgain){saveAgain=false;saveProfile();}
+   status.textContent=message.error||'Profilé enregistré dans le projet.';
+   button.disabled=false;
    return;
   }
   if(message?.type!=='sottas-profiles-load'||ready)return;
@@ -24,12 +29,10 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
   try{
    replace({...getBank(),profiles,activeId});
    ready=true;
-
+   button.disabled=false;
   }catch(error){status.textContent=error.message;}
  });
- function saveProfile(){
-  if(!ready)return;
-  if(saving){saveAgain=true;return;}
+ button.onclick=()=>{
   sync();
   try{
    const profiles=getBank().profiles.map(({id,section})=>{
@@ -39,28 +42,19 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
     let properties=section.sottasSection&&Object.hasOwn(section.sottasSection,'j')?{j:section.sottasSection.j}:null;
     const mode=section.sottasReportMode??(section.sottasUseConnection?section.connectionModel?.mode:'');
     if(mode){
-     const calculated=geometry?sottasConnectedSection({...section,connectionModel:{...section.connectionModel,mode}}):null;
-     const r=calculated&&!calculated.issues.length?calculated:{};
-     properties={...properties,E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
+     if(!geometry)throw Error(section.name+' · importez ou dessinez une section.');
+     const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}});
+     if(r.issues.length)throw Error(section.name+' · '+r.issues.join(' '));
+     properties={...properties,E:section.mechanics?.E,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:mode==='rate'&&r.eta!==1?null:r.Wy,wz:mode==='rate'&&r.eta!==1?null:r.Wz};
      if(['en','mbu'].includes(mode))Object.assign(properties,{iy:null,iz:null,iyz:null,wy:null,wz:null});
     }
     return {id,section,geometry:geometry?{area:geometry.A,mass:geometry.mass}:null,properties};
    });
-   const signature=JSON.stringify(profiles.map(({id,section})=>[id,section]));
-   if(lastSent===signature)return;
-   lastSent=signature;
-   saving=true;
-   status.textContent='Enregistrement automatique en cours.';
+   button.disabled=true;
+   status.textContent='Enregistrement…';
    window.parent.postMessage({type:'sottas-profiles-save',profiles},parentOrigin);
   }catch(error){status.textContent=error.message;}
  };
- const schedule=()=>{
-  if(!ready||scheduled)return;
-  scheduled=true;
-  queueMicrotask(()=>{scheduled=false;saveProfile();});
- };
- document.addEventListener('atelier:save',schedule);
- window.addEventListener('sottas-profile-model-changed',schedule);
  window.parent.postMessage({type:'sottas-profiles-ready'},parentOrigin);
  const main=document.querySelector('main');
  const resize=()=>window.parent.postMessage({type:'sottas-profiles-height',height:Math.ceil(main.getBoundingClientRect().bottom+window.scrollY)+8},parentOrigin);

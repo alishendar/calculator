@@ -1,4 +1,4 @@
-import {mountFacade} from './facade-editor.mjs';
+import {mountFacade} from './facade-editor.mjs?v=stability-2';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
@@ -107,16 +107,18 @@ export function mountCornerGeometry(host,project,old){
  field('angle').oninput=draw;
  viewAngle.oninput=draw;
  draw();
- return ()=>{
+ const read=()=>{
   for(const editor of editors)editor.resize();
   const corner=data();
   cornerGeometry(corner);
   return {corner,width:corner.widthA,height:corner.height,grid:null};
  };
+ read.snapshot=()=>({corner:data(),grid:null});
+ return read;
 }
 
 export function mountCornerCalculation(host,project,save){
- const elements=project.elements.filter(e=>e.corner);
+ const elements=project.elements.filter(e=>e.corner&&!e.geometryDraft);
  let element=elements.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1])??elements[0];
  const studies=structuredClone(project.cornerStudies??{});
  const cases=()=>studies[element.id]??=[];

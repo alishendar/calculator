@@ -25,9 +25,35 @@ function snowDiagram(){
  if(maxY&&scale*maxX<100)note+=' Le schéma est réduit pour conserver la pente très forte.';
  return `<svg class="roof-svg" viewBox="0 0 500 300" role="img" aria-label="Coupe de toiture proportionnelle aux pentes et projections saisies" data-geometry="${esc(JSON.stringify(points))}"><rect width="500" height="300" fill="white"/><path d="${body}" fill="#e0eadf" stroke="#698a75" stroke-linejoin="round"/>${snow}<path d="${path}" fill="none" stroke="#567864" stroke-width="1.5"/><g fill="#4c6d5b" font-size="10">${labels}${dimensions}</g><text x="15" y="20" fill="#89968c" font-size="9">COUPE · MÊME ÉCHELLE HORIZONTALE ET VERTICALE</text></svg><p class="help" style="padding:0 20px 15px">L = ${fmt(state.snowLength,2)} m, perpendiculairement à cette coupe. Géométrie proportionnelle aux pentes et projections ; épaisseur de neige indicative.${note}</p>`;
 }
+function syncSnowSiteAltitude(){
+ const site=window.sottasActions?.snowSite?.();
+ if(!site)return;
+ const altitude=site.override??site.altitude;
+ if(state.altitude!==altitude||state.snowAltitudeProject&&state.snowAltitudeProject!==site.id)state.snowMapOK=false;
+ state.altitude=altitude;
+ state.snowAltitudeProject=site.id;
+}
+function snowSiteAltitudeField(){
+ const site=window.sottasActions?.snowSite?.();
+ const differs=site?.altitude!=null&&state.altitude!=null&&site.altitude!==state.altitude;
+ const control=field('altitude','Altitude géographique du site','m',null,true);
+ if(!site)return control;
+ if(!differs)return control;
+ const project=fmt(site.altitude,2)+' m',snow=fmt(state.altitude,2)+' m';
+ const warning=seisText(
+  'Deux altitudes différentes. Projet : '+project+' · Neige : '+snow+'.',
+  'Zwei unterschiedliche Höhen. Projekt: '+project+' · Schnee: '+snow+'.',
+  'Dos altitudes distintas. Proyecto: '+project+' · Nieve: '+snow+'.',
+  'Two different altitudes. Project: '+project+' · Snow: '+snow+'.'
+ );
+ const reset=seisText('Reprendre l’altitude du projet','Projekthöhe übernehmen','Usar la altitud del proyecto','Use project altitude');
+ return '<div>'+control.replace('<input ','<input aria-describedby="snow-altitude-warning" ')+
+  '<p class="notice error" id="snow-altitude-warning" role="status">'+esc(warning)+'</p>'+
+  '<button type="button" class="secondary" id="snow-reset-altitude">'+esc(reset)+'</button></div>';
+}
 function snow(){
  const two=['two','multi'].includes(state.roof),slope=['single','two','multi','stepped'].includes(state.roof),flat=['flat','stepped','custom'].includes(state.roof);
- return `<div class="grid"><div>${card('01','Localisation et climat','§ 5.2',`<div class="pad">${officialMapLink('neige')}${field('snowInput','Valeur relevée sur la carte SIA','',[['zone','Correction par rapport à l’altitude du site'],['reference','Altitude de référence h₀ directement relevée']])}<div class="fields" style="margin-top:18px">${field('altitude','Altitude géographique du site','m')}${state.snowInput==='reference'?field('snowH0','Altitude de référence h₀ lue','m'):field('correction','Correction de la carte','m',[[-200,'−200 m'],[0,'±0 m'],[200,'+200 m'],[400,'+400 m'],[500,'+500 m']])}${field('exposure','Exposition au vent','',[['1','Normale · Cₑ = 1,0'],['.8','Fortement exposée · Cₑ = 0,8'],['1.2','Protégée · Cₑ = 1,2']])}</div><p class="help">h₀ est l’altitude de référence du modèle climatique, et non une épaisseur de neige. Cₜ = 1,0.</p>${check('snowMapOK','Valeur vérifiée sur la carte SIA actuelle, après contrôle des adaptations locales de 2026.')}</div>`)}
+ return `<div class="grid"><div>${card('01','Localisation et climat','§ 5.2',`<div class="pad">${officialMapLink('neige')}${field('snowInput','Valeur relevée sur la carte SIA','',[['zone','Correction par rapport à l’altitude du site'],['reference','Altitude de référence h₀ directement relevée']])}<div class="fields" style="margin-top:18px">${snowSiteAltitudeField()}${state.snowInput==='reference'?field('snowH0','Altitude de référence h₀ lue','m'):field('correction','Correction de la carte','m',[[-200,'−200 m'],[0,'±0 m'],[200,'+200 m'],[400,'+400 m'],[500,'+500 m']])}${field('exposure','Exposition au vent','',[['1','Normale · Cₑ = 1,0'],['.8','Fortement exposée · Cₑ = 0,8'],['1.2','Protégée · Cₑ = 1,2']])}</div><p class="help">h₀ est l’altitude de référence du modèle climatique, et non une épaisseur de neige. Cₜ = 1,0.</p>${check('snowMapOK','Valeur vérifiée sur la carte SIA actuelle, après contrôle des adaptations locales de 2026.')}</div>`)}
  ${card('02','Forme de toiture et dimensions','FIG. 2–5',`<div class="pad">${field('roof','Situation à étudier','',[['flat','Toiture plate'],['single','Toiture à un pan'],['two','Deux pans · symétriques ou dissymétriques'],['multi','Deux modules voisins · noue / sheds'],['stepped','Toiture basse sous un ouvrage plus élevé'],['custom','Accumulation locale définie par le projet']])}<div class="dimension-guide"><b>Quelles dimensions saisir ?</b><p>Les charges de neige se rapportent à la <strong>projection horizontale</strong>. L est la longueur le long du faîtage ou du décrochement ; r₁ et r₂ sont les distances horizontales entre égout et faîtage. D est la profondeur en plan d’une toiture plate. La hauteur totale du bâtiment n’est pas nécessaire ; seul le décrochement Δh intervient pour une toiture étagée.</p></div><div class="fields">${field('snowLength',state.roof==='stepped'?'Longueur du décrochement L':'Longueur de toiture L','m')}${flat?field('snowDepth',state.roof==='stepped'?'Profondeur de toiture basse D':'Profondeur horizontale D','m'):''}${slope?field('snowRun1',state.roof==='stepped'?'Projection du toit supérieur r₁':'Projection horizontale du versant 1 r₁','m'):''}${two?field('snowRun2','Projection horizontale du versant 2 r₂','m'):''}${slope&&(state.roof!=='stepped'||state.upperRoof!=='flat')?field('pitch',state.roof==='stepped'?'Pente du toit supérieur α₁':'Pente du versant 1 α₁','°'):''}${two?field('pitch2','Pente du versant 2 α₂','°'):''}${state.roof==='stepped'?field('upperRoof','Ouvrage supérieur','',[['pitched','Toit en pente vers la toiture basse'],['flat','Toit plat / ouvrage voisin plus haut']])+field('stepDrop','Décrochement vertical Δh','m'):''}${state.roof==='custom'?field('mu','Coefficient μ de base','')+field('snowPeak','Coefficient μ de pic total','')+field('snowDriftLength','Longueur de la bande triangulaire','m'):''}</div>${slope?check('snowObstruct','Glissement empêché par arrêts de neige ou parapet · μ₁ = 0,8.'):''}${check('snowSpecial','Autres effets locaux à examiner : obstacles, équipements, vent exceptionnel ou situation particulière.')}<p class="help">Δh est la différence de niveau entre le toit bas et le bord du toit ou de l’ouvrage supérieur au droit du décrochement. Les cas uniforme et dissymétriques sont des cas de charge séparés. Pour la toiture basse, la surcharge triangulaire est tronquée à la limite réelle du toit, sans raccourcir sa longueur théorique.</p><div class="actions"><button class="secondary" data-snow-source="28">↗ Figures 2 et 3</button><button class="secondary" data-snow-source="29">↗ Figures 4 et 5</button></div></div>`)}
  </div><div>${card('','Repérage de la toiture','COUPE',snowDiagram())}${card('','Coefficient μ selon la pente','FIG. 2',snowCoefficientChart())}<div id="snow-results"></div></div></div>`;
 }

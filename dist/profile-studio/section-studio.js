@@ -1,5 +1,5 @@
 import {geometricSection} from './statics.js';
-import {sectionModulusY,connectedSection,profileThumbnail} from './connection-models.js';
+import {connectedSection,profileThumbnail} from './connection-models.js';
 import {materialGrade,MATERIAL_GRADES} from './material-grades.js';
 import {sectionDimensions} from './section-dimensions.js';
 import {mbuCalculationHtml,bindMbuWorksheetControls} from './mbu-worksheet-view.js';
@@ -7,15 +7,7 @@ export function initSectionStudio({getBank,api,persist,bankOps}){
 const q=s=>document.querySelector(s),e=api.escape,f=v=>api.format(v,2),workspace=q('.workspace');document.body.classList.add('section-studio');
 const sottas=document.body.classList.contains('sottas-embedded');
 const grades=Object.entries(MATERIAL_GRADES).filter(([,g])=>!sottas||g.family==='aluminium');
-const top=document.createElement('div');top.className='section-studio-top';top.innerHTML='<button id="studioImportDXF" class="primary">＋ Importer les coques DXF</button><label>Modèle de connexion<select id="studioMethod"><option value="rigid">Rigide</option><option value="rate">Taux de rigidité</option><option value="en">EN 14024 · charge uniforme</option><option value="mbu">MBU · charge sinusoïdale</option></select></label>';q('.canvas-head').after(top);q('#studioImportDXF').onclick=()=>q('#dxfInput').click();function selectModel(mode){
- api.update(state=>{
-  state.connectionModel??={};
-  state.connectionModel.mode=mode;
-  if(sottas)state.sottasReportMode=mode;
- });
- if(sottas)window.dispatchEvent(new Event('sottas-profile-model-changed'));
-}
-q('#studioMethod').onchange=ev=>selectModel(ev.target.value);
+const top=document.createElement('div');top.className='section-studio-top';top.innerHTML='<button id="studioImportDXF" class="primary">＋ Importer les coques DXF</button><label>Modèle de connexion<select id="studioMethod"><option value="rigid">Rigide</option><option value="rate">Taux de rigidité</option><option value="en">EN 14024 · charge uniforme</option><option value="mbu">MBU · charge sinusoïdale</option></select></label>';q('.canvas-head').after(top);q('#studioImportDXF').onclick=()=>q('#dxfInput').click();q('#studioMethod').onchange=ev=>api.update(s=>{s.connectionModel??={};s.connectionModel.mode=ev.target.value;});
 const shells=document.createElement('section');shells.id='studioShells';shells.className='studio-shells';q('.canvas-footer').after(shells);
 
 const comparison=document.createElement('section');comparison.className='sottas-comparison';
@@ -24,15 +16,10 @@ let keepParameters=false;
 const technical=document.createElement('details');technical.className='studio-technical';technical.innerHTML='<summary>Isolateur et paramètres de la liaison</summary>';workspace.append(technical);technical.append(q('.right'));
 const gap=document.createElement('p');gap.className='studio-gap';technical.before(gap);
 const table=document.createElement('section');table.className='studio-section-values';workspace.append(table);
-if(sottas){
- const shearReview=document.createElement('section');shearReview.id='dxf-shear-review';shearReview.className='sottas-comparison';shearReview.hidden=true;
- const style=document.createElement('style');
- style.textContent='.dxf-shear-overlay{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}.dxf-shear-overlay svg{width:min(100%,260px);height:300px;background:#f4f7f8}.dxf-shear-overlay span{display:inline-block;width:1em;height:.65em}.shear-y{background:#09869c}.shear-z{background:#a54b19}';
- document.head.append(style);
- technical.after(parameters,shearReview,comparison);top.querySelector('label').hidden=true;technical.querySelector('summary').textContent='Géométrie détaillée et exports';}
+if(sottas){technical.after(parameters,comparison);top.querySelector('label').hidden=true;technical.querySelector('summary').textContent='Géométrie détaillée et exports';}
 const coords=document.createElement('details');coords.className='studio-coordinates';coords.innerHTML='<summary>Modifier le contour sélectionné · sommets et coordonnées</summary>';coords.append(q('.editor-bottom'));workspace.append(coords);
 const values=r=>r.errors?.length?'<p class="notice">'+r.errors.map(e).join('<br>')+'</p>':`<table class="verification-table"><tr>${['A (mm²)','Iy (mm⁴)','Iz (mm⁴)','Wy (mm³)','Wz (mm³)','Masse (kg/m)'].map(v=>'<th>'+v+'</th>').join('')}</tr><tr>${['A','Iy','Iz','Wy','Wz','mass'].map(k=>'<td>'+f(r[k])+'</td>').join('')}</tr></table>`;
-function render(){const s=api.getSection(),dimensions=sectionDimensions(s);gap.textContent=dimensions.bounds?`Encombrement global : ${f(dimensions.width)} × ${f(dimensions.height)} mm · Espace entre coques : ${dimensions.gap?f(dimensions.gap.value)+' mm (axe '+dimensions.gap.axis+')':'à définir par les contours et leur affectation'}`:'';q('#studioMethod').value=(sottas?s.sottasReportMode:null)||s.connectionModel?.mode||'rigid';const solids=s.zones.filter(z=>!z.hole);shells.innerHTML=solids.length?solids.map((z,i)=>{const spec=z.materialSpec||(!sottas?s.materialSpec:null)||{grade:sottas?'':'6060T6',form:'EP',thickness:2},r=geometricSection(s.zones.filter(v=>v.id===z.id||v.parent===z.id),s.materials);return `<article class="studio-shell" data-studio-shell="${e(z.id)}"><h2>Coque ${i+1} · ${e(z.name)}</h2><div class="frame-fields"><label>Matière<select data-shell-grade>${sottas?'<option value="">Choisir un alliage</option>':''}${grades.map(([k,g])=>`<option value="${k}" ${k===spec.grade?'selected':''}>${e(g.name)}</option>`).join('')}</select></label><label>Coque<select data-shell-role><option value="unassigned">À affecter</option><option value="inner" ${z.shell==='inner'?'selected':''}>Intérieure</option><option value="outer" ${z.shell==='outer'?'selected':''}>Extérieure</option></select></label>${sottas?'':`<label>Forme de produit<input data-shell-form value="${e(spec.form)}" placeholder="EP, ET, DT, rolled, hollow"></label><label>Épaisseur (mm)<input data-shell-thickness type="number" step="any" value="${spec.thickness}"></label>`}</div><h3>Valeurs calculées · cavités déduites</h3>${values(r)}</article>`;}).join(''):`<article class="studio-shell"><h2>Section sans contours</h2><p>Importez les coques DXF ou renseignez les propriétés d’un profilé de bibliothèque.</p>${s.manual?values(connectedSection(s)):''}</article>`;
+function render(){const s=api.getSection(),dimensions=sectionDimensions(s);gap.textContent=dimensions.bounds?`Encombrement global : ${f(dimensions.width)} × ${f(dimensions.height)} mm · Espace entre coques : ${dimensions.gap?f(dimensions.gap.value)+' mm (axe '+dimensions.gap.axis+')':'à définir par les contours et leur affectation'}`:'';q('#studioMethod').value=s.connectionModel?.mode||'rigid';const solids=s.zones.filter(z=>!z.hole);shells.innerHTML=solids.length?solids.map((z,i)=>{const spec=z.materialSpec||(!sottas?s.materialSpec:null)||{grade:sottas?'':'6060T6',form:'EP',thickness:2},r=geometricSection(s.zones.filter(v=>v.id===z.id||v.parent===z.id),s.materials);return `<article class="studio-shell" data-studio-shell="${e(z.id)}"><h2>Coque ${i+1} · ${e(z.name)}</h2><div class="frame-fields"><label>Matière<select data-shell-grade>${sottas?'<option value="">Choisir un alliage</option>':''}${grades.map(([k,g])=>`<option value="${k}" ${k===spec.grade?'selected':''}>${e(g.name)}</option>`).join('')}</select></label><label>Coque<select data-shell-role><option value="unassigned">À affecter</option><option value="inner" ${z.shell==='inner'?'selected':''}>Intérieure</option><option value="outer" ${z.shell==='outer'?'selected':''}>Extérieure</option></select></label>${sottas?'':`<label>Forme de produit<input data-shell-form value="${e(spec.form)}" placeholder="EP, ET, DT, rolled, hollow"></label><label>Épaisseur (mm)<input data-shell-thickness type="number" step="any" value="${spec.thickness}"></label>`}</div><h3>Valeurs calculées · cavités déduites</h3>${values(r)}</article>`;}).join(''):`<article class="studio-shell"><h2>Section sans contours</h2><p>Importez les coques DXF ou renseignez les propriétés d’un profilé de bibliothèque.</p>${s.manual?values(connectedSection(s)):''}</article>`;
 for(const card of shells.querySelectorAll('[data-studio-shell]')){const id=card.dataset.studioShell;card.querySelector('[data-shell-role]').onchange=ev=>api.update(state=>{state.zones.find(z=>z.id===id).shell=ev.target.value;});const apply=()=>{
  const grade=card.querySelector('[data-shell-grade]').value;
  if(sottas){
@@ -70,9 +57,7 @@ if(comparison.isConnected){
  parameters.innerHTML='<h2>Paramètres de calcul</h2><div class="frame-fields">'+
   numeric('mechanics','E','Module E commun (MPa)',m.E??70000,1)+
   numeric('mechanics','L','Portée de comparaison (mm) · EN 14024 et MBU',m.L??3000,1)+
-  numeric('sottasSection','j','Constante de torsion J (mm⁴) · valeur documentée',s.sottasSection?.j,0)+
-  numeric('sottasSection','Avy','Aire de cisaillement Avy (mm²)',s.sottasSection?.Avy,0)+
-  numeric('sottasSection','Avz','Aire de cisaillement Avz (mm²)',s.sottasSection?.Avz,0)+'</div>'+
+  numeric('sottasSection','j','Constante de torsion J (mm⁴) · valeur documentée',s.sottasSection?.j,0)+'</div>'+
   '<div class="sottas-comparison-grid"><article><h3>Rigide</h3><p>Liaison complète. Le calcul utilise la géométrie des coques.</p></article>'+
   '<article><h3>Rigidité à choix</h3>'+numeric('connectionModel','eta','Taux de rigidité (0 à 1)',model.eta,0,1)+'</article>'+
   '<article><h3>EN 14024</h3><label>Type de liaison<select data-group="mechanics" data-param="type" aria-describedby="en-type-help">'+
@@ -102,18 +87,19 @@ if(comparison.isConnected){
   let r;
   try{r=connectedSection({...s,connectionModel:{...s.connectionModel,mode}});}catch(error){r={issues:[error.message]};}
 
-  const comparable=['rigid','rate','en','mbu'].includes(mode);
-  const yExtreme=comparable&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
-  const indicativeValues={Wy:sectionModulusY(r),Wz:yExtreme>0?r.Iz/yExtreme:null};
+  const partial=mode==='rate'&&r.eta!==1;
+  const zExtreme=partial&&r.bounds?Math.max(r.bounds.zmax-r.cz,r.cz-r.bounds.zmin):null;
+  const yExtreme=partial&&r.bounds?Math.max(r.bounds.ymax-r.cy,r.cy-r.bounds.ymin):null;
+  const indicativeValues={Wy:zExtreme>0?r.Iy/zExtreme:null,Wz:yExtreme>0?r.Iz/yExtreme:null};
   return '<article class="sottas-model-card"><h3 id="sottas-model-'+mode+'">'+title+'</h3><button type="button" data-sottas-model="'+mode+'" aria-labelledby="sottas-model-'+mode+'" aria-pressed="'+(selected===mode)+'"></button>'+(r.issues?.length?'<p>'+r.issues.map(e).join('<br>')+'</p>':'<dl>'+props.map(([key,label])=>{
-   const indicative=comparable&&Object.hasOwn(indicativeValues,key);
-   return '<div><dt>'+(indicative?key+' comparatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
-  }).join('')+'</dl>'+(r.invalidWy?'<p class="notice">Wy de la feuille MBU à vérifier. La valeur brute reste visible dans le détail MBU.</p>':''))+'</article>';
+   const indicative=partial&&Object.hasOwn(indicativeValues,key);
+   return '<div><dt>'+(indicative?key+' indicatif (mm³)':label)+'</dt><dd>'+f(indicative?indicativeValues[key]:r[key])+'</dd></div>';
+  }).join('')+'</dl>'+(partial?'<p>Wy et Wz indicatifs = inertie effective divisée par la distance à la fibre extrême la plus éloignée, pour chaque axe. Valeurs de comparaison, exclues du contrôle des contraintes.</p>':''))+'</article>';
  }).join('')+'</div>';
-comparison.insertAdjacentHTML('beforeend','<p class="muted">Wy et Wz comparatifs = inertie du modèle divisée par la distance à la fibre extrême de la section géométrique. Ces valeurs servent à comparer les rigidités. En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
+comparison.insertAdjacentHTML('beforeend','<p class="muted">En EN 14024 et MBU, la fiche enregistre la méthode et ses paramètres. SOTTAS recalcule les inerties avec la longueur de chaque barre de la façade. La portée ci-dessus sert à la comparaison.</p>');
  for(const card of comparison.querySelectorAll('[data-sottas-model]'))card.onclick=()=>{
   const mode=card.dataset.sottasModel;
-  selectModel(mode);
+  api.update(state=>{state.sottasReportMode=mode===selected?'':mode;});
   comparison.querySelector('[data-sottas-model="'+mode+'"]')?.focus({preventScroll:true});
  };
  const mbuDetails=document.createElement('details');

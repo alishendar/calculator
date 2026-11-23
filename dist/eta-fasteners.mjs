@@ -102,8 +102,9 @@ export function etaPresets(route,screwType,diameter){
   return {diameters:sizes,holes,thickness:[rivetThickness,rivetThickness]};
  }
  if(route==='vis-tole'&&screwType==='Autoforeuse'){
-  return {diameters:[4.8],holes:[],thickness:[ejotI,ejotII]};
+  return {diameters:[4.2,4.8,4.9,5.5,6,6.3,6.5,6.8],holes:[],thickness:Number(diameter)===4.8?[ejotI,ejotII]:[]};
  }
+ if(route==='vis-tole')return {diameters:[6,6.3,6.5,8],holes:[],thickness:[]};
  return {diameters:[],holes:[],thickness:[]};
 }
 
@@ -132,4 +133,17 @@ export function etaSuggestions(route,data,points,geometry){
  if(!ejotV[i]?.[j]||!ejotN[i]?.[j])return [];
  return [{product:'JT2-3-4,8×L',page:21,annex:8,t1,t2,v:ejotV[i][j],n:ejotN[i][j],
   note:'Sans rondelle. Vérifier la longueur, la pose et les distances minimales selon l’ETA.'}];
+}
+
+export function etaReferenceTables(route,diameter){
+ if(route==='assemblages-rives'){
+  const matching=rivetTables.filter(table=>table.diameter===Number(diameter));
+  return (matching.length?matching:rivetTables).map(table=>({
+   ...table,axisI:rivetThickness,axisII:rivetThickness
+  }));
+ }
+ if(route==='vis-tole')return [{
+  annex:8,page:21,products:['JT2-3-4,8xL'],axisI:ejotI,axisII:ejotII,v:ejotV,n:ejotN
+ }];
+ return [];
 }

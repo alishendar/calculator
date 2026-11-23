@@ -9,3 +9,7 @@
 @media(max-width:760px){.seismic-layout{grid-template-columns:1fr}.seismic-preview{width:min(100%,330px)}}
 
 .sottas-host-menu #studyNav,.study-shell.sottas-host-menu>header{display:none}.study-shell.sottas-host-menu>header,.study-shell.sottas-host-menu>main{margin-left:0}
+.sottas-host-menu #study-wind>.intro,
+.sottas-host-menu #windTransfer,
+.sottas-host-menu #siaWindFrame,
+.sottas-host-menu #projectActionTransfer>:not(.seismic-layout){display:none}

@@ -1,0 +1,41 @@
+.sandwich-panel fieldset,.sandwich-panel details{margin:12px 0;padding:10px 12px;border:1px solid var(--line);min-width:0}
+.sandwich-panel summary{cursor:pointer}
+.sandwich-panel .sandwich-check{width:auto;min-width:0;margin-inline-end:6px}
+.thermal-geometry svg{display:block;width:100%;max-height:480px}
+.thermal-workspace .report-table{overflow-x:auto}
+.thermal-workspace table{width:100%;border-collapse:collapse;margin:10px 0}
+.thermal-workspace :is(td,th){padding:7px;text-align:left;border-bottom:1px solid var(--line)}
+.thermal-workspace [data-thermal-row] :is(input,select){min-width:110px}
+.implementation-embed iframe{height:max(730px,calc(100dvh - 190px))}
+.thermal-interactive svg{display:block;width:100%;max-height:400px;margin:12px auto}
+.thermal-shape{cursor:pointer;stroke:#874d15;fill:#edc685;stroke-width:.8}
+.thermal-shape[data-state=filled]{fill:#88bb98;stroke:#20593b}
+.thermal-edge,.thermal-edge[data-state=filled]{fill:none;stroke-width:3;stroke-dasharray:5 3;pointer-events:stroke}
+.thermal-shape:is(:focus,:hover){stroke:#173c73;stroke-width:3;outline:none}
+.thermal-selected{background:#e8f1fb}
+.thermal-workspace [data-thermal-attachments]{margin-top:6px}
+.thermal-workspace [data-thermal-attachments] figure{max-width:200px}
+[data-corner-geometry] input[type=checkbox]{width:auto;margin:0 3px 0 0}[data-corner-geometry] .corner-dimensions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.element-form-section{padding:16px 0;border-top:1px solid var(--line);margin-top:12px}.element-form-section>h3{margin:0 0 12px}.element-form-section>.form-grid:empty{display:none}
+#geometry-page .corner-faces{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));column-gap:22px;row-gap:10px;align-items:start;grid-template-rows:auto 1fr}
+#geometry-page .corner-face,#geometry-page .corner-face>[data-facade-grid],#geometry-page .corner-face .facade-editor{display:contents}
+#geometry-page .corner-face .facade-settings{grid-column:1;min-width:0}
+#geometry-page .corner-face[data-corner-face="A"] .facade-settings{grid-row:1}
+#geometry-page .corner-face[data-corner-face="B"] .facade-settings{grid-row:2}
+#geometry-page .corner-face .facade-visualization{grid-row:1/span 2;min-width:0}
+#geometry-page .corner-face[data-corner-face="A"] .facade-visualization{grid-column:2}
+#geometry-page .corner-face[data-corner-face="B"] .facade-visualization{grid-column:3}
+@media(max-width:980px){#geometry-page .corner-faces{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto}
+#geometry-page .corner-face[data-corner-face] .facade-settings{grid-column:1/-1}
+#geometry-page .corner-face[data-corner-face="A"] .facade-settings{grid-row:2}
+#geometry-page .corner-face[data-corner-face="B"] .facade-settings{grid-row:3}
+#geometry-page .corner-face[data-corner-face] .facade-visualization{grid-row:1}
+#geometry-page .corner-face[data-corner-face="A"] .facade-visualization{grid-column:1}
+#geometry-page .corner-face[data-corner-face="B"] .facade-visualization{grid-column:2}
+[data-corner-geometry] .corner-dimensions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){#geometry-page .corner-faces{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,auto)}
+#geometry-page .corner-face[data-corner-face] .facade-visualization{grid-column:1}
+#geometry-page .corner-face[data-corner-face="B"] .facade-visualization{grid-row:2}
+#geometry-page .corner-face[data-corner-face="A"] .facade-settings{grid-row:3}
+#geometry-page .corner-face[data-corner-face="B"] .facade-settings{grid-row:4}}
+@media(max-width:460px){[data-corner-geometry] .corner-dimensions{grid-template-columns:1fr}}

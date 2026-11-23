@@ -53,26 +53,99 @@ function fitLoadSummary(){
 }
 
 const actionReportModule=new URL('../facade-report.mjs',document.currentScript.src);
-const actionOpeningModule=new URL('../report-opening.mjs',document.currentScript.src);
-
-function printPreparedActionReport(){
- const summary=state.tab==='summary';
- const all=summary&&printAllLoads;
- const columns=[...document.querySelectorAll('.summary-print-sheet .summary-column')];
- const source=$('action-print')?.innerHTML||$('app')?.innerHTML||'';
- const details=$('all-load-reports')?.innerHTML??'';
- const title=summary?(all?'Actions SIA 261 · Note de calcul':'Résumé des charges'):'Actions SIA 261 · '+({wind:'Vent',snow:'Neige',dead:'Poids propre',use:'Exploitation',seismic:'Séisme',railing:'Garde-corps'}[state.tab]??state.tab);
- const contents=document.createElement('template');
- contents.innerHTML=(summary&&columns.length?columns.map(el=>'<section>'+el.innerHTML+'</section>').join(''):source)+(all?details:'');
- contents.content.querySelectorAll('button,script,dialog,.summary-print-heading,details:has(> summary:empty)').forEach(el=>el.remove());
- for(const field of contents.content.querySelectorAll('input,select,textarea')){
-  const val=field.type==='checkbox'?(field.checked?'✓':'—'):field.tagName==='SELECT'?field.selectedOptions[0]?.textContent:field.value;
-  field.replaceWith(document.createTextNode(val||'—'));
+const actionPlausibilityModule=new URL('../plausibility.mjs',document.currentScript.src);
+function actionReportTitle(tab,full){
+ if(full)return 'Actions SIA 261 · Note de calcul';
+ return tab==='summary'?'Résumé des charges':'Actions SIA 261 · '+
+  ({wind:'Vent',snow:'Neige',dead:'Poids propre',use:'Exploitation',seismic:'Séisme',railing:'Garde-corps'}[tab]??tab);
+}
+function actionReportBody(tab,full=false){
+ syncSnowSiteAltitude();
+ const draft=document.createElement('template');
+ if(tab==='summary')draft.innerHTML=loadSummary()+(full?allLoadReports():'');
+ else if(tab==='wind'||tab==='snow')draft.innerHTML=$('action-print')?.innerHTML??'';
+ else draft.innerHTML=$('app')?.innerHTML??'';
+ draft.content.querySelectorAll('button,script,dialog,.summary-print-heading,.site-field-help').forEach(node=>node.remove());
+ for(const field of draft.content.querySelectorAll('input,select,textarea')){
+  const value=field.type==='checkbox'?(field.checked?'Oui':'Non'):
+   field.tagName==='SELECT'?field.selectedOptions[0]?.textContent:field.value;
+  field.replaceWith(document.createTextNode(value||'—'));
  }
- contents.content.querySelectorAll('details').forEach(el=>{el.open=true;});
- if(!contents.content.querySelector('h2'))contents.innerHTML='<h2>'+esc(title)+'</h2>'+contents.innerHTML;
- Promise.all([import(actionReportModule.href),import(actionOpeningModule.href)]).then(([{printReport},{localReportContext}])=>{
-  const {project}=localReportContext();
-  printReport(project,title,contents.innerHTML,{showMeta:false});
- }).catch(error=>alert('Impression interrompue. '+error.message));
+ for(const header of draft.content.querySelectorAll('.action-report-header h1')){
+  const sheet=header.closest('.print-sheet')??header.parentElement;
+  for(const current of sheet.querySelectorAll('h2,h3')){
+   const nested=document.createElement(current.tagName==='H2'?'h3':'h4');
+   nested.innerHTML=current.innerHTML;
+   current.replaceWith(nested);
+  }
+  const heading=document.createElement('h2');
+  heading.textContent=header.textContent;
+  header.replaceWith(heading);
+ }
+ draft.content.querySelectorAll('details').forEach(node=>{node.open=true;});
+ if(!draft.content.querySelector('h2'))draft.innerHTML='<h2>'+esc(actionReportTitle(tab,full))+'</h2>'+draft.innerHTML;
+ return draft.innerHTML;
+}
+function actionProject(){
+ return window.sottasActions?.reportProject?.()??{
+  ...state.projectInfo,author:[state.projectInfo?.firstName,state.projectInfo?.lastName].filter(Boolean).join(' '),buildingType:state.building
+ };
+}
+async function printPreparedActionReport(full=false){
+ try{
+  preparePrint();
+  const tab=state.tab, title=actionReportTitle(tab,full),project=actionProject();
+  const body=actionReportBody(tab,full);
+  const {printReport}=await import(actionReportModule.href);
+  printReport(project,title,body,{showMeta:false,showTitle:false});
+ }catch(error){toast('Impression interrompue. '+error.message);}
+}
+
+async function mountActionsReview(host){
+ try{
+  const {fingerprint,plausibilityMarkup,savePlausibility,validationFor}=await import(actionPlausibilityModule.href);
+  if(!host.isConnected)return;
+  const project=actionProject();
+  if(!project.id){host.textContent='Sélectionne un projet pour valider et enregistrer cette note.';return;}
+  const title=actionReportTitle('summary',true);
+  const body=actionReportBody('summary',true);
+  const {tab,preferences,projectInfo,points,project:workspaceName,...inputs}=state;
+  const context={id:'actions-sia',project:project.id,tool:'Actions SIA',label:title,href:'#actions/plausibilite',signature:fingerprint({
+   inputs,actions:project.actions,uses:project.uses,revision:project.revision,site:window.sottasActions?.snowSite?.()
+  })};
+  const validation=validationFor(context);
+  host.innerHTML=plausibilityMarkup(context)+(validation?
+   '<div class="actions"><button type="button" class="primary" data-sia-archive>Enregistrer le rapport dans les approbations</button>'+
+   '<button type="button" class="secondary" data-sia-print>Imprimer / PDF</button></div><p data-sia-status role="status"></p>':'');
+  host.querySelector('[data-plausibility]').onsubmit=event=>{
+   event.preventDefault();
+   const error=savePlausibility(context,event.currentTarget);
+   if(error)event.currentTarget.querySelector('[role=status]').textContent=error;
+   else render();
+  };
+  if(!validation)return;
+  const report=async()=>{
+   const {reportDocument}=await import(actionReportModule.href);
+   const status='<section><h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(validation.date).toLocaleDateString('fr-CH'))+'.</p></section>';
+   return reportDocument(project,title,body+status,{showMeta:false,showTitle:false});
+  };
+  const message=host.querySelector('[data-sia-status]');
+  host.querySelector('[data-sia-archive]').onclick=async event=>{
+   const button=event.currentTarget;
+   button.disabled=true;
+   try{
+    const html=await report();
+    if(!host.isConnected)return;
+    message.textContent=window.sottasActions?.saveSiaReport?.({projectId:project.id,title,signature:context.signature,validation,html})?
+     'Rapport enregistré dans le suivi des approbations.':'Impossible d’enregistrer le rapport.';
+   }catch(error){message.textContent=error.message;}
+   finally{button.disabled=false;}
+  };
+  host.querySelector('[data-sia-print]').onclick=async()=>{
+   try{
+    const {printReportDocument}=await import(actionReportModule.href);
+    printReportDocument(title,await report());
+   }catch(error){message.textContent=error.message;}
+  };
+ }catch(error){if(host.isConnected)host.textContent='Impossible de charger la validation. '+error.message;}
 }

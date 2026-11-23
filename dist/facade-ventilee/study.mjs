@@ -9,7 +9,7 @@ const option=(v,text,current)=>'<option value="'+esc(v)+'"'+(String(v)===String(
 const field=(id,label,value,unit='',type='number')=>'<label>'+label+(unit?' · '+unit:'')+'<input id="'+id+'" type="'+type+'"'+(type==='number'?' min="0" step="any"':' maxlength="500" data-no-translate')+' value="'+esc(value)+'"></label>';
 const select=(id,label,opts,current)=>'<label>'+label+'<select id="'+id+'">'+opts.map(([v,t])=>option(v,t,current)).join('')+'</select></label>';
 const currentPressure=()=>Number($('w').value),key=r=>JSON.stringify([r.zone,r.case,r.angle,r.ce,r.ci,r.p]);
-function save(mark=true){if(mark)state.active=true;try{localStorage.setItem(sottasStorageKey,JSON.stringify(state));}catch{} $('printReport').innerHTML='';}
+function save(mark=true){if(mark)state.active=true;try{localStorage.setItem(sottasStorageKey,JSON.stringify(state));}catch{} $('printReport').innerHTML='';window.TrameApp?.syncAttestation();}
 function applyLanguage(){window.TrameI18n?.apply();}
 function weight(){const p=productFor(data,state),mass=massFor(data,state),families=[...new Set(data.products.map(p=>p.name))],family=p?.name||'SP 27/111',variants=data.products.filter(p=>p.name===family),model=window.TrameApp.getState()?.v,actual=model?(model.gu==='kg'?model.g:model.g*1000/GRAVITY):null;
  $('weightContent').innerHTML='<div class="studyGrid"><section class="studyCard"><h2>Définir le revêtement</h2>'+select('claddingMode','Origine de la masse',[['bank','Banque de fiches techniques'],['custom','Revêtement personnalisé']],state.mode)+(state.mode==='bank'?select('claddingFamily','Profil',families.map(x=>[x,x]),family)+select('claddingProduct','Matériau · épaisseur · finition',variants.map(p=>[p.id,p.material+' · '+n(p.thickness,2)+' mm · '+p.finish+' · '+n(p.mass,2)+' kg/m²']),p?.id):field('customCladdingName','Nom du revêtement',state.customName,'','text')+field('customCladdingMass','Masse surfacique',state.customMass,'kg/m²'))+'<button id="applyCladdingMass" class="primary">Appliquer le poids à l’ossature</button><p class="studyFoot">La masse est transférée sans facteur de charge. Les facteurs ELU et ELS restent ceux de l’ossature.</p></section><section class="studyCard"><h2>Poids du revêtement</h2><div class="studyValue">'+(mass===null?'—':n(mass,2))+' <small>kg/m²</small></div><p>'+(mass===null?'Masse indisponible.':n(mass*GRAVITY/1000,4)+' kN/m² · g = m × 9,80665 / 1000')+'</p><div class="studyNotice">Masse actuellement utilisée dans l’ossature : <b>'+(actual===null?'—':n(actual,2))+' kg/m²</b></div>'+(state.mode==='bank'&&p?'<img class="claddingImage" src="'+esc(p.image)+'" alt="Profil du revêtement"><p><b data-no-translate>'+esc(p.name)+' · '+esc(p.material)+'</b><br>'+n(p.thickness,2)+' mm · '+esc(p.finish)+'</p><a href="data/'+esc(p.source)+'#page='+p.page+'" target="_blank" rel="noopener">Ouvrir la fiche technique</a><p class="studyFoot">Source : '+esc(p.source)+' · page '+p.page+'</p><div class="studyNotice">'+(p.tableId?'Tableau de charges disponible pour cette variante.':'Masse documentée ; tableau de charges non fourni pour cette variante.')+'</div>':'<p>Le poids seul ne définit pas la résistance du revêtement.</p>')+'<p class="studyFoot">'+data.products.length+' variantes documentées. Les masses perforées proviennent des fiches statiques correspondantes.</p></section></div>';
@@ -62,8 +62,22 @@ function bindSeismicChoices(){
   window.TrameApp.setActions({seismic:{id:action.id,label:action.name,force:Number(action.value),sign:Number(sign.value)}});
  };
 }
+function projectWindActions(){
+ return (projectActions??[]).filter(a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly&&Number.isFinite(Number(a.value))&&Number(a.value)!==0);
+}
+function applyProjectWind(id){
+ const action=projectWindActions().find(a=>a.id===id);
+ if(!action)return;
+ const value=Number(action.value),direction=value<0?'suction':'pressure';
+ state.sottasWindKey=action.id;
+ state.appliedWind={value:Math.abs(value),wind:direction,label:action.name+' · '+n(value)+' kN/m² (Actions SIA du projet)'};
+ save();
+ window.TrameApp.setActions({pressure:Math.abs(value),wind:direction,seismic:null});
+ projectActionChoices();
+ if(sottasElement&&window.parent!==window)window.parent.postMessage({type:'sottas-ventile-wind',id},sottasOrigin);
+}
 function projectActionChoices(){
- const wind=(projectActions??[]).filter(a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly&&Number.isFinite(Number(a.value))&&Number(a.value)!==0);
+ const wind=projectWindActions();
  const groups=new Map();
  for(const action of wind){
   const zone=action.zone||action.name.split(' · ')[1]||action.name;
@@ -84,15 +98,8 @@ function projectActionChoices(){
   '<p>Le poids propre du revêtement se définit dans l’onglet Poids propre.</p>';
  bindSeismicChoices();
  $('projectActionTransfer').querySelectorAll('[data-project-wind]').forEach(button=>button.onclick=()=>{
-  const action=wind.find(a=>a.id===button.dataset.projectWind);
-  if(!action)return;
-  const value=Number(action.value),direction=value<0?'suction':'pressure';
-  state.sottasWindKey=action.id;
-  state.appliedWind={value:Math.abs(value),wind:direction,label:action.name+' · '+n(value)+' kN/m² (Actions SIA du projet)'};
-  save();
-  window.TrameApp.setActions({pressure:Math.abs(value),wind:direction,seismic:null});
-  projectActionChoices();
-  [...$('projectActionTransfer').querySelectorAll('[data-project-wind]')].find(el=>el.dataset.projectWind===action.id)?.focus();
+  applyProjectWind(button.dataset.projectWind);
+  [...$('projectActionTransfer').querySelectorAll('[data-project-wind]')].find(el=>el.dataset.projectWind===button.dataset.projectWind)?.focus();
  });
 }
 function windTransfer(){if(sottasElement&&window.parent!==window)projectActionChoices();const choices=windRows.filter(r=>Number.isFinite(r.p)),pressure=choices.filter(r=>r.p>0),suction=choices.filter(r=>r.p<0),label=r=>'Zone '+r.zone+' · φ '+n(r.angle,1)+'° · '+n(r.p)+' kN/m² · '+r.case;
@@ -119,13 +126,15 @@ export async function initStudy(){try{const response=await fetch('data/cladding.
    projectActions=event.data.actions;
    if(['fr','de','en','es'].includes(event.data.language))window.TrameI18n?.setLanguage(event.data.language);
    render();
+   window.parent.postMessage({type:'sottas-ventile-wind',id:state.sottasWindKey},sottasOrigin);
   });
   document.body.classList.add('sottas-embedded');
   if(new URLSearchParams(location.search).get('sottasMenu')==='1'){
    document.body.classList.add('sottas-host-menu');
    window.addEventListener('message',event=>{
-    if(event.origin!==sottasOrigin||event.source!==window.parent||event.data?.type!=='sottas-study-tab')return;
-    if(['wind','weight','cladding','frame'].includes(event.data.tab))show(event.data.tab);
+    if(event.origin!==sottasOrigin||event.source!==window.parent)return;
+    if(event.data?.type==='sottas-study-tab'&&['wind','weight','cladding','frame'].includes(event.data.tab))show(event.data.tab);
+    if(event.data?.type==='sottas-apply-project-wind')applyProjectWind(event.data.id);
    });
   }
   const reportHeight=()=>{

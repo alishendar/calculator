@@ -38,7 +38,7 @@ function factorReference(){
    '<p>Les situations accidentelles, sismiques et de fatigue nécessitent des coefficients définis pour l’étude.</p>'+
    '<p><a href="https://shop.sia.ch/collection%20des%20normes/architecte/260_2013_f/F/Product" target="_blank" rel="noopener">Consulter la référence SIA 260:2013</a></p></section>';
  }
-export function combinationGrid(rows,cases,{other=false}={}){
+export function combinationGrid(rows,cases,{other=false,elsLimit}={}){
   const families=['Poids propre','Vent','Garde-corps','Ponctuelles','Température','Séisme','Neige','Exploitation','Autres'];
   const family=a=>a.id==='G'||a.family==='Permanente'?'Poids propre':families.includes(a.family)?a.family:
    /température/i.test(a.name)?'Température':a.unit==='kN'?'Ponctuelles':'Autres';
@@ -53,11 +53,12 @@ export function combinationGrid(rows,cases,{other=false}={}){
     ? '<small style="display:block" title="Coefficient de combinaison à justifier selon le projet">ψ à justifier</small>':'';
   };
   return '<p>Coefficients signés appliqués aux actions caractéristiques. Sélectionne les actions dans Actions SIA pour activer leurs coefficients.</p>'+
-   button('+ Cas de charge','data-add-case="ELU"')+
-   '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
+   button('+ Cas de charge','data-add-case="ELU"')+(elsLimit?button('+ Cas ELS','data-add-els'):'')+
+   '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th>'+(elsLimit?'<th scope="col">Déplacement maximal admissible</th>':'')+'<th scope="col">Action dominante</th>'+
    columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
    '<td><div class="facade-case-state"><select aria-label="État limite" data-case-state>'+(other?['ELU','ELS','Autre']:['ELU','ELS']).map(k=>option(k,k,c.state)).join('')+'</select><select aria-label="Situation SIA 260" data-sia-mode>'+(c.state==='Autre'?['manual']:validModes(c.state)).map(k=>option(k,modes[k],c.siaMode??'manual')).join('')+'</select>'+(c.siaMode?.startsWith('elu')?'<label class="facade-favourable"><input type="checkbox" data-sia-favourable '+(c.favourable?'checked':'')+'> G favorable</label>':'')+'</div></td>'+
+   (elsLimit?'<td>'+(c.state==='ELS'?elsLimit(c):'—')+'</td>':'')+
    '<td><select aria-label="Action dominante" data-case-leading>'+option('','Non renseignée',c.leading??'')+rows.filter(a=>a.id!=='G').map(a=>option(a.id,a.name,c.leading)).join('')+'</select></td>'+
    columns.map(({name,action})=>'<td>'+(action?num(c.terms[action.id],'data-factor="'+esc(action.id)+'" placeholder="0" aria-label="Coefficient '+esc(action.name)+'"')+suggestion(action,c):'<input type="number" value="0" disabled aria-label="'+esc(name)+' · aucune action sélectionnée">')+'</td>').join('')+
    '<td>'+button('×','data-delete-case="'+esc(c.id)+'" aria-label="Supprimer '+esc(c.name)+'" title="Supprimer le cas"')+'</td></tr>').join('')+'</tbody></table></div>'+factorReference();

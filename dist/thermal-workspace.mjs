@@ -211,7 +211,7 @@ export function mountThermal(host,project){
  }
  for(const [key,group] of groups)if(group.count<2)groups.delete(key);
  const printing=location.hash.split('/')[2]==='imprimer';
- let tab=printing?4:0;
+ let tab=printing?6:0;
  const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes','Contrôle de plausibilité'];
  const study=()=>records[element.id]??={values:{},details:[]};
  const general=()=>{
@@ -422,8 +422,8 @@ export function mountThermal(host,project){
    }).join('')+
    '<button type="button" data-thermal-add>Ajouter un détail</button>';
   }
-  if(tab===4)content=results(g)+(validationFor(validationContext())?'<button type="button" class="primary" data-thermal-print>Imprimer le rapport</button>':'<p>Enregistre l’attestation de plausibilité pour imprimer le rapport.</p>');
-  if(tab===6)content=plausibilityMarkup(validationContext());
+  if(tab===4)content=results(g);
+  if(tab===6)content=plausibilityMarkup(validationContext())+(validationFor(validationContext())?'<button type="button" class="attestation-print" data-thermal-print>Imprimer le rapport technique</button>':'');
   if(tab===5)content='<div data-thermal-annex></div>';
   host.innerHTML='<p><a href="#physique-batiment">Tous les éléments</a> · <strong>'+esc(title(element))+'</strong></p>'+
    '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
@@ -456,7 +456,9 @@ export function mountThermal(host,project){
   if(!event.target.matches('[data-plausibility]'))return;
   event.preventDefault();
   if(!persist())return;
-  event.target.querySelector('[role=status]').textContent=savePlausibility(validationContext(),event.target);
+  const error=savePlausibility(validationContext(),event.target);
+  if(error)event.target.querySelector('[role=status]').textContent=error;
+  else render();
  };
  host.oninput=event=>{
   const input=event.target,row=input.closest('[data-thermal-row]'),detail=input.closest('[data-thermal-detail]');

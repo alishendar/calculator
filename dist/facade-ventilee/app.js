@@ -50,10 +50,11 @@ const requestProjectAnnexes=()=>new Promise((resolve,reject)=>{
 });
 const reviewText='J’ai pris connaissance du fait que ce calcul est automatisé et que ses résultats peuvent comporter des erreurs. J’ai vérifié les données, les hypothèses et les résultats par des contrôles de plausibilité indépendants de l’outil. J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.';
 const reviewStorage=sottasStorageKey+':attestation';
+const hostReview=new URLSearchParams(location.search).get('sottasMenu')==='1';
 function currentSignature(){
- if(!current?.r.valid)return '';
+ if(!current?.r.valid||hostReview&&!window.TrameStudy)return '';
  let hash=0x811c9dc5;
- const inputs=JSON.stringify(current.v);
+ const inputs=JSON.stringify(hostReview?[current.v,window.TrameStudy.capture()]:current.v);
  for(const char of inputs)hash=Math.imul(hash^char.codePointAt(0),16777619);
  return hash.toString(36);
 }
@@ -61,6 +62,7 @@ let savedAttestation='';
 try{savedAttestation=localStorage.getItem(reviewStorage)??'';}catch{}
 const isAttested=()=>Boolean(savedAttestation)&&savedAttestation===currentSignature();
 function syncAttestation(){
+ if(hostReview&&!window.TrameStudy)return;
  const signature=currentSignature();
  if(savedAttestation&&savedAttestation!==signature){
   savedAttestation='';
@@ -87,7 +89,18 @@ if(window.parent===window)$('#studyNav').append(reviewTab);
 $('#print').hidden=true;
 $('#print').style.display='none';
 window.addEventListener('message',event=>{
- if(event.source===window.parent&&event.origin===annexParent&&event.data?.type==='sottas-open-review')openReview();
+ if(event.source!==window.parent||event.origin!==annexParent)return;
+ const message=event.data;
+ if(message?.type==='sottas-open-review')openReview();
+ if(message?.type==='sottas-ventile-status')syncAttestation();
+ if(message?.type==='sottas-ventile-attest'){
+  if(message.signature===currentSignature()&&current?.r.valid){
+   savedAttestation=message.checked?currentSignature():'';
+   try{localStorage.setItem(reviewStorage,savedAttestation);}catch{}
+  }
+  syncAttestation();
+ }
+ if(message?.type==='sottas-ventile-print'&&isAttested())$('#print').click();
 });
 review.addEventListener('close',()=>{
  if(!['accepted','saved'].includes(review.returnValue)||!current?.r.valid)return;
@@ -146,6 +159,6 @@ function syncLayers(){const one=$('#layers').value==='one';for(const id of ['f2G
 function syncProfileType(){const tee=$('#shape1').value==='T';for(const id of ['foldThickness1','foldTool1'])$('#'+id).hidden=tee;for(const id of ['t1','tool1'])$('#'+id).disabled=tee;$('#lRestraint').hidden=$('#shape1').value!=='L';$('#lRestraintNote').hidden=$('#shape1').value!=='L';$('#restraint1').disabled=$('#shape1').value!=='L';$('#teeDimensions').hidden=!tee;for(const id of ['tw1','tf1'])$('#'+id).disabled=!tee;}
 function renderAllConsoles(v,r){$('#allConsoles').innerHTML=table(['C','Y m','Z m','Nx','Vy','Mz','Tvis','Vvis'],r.consoles.map(c=>['C'+(c.id+1),num(c.y,2),num(c.z,2),num(c.Nx),num(c.Vy),num(c.Mz),num(c.T),num(c.boltV)]));}
 function method(v,r){if(window.TrameI18n&&TrameI18n.lang!=='fr')$('#method').innerHTML=TrameI18n.method(v,r);else frenchMethod(v,r);}
-window.TrameApp={setActions:values=>{if(values.seismic!==undefined)seismic=validSeismic(values.seismic)?values.seismic:null;if(values.mass!==undefined){if(!Number.isFinite(values.mass)||values.mass<0)return;$('#g').value=String(values.mass);$('#gu').value='kg';}if(values.pressure!==undefined){if(!Number.isFinite(values.pressure)||values.pressure<0)return;$('#w').value=String(values.pressure);}if(['pressure','suction'].includes(values.wind)){wind=values.wind;$$('[data-wind]').forEach(x=>x.classList.toggle('active',x.dataset.wind===wind));}update();},capture:()=>({settings:window.TrameSettings?.capture(),params:Object.fromEntries(ids.map(k=>[k,$('#'+k).value])),wind,seismic}),restore:record=>{window.TrameSettings?.restore(record.settings||{});const saved={edgeOffset:25,...(record.params||record)};ProfileKit.restoreInputs(saved);ids.forEach(k=>{if(saved[k]!==undefined)$('#'+k).value=String(saved[k]);});seismic=validSeismic(record.seismic)?record.seismic:null;wind=record.wind==='pressure'?'pressure':'suction';selected='critical';$$('[data-wind]').forEach(x=>x.classList.toggle('active',x.dataset.wind===wind));update();},refresh:update,getState:()=>current};
+window.TrameApp={syncAttestation,setActions:values=>{if(values.seismic!==undefined)seismic=validSeismic(values.seismic)?values.seismic:null;if(values.mass!==undefined){if(!Number.isFinite(values.mass)||values.mass<0)return;$('#g').value=String(values.mass);$('#gu').value='kg';}if(values.pressure!==undefined){if(!Number.isFinite(values.pressure)||values.pressure<0)return;$('#w').value=String(values.pressure);}if(['pressure','suction'].includes(values.wind)){wind=values.wind;$$('[data-wind]').forEach(x=>x.classList.toggle('active',x.dataset.wind===wind));}update();},capture:()=>({settings:window.TrameSettings?.capture(),params:Object.fromEntries(ids.map(k=>[k,$('#'+k).value])),wind,seismic}),restore:record=>{window.TrameSettings?.restore(record.settings||{});const saved={edgeOffset:25,...(record.params||record)};ProfileKit.restoreInputs(saved);ids.forEach(k=>{if(saved[k]!==undefined)$('#'+k).value=String(saved[k]);});seismic=validSeismic(record.seismic)?record.seismic:null;wind=record.wind==='pressure'?'pressure':'suction';selected='critical';$$('[data-wind]').forEach(x=>x.classList.toggle('active',x.dataset.wind===wind));update();},refresh:update,getState:()=>current};
 
 if(new URLSearchParams(location.search).get('printReport')==='1')window.addEventListener('load',()=>$('#print').click(),{once:true});

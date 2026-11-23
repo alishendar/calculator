@@ -47,6 +47,12 @@ export function makeFold(input,material){
  const offset=sign=>path.map((q,i)=>{let normals=[];for(const j of [i-1,i])if(j>=0&&j<path.length-1){const a=path[j],b=path[j+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>1e-9)normals.push([-(b[1]-a[1])/l,(b[0]-a[0])/l]);}const n=normals.reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],[0,0]),d=normals.length===2?1+normals[0][0]*normals[1][0]+normals[0][1]*normals[1][1]:1;return [q[0]+sign*t/2*n[0]/d,q[1]+sign*t/2*n[1]/d];});
  const loop=[...offset(1),...offset(-1).reverse()],g=polygonProperties(loop),center=q=>[q[0]-g.cy,q[1]-g.cz],boundary=loop.map(center),midline=path.map(center),ys=boundary.map(v=>v[0]),zs=boundary.map(v=>v[1]),yMin=Math.min(...ys),yMax=Math.max(...ys),zMin=Math.min(...zs),zMax=Math.max(...zs),length=path.slice(1).reduce((z,v,i)=>z+Math.hypot(v[0]-path[i][0],v[1]-path[i][1]),0),nb=v.length-2;
  const p={shape:'FOLD',family:'Tôle pliée',name:`Tôle ${type} · ${H}×${B}×${t}`,A:g.A/100,Iy:g.Iy/1e4,Iz:g.Iz/1e4,Iyz:g.Iyz/1e4,Wy:g.Iy/Math.max(Math.abs(zMin),Math.abs(zMax))/1000,Wz:g.Iz/Math.max(Math.abs(yMin),Math.abs(yMax))/1000,K:length*t**3/3/1e4,h:zMax-zMin,b:yMax-yMin,t,r:ri+t,ri,Avy:g.A/100,Avz:g.A/100,boundary,midline,yMin,yMax,zMin,zMax,fold:{...input,type,H,B,C,tool:tool.id,materialFamily:family},fabrication:{...tool,bends:nb,min,angle:90,developed:length-nb*R*Math.PI/2+nb*(ri+tool.k*t)*Math.PI/2}};
+ p.flatFaces=directions.flatMap(([dy,dz],i)=>[-1,1].map(sign=>{
+  const a=v[i],b=v[i+1],start=i?R:0,end=i<directions.length-1?R:0;
+  const offset=[-sign*t*dz/2,sign*t*dy/2];
+  return {id:i+':'+sign,a:center([a[0]+dy*start+offset[0],a[1]+dz*start+offset[1]]),
+   b:center([b[0]-dy*end+offset[0],b[1]-dz*end+offset[1]])};
+ })).filter(face=>Math.hypot(face.a[0]-face.b[0],face.a[1]-face.b[1])>1e-6);
  const flow=foldShear(p);p.shearCenter={y:flow.centerY,z:flow.centerZ};return p;
 }
 const cache=new WeakMap();

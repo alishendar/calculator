@@ -1,4 +1,12 @@
-import {cornerReferences} from './corner-model.mjs';
+function cornerReferences(config){
+ if(!config?.faces)return {profiles:config?.profiles??[],fills:[]};
+ const profiles=new Set(),fills=new Set();
+ for(const f of Object.values(config.faces)){
+  for(const member of [...f.posts,...f.beams])if(member.ref)profiles.add(member.ref);
+  for(const fill of Object.values(f.fills))if(fill.ref)fills.add(fill.ref);
+ }
+ return {profiles:[...profiles],fills:[...fills]};
+}
 const storageKey='sottas-plausibility-attestation-v1';
 const read=()=>{try{return JSON.parse(localStorage.getItem(storageKey))??{}}catch{return {}}};
 const id=c=>JSON.stringify([c.project,c.tool,c.id]);
@@ -187,8 +195,8 @@ export function calculationReview(project,availableActions,studies=[],siaSignatu
  if(updated)try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}
  return review;
 }
-export function beamValidationContext(height,profile){
- return fingerprint([Number(height)||0,profile??null]);
+export function beamValidationContext(height,profile,info){
+ return fingerprint([Number(height)||0,profile??null,...(info&&Object.values(info).some(Boolean)?[info]:[])]);
 }
 export function beamSignature(model){
  const {inspection,...inputs}=model;
@@ -235,7 +243,7 @@ function currentElementValidation(record,project,availableActions){
   try{
    const model=JSON.parse(localStorage.getItem('atelier-poutres-v2:'+project.id+':'+element.id));
    const profile=project.profiles.find(p=>'sottas:'+p.id===model.profile);
-   return record.signature===beamSignature(model)&&record.context===beamValidationContext(element.height,profile);
+   return record.signature===beamSignature(model)&&record.context===beamValidationContext(element.height,profile,readLocal('atelier-poutres-v2:'+project.id+':'+element.id+':general'));
   }catch{return false;}
 }
 export function validationFor(c){

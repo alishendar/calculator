@@ -1,0 +1,869 @@
+import {solveReinforcement} from './cassette-adhesive.mjs';
+import {tooling} from './sections/folded.mjs?v=faces-collage';
+import {reinforcementTypes,reinforcementProfile,reinforcementOrientation,reinforcementLayout,reinforcementFaceDrawing,reinforcementCut} from './cassette-reinforcement.mjs?v=cotes-extremes';
+import {combinationGrid,windTable} from './charge-tables.mjs?v=critere-ln';
+import {factorFor} from './sia260-factors.mjs';
+import {esc,printReport,table} from './facade-report.mjs?v=impression-directe';
+import {aluminium,materialForms,materialReference} from './atelier-poutres/materials.mjs';
+import {bayonet,bayonetAxes,cassetteDrawing} from './cassette-drawing.mjs';
+import {cassetteAnchorMarkup,cassetteFieldMarkup,bindCassetteField} from './cassette-results.mjs?v=renforts-3d';
+import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
+import {foldedSheetSolve} from './cassette-shell.mjs?v=raffinement-local';
+import {canopyResponse,cassetteSelfWeight,pressureCombination} from './metal-study-model.mjs';
+
+const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts'];
+const display=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
+const fmt=(value,unit='')=>Number.isFinite(value)?display.format(value)+(unit?' '+unit:''):'—';
+const selected=(options,value)=>options.map(([id,text])=>'<option value="'+esc(id)+'"'+(String(id)===String(value??'')?' selected':'')+'>'+esc(text)+'</option>').join('');
+const states=['ELU','ELS'];
+const degrees='Angle du tirant avec l’horizontale (°)';
+const scope={
+ marquises:'Modèle plan sous pression uniforme. Vérifications de section élastique et flèche verticale. Le flambement, le déversement, les assemblages, les ancrages et les effets tridimensionnels doivent être justifiés séparément.',
+ 'toles-baionnettes':'Modèle élastique de coque avec coins ouverts. Les plis partagent les nœuds de la face et seuls les axes des baïonnettes bloquent les translations. Les renforts collés et les concentrations aux entailles restent à vérifier séparément.'
+};
+const canopyDefaults={support:'fixed',substrate:'Béton',E:'210000',braceE:'210000'};
+const cassetteMeshes={
+ standard:{label:'Standard',nx:12,ny:18,foldDivisions:3},
+ fine:{label:'Fin',nx:18,ny:28,foldDivisions:4},
+ veryFine:{label:'Très fin',nx:24,ny:38,foldDivisions:5},
+ extraFine:{label:'Extra-fin',nx:36,ny:50,foldDivisions:8},
+ ultraFine:{label:'Ultra-fin',nx:52,ny:64,foldDivisions:10},
+ localFine:{label:'Raffiné aux baïonnettes',nx:36,ny:56,foldDivisions:13,refineSupports:true}
+};
+const cassetteDefaults={material:'5005',temper:'O',reinforcement:'Aucun'};
+const get=(data,key)=>String(data[key]??'').trim()===''?NaN:Number(data[key]);
+const safePlan=url=>/^https?:\/\/[^\s]+$/i.test(url??'');
+function sectionProperties(data,profiles){
+ if(!data.profile)return {E:get(data,'E'),A:get(data,'A'),I:get(data,'I'),W:get(data,'W')};
+ const profile=profiles.find(item=>item.id===data.profile)??{};
+ const axis=data.axis==='z'?'z':'y';
+ return {E:get(profile,'E'),A:get(profile,'area'),I:get(profile,'i'+axis),W:get(profile,'w'+axis)};
+}
+
+export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
+ const canopy=page==='marquises';
+ const title=canopy?'Marquises':'Tôles cassettes à entailles baïonnettes';
+ let records=project.metalStudies?.[page]??[];
+ let record=records.find(item=>encodeURIComponent(item.id)===location.hash.split('/')[1]);
+ let active=!canopy&&location.hash.split('/')[2]==='plausibilite'?8:0;
+ const actions=[...new Map([...siaActions,...(project.actions??[])].map(action=>[action.id,action])).values()];
+ const areaActions=actions.filter(item=>item.unit==='kN/m²');
+ const profiles=project.profiles??[];
+ const scopeNote='<p class="muted">'+scope[page]+'</p>';
+ function persist(updated){
+  if(!save({...project.metalStudies,[page]:updated}))return false;
+  records=updated;
+  return true;
+ }
+ const field=(key,label,type='text')=>'<label class="field">'+esc(label)+'<input name="'+key+'" type="'+type+'" '+(type==='number'?'step="any" min="0" ':'')+'value="'+esc(record[key])+'"></label>';
+ const number=(key,label)=>field(key,label,'number');
+ const optional=(key,fallback=null)=>record[key]==null||record[key]===''?fallback:get(record,key);
+ const bayonetHeight=()=>optional('bayonetHeight',bayonet.height);
+ const bayonetRetention=()=>optional('bayonetRetention',bayonet.retention);
+ const bottomAxis=()=>optional('bayonetBottomAxis');
+ const topAxis=()=>optional('bayonetTopAxis');
+ const notchField=(name,label,value)=>'<label class="field">'+label+'<input type="number" min="0" step="any" name="'+name+'" value="'+esc(value)+'"></label>';
+ const select=(key,label,options,value=record[key])=>'<label class="field">'+esc(label)+'<select name="'+key+'">'+selected(options,value)+'</select></label>';
+ const notes=(key,label)=>'<label class="field admin-wide">'+esc(label)+'<textarea name="'+key+'">'+esc(record[key])+'</textarea></label>';
+ const checkbox=(key,label)=>'<label class="row admin-wide"><input type="checkbox" name="'+key+'"'+(record[key]?' checked':'')+'> '+esc(label)+'</label>';
+ const group=fields=>'<div class="form-grid">'+fields+'</div>';
+ const elements=project.elements??[];
+ const elementLabel=element=>[element.number||element.name,element.elementName||element.title].filter(Boolean).join(' · ')||'Sans intitulé';
+ const affiliationLabel=id=>{
+  if(!id)return '—';
+  const element=elements.find(item=>item.id===id);
+  if(!element)return 'Rattachement indisponible';
+  const type=element.kind==='Façade ventilée'?'Zone de façade ventilée':element.kind||'Élément';
+  return type+' · '+elementLabel(element);
+ };
+ const affiliation=()=>{
+  const groups=[['Éléments du projet',elements.filter(e=>e.kind!=='Façade ventilée')],['Zones de façade ventilée',elements.filter(e=>e.kind==='Façade ventilée')]];
+  const missing=record.element&&!elements.some(e=>e.id===record.element);
+  return '<label class="field">Rattachement dans le projet<select name="element">'+selected([['','Aucun rattachement'],...(missing?[[record.element,'Rattachement indisponible']]:[])],record.element)+
+   groups.filter(([,items])=>items.length).map(([label,items])=>'<optgroup label="'+label+'">'+selected(items.map(e=>[e.id,elementLabel(e)]),record.element)+'</optgroup>').join('')+'</select></label>';
+ };
+ const general=()=>group((canopy?'':field('sheetNumber','Numéro de la tôle'))+field('title','Intitulé')+
+  (canopy?select('element','Élément du projet',[['','Sélectionner'],...elements.map(e=>[e.id,elementLabel(e)])]):affiliation())+
+  field('zone','Zone / façade')+field('author','Auteur')+field('date','Date','date')+notes('notes','Hypothèses générales'));
+ const sheetOrder=new Intl.Collator('fr-CH',{numeric:true,sensitivity:'base'});
+ let sheetDescending=false;
+ const sheetNumberKey=item=>String(item.sheetNumber??'').trim().replace(/(?<=\d)[\s’'](?=\d)/g,'');
+ const studyUrl=item=>'#'+page+'/'+encodeURIComponent(item.id);
+ const sheetLabel=item=>[item.sheetNumber,item.title||'Étude'].filter(Boolean).join(' · ');
+ const sheetDimensions=item=>[['Largeur','width'],['Hauteur','height'],['Épaisseur','thickness']].map(([label,key])=>{
+  const value=get(item,key);
+  return label+' '+(value>0?fmt(value,'mm'):'—');
+ }).join(' · ');
+ function studyList(){
+  if(!records.length)return '<p class="muted">Aucune étude enregistrée.</p>';
+  if(canopy)return '<ul>'+records.map(item=>'<li><a href="'+esc(studyUrl(item))+'">'+esc(item.title||'Étude')+'</a></li>').join('')+'</ul>';
+  const ordered=[...records].sort((a,b)=>{
+   const first=sheetNumberKey(a),second=sheetNumberKey(b);
+   return Number(!first)-Number(!second)||(sheetDescending?-1:1)*sheetOrder.compare(first,second)||sheetOrder.compare(a.title??'',b.title??'');
+  });
+  return '<div class="row"><button type="button" class="compact" data-sheet-sort aria-label="Tri par numéro de tôle, ordre '+(sheetDescending?'décroissant':'croissant')+'">'+
+   'Numéro de la tôle '+(sheetDescending?'↓':'↑')+'</button></div><ul class="list">'+
+   ordered.map(item=>'<li class="row between"><div><strong>'+esc(sheetLabel(item))+'</strong>'+
+    '<span class="muted">'+esc(sheetDimensions(item))+'</span>'+
+    (item.element?'<span class="muted">'+esc(affiliationLabel(item.element))+'</span>':'')+'</div>'+
+    '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item))+'" aria-label="Modifier '+esc(sheetLabel(item))+'">Modifier</button>'+
+    '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item)+'/plausibilite')+'">Contrôle et rapport</button></li>').join('')+'</ul>';
+ }
+ const actionIds=()=>record.actionIds??[...new Set(states.flatMap(state=>Object.keys(record.factors?.[state]??{})))];
+ const deadLoad={id:'G',name:'Poids propre de la cassette',family:'Permanente'};
+ const foldKeys=['foldLeft','foldRight','foldTop','foldBottom'];
+ const foldMode=()=>record.foldMode??(new Set(foldKeys.map(key=>String(record[key]??''))).size===1?'same':'separate');
+ const sharedFold=()=>record.foldCommon??(new Set(foldKeys.map(key=>String(record[key]??''))).size===1?record.foldLeft:'');
+ const cassetteFolds=()=>foldMode()==='same'?foldKeys.map(()=>get({value:sharedFold()},'value')):
+  foldKeys.map(key=>get(record,key));
+ const cassetteWeight=()=>cassetteSelfWeight({
+  width:get(record,'width'),height:get(record,'height'),thickness:get(record,'thickness'),
+  density:({5005:2700,'6082T6':2700,S235:7850,S355:7850,'1.4301':7900,'1.4401':8000})[record.material],
+  folds:cassetteFolds().map(value=>Number.isNaN(value)?0:value)
+ });
+ const reinforcementConfig=()=>({type:{Équerre:'L',Oméga:'OMEGA'}[record.reinforcement]??record.reinforcement??'Aucun',
+  material:'5005',...(record.reinforcementFold??{})});
+ const hasReinforcements=()=>reinforcementTypes.some(([type])=>type===reinforcementConfig().type);
+ function reinforcementModel(){
+  if(!hasReinforcements())return {};
+  const config=reinforcementConfig();
+  try{
+   const profile=reinforcementProfile(config);
+   const orientation=reinforcementOrientation(profile,config.face);
+   const layout=reinforcementLayout(profile,orientation,config,get(record,'height'),get(record,'reinforcementCount'));
+   return {profile,orientation,layout};
+  }catch(error){return {error:error.message};}
+ }
+ function reinforcementSketch(interactive){
+  const {profile,orientation,layout,error}=reinforcementModel();
+  if(error)return '<p role="status">'+esc(error)+'</p>';
+  if(!profile)return '';
+  return '<p>Épaisseur '+fmt(profile.t,'mm')+' · Rayon intérieur '+fmt(profile.ri,'mm')+'</p><div class="form-grid">'+
+   '<div>'+reinforcementFaceDrawing(profile,orientation,interactive)+'</div><div>'+
+   (layout?reinforcementCut(layout,get(record,'height'),Math.max(0,get(record,'thickness')||0),interactive):
+    '<p>'+(orientation?'Renseigne le nombre et vérifie que les renforts tiennent sur la hauteur de la cassette.':'Sélectionne une face de collage pour orienter la coupe.')+'</p>')+'</div></div>';
+ }
+ function withDistances(config,key,value){
+  const count=get(record,'reinforcementCount'),height=get(record,'height'),updated={...config,[key]:value};
+  if(count===1&&key==='top')updated.first=value===''?'':String(height-Number(value));
+  if(key==='top'||key==='first'){
+   if(count>1&&!config.top&&config.pitch&&key==='first')
+    updated.top=String(height-Number(config.first||height/(count+1))-Number(config.pitch)*(count-1));
+   delete updated.pitch;
+  }
+  return updated;
+ }
+ function reinforcementFields(){
+  const config=reinforcementConfig();
+  const option=(key,label,values,value=config[key])=>select('reinforcement.'+key,label,values,value);
+  const dimension=(key,label,value='')=>'<label class="field">'+label+'<input type="number" min="0" step="any" name="reinforcement.'+key+'" value="'+esc(config[key]??value)+'"></label>';
+  return option('type','Section du renfort',[['Aucun','Aucun'],...reinforcementTypes])+
+   (hasReinforcements()?option('material','Nuance de la tôle du renfort',[['5005','Aluminium EN AW-5005'],['6082T6','Aluminium EN AW-6082'],['S235','Acier S235'],['S355','Acier S355'],['1.4301','Inox 1.4301'],['1.4401','Inox 1.4401']])+
+    (materialForms[config.material]?option('temper','État / forme du produit',materialForms[config.material],config.temper??materialForms[config.material][0][0]):'')+
+    option('tool','Outillage et épaisseur',tooling(config.material).map(tool=>[tool.id,'M'+tool.V+' · t '+fmt(tool.t,'mm')+' · R '+fmt(tool.ri,'mm')]),config.tool??'6')+
+    dimension('H','Hauteur H (mm)',40)+dimension('B','Largeur B (mm)',60)+
+    (['Z','OMEGA','UC'].includes(config.type)?dimension('C','Retour C (mm)',30):'')+
+    number('reinforcementCount','Nombre de renforts')+
+    dimension('first','Du bas au premier axe (mm)')+dimension('top','Du haut au dernier axe (mm)')+
+    dimension('adhesiveThickness','Épaisseur du collage (mm)')+dimension('adhesiveE','Module E du collage (MPa)')+
+    dimension('adhesiveG','Module G du collage (MPa)')+
+    notes('reinforcementNotes','Observations sur le collage'):'');
+ }
+
+ const deadLoadInfo=()=>{
+  const weight=cassetteWeight();
+  return '<section class="facade-action-group"><h3>Poids propre de la tôle · G</h3>'+
+   (weight?'<p><strong>'+fmt(weight.weight,'kN')+'</strong> · '+fmt(weight.mass,'kg')+' · Surface développée brute '+fmt(weight.developedArea,'m²')+'</p>':
+    '<p>Renseigne les dimensions, le matériau et l’épaisseur de la tôle.</p>')+
+   '<p>Le développé inclut la face et les plis, avant déduction des découpes. La gravité agit verticalement dans le plan de la cassette.</p>'+
+   (hasReinforcements()?'<p>Le poids affiché concerne la tôle. La masse des renforts reste à déterminer à partir de leurs sections et longueurs.</p>':'')+'</section>';
+ };
+ const includedActions=()=>[...(canopy?[]:[deadLoad]),...areaActions.filter(action=>actionIds().includes(action.id)&&(canopy||action.id!=='G'))];
+ const actionPane=()=>{
+  const groups=new Map();
+  for(const action of areaActions){if(!canopy&&action.id==='G')continue;
+   const group=action.family==='Permanente'?'Poids propre':action.family==='Vent'?'Vent':action.group??action.family??'Valeurs du projet';
+   if(!groups.has(group))groups.set(group,[]);
+   groups.get(group).push(action);
+  }
+  return '<p>Sélectionne les actions surfaciques à reprendre dans les cas ELU et ELS.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
+   (canopy?'':deadLoadInfo())+([...groups].map(([group,rows])=>'<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+
+    (group==='Vent'?windTable(rows,actionIds()):rows.map(action=>'<label class="facade-action"><input type="checkbox" data-select-action="'+esc(action.id)+'"'+
+     (actionIds().includes(action.id)?' checked':'')+'><span><strong>'+esc(action.name)+'</strong><small>'+
+     fmt(Number(action.value),action.unit)+(action.source?' · '+esc(action.source):'')+'</small></span></label>').join(''))+'</section>').join('')||
+    '<p>Aucune action surfacique disponible dans Actions SIA.</p>');
+ };
+ const studyCases=()=>record.loadCases??states.flatMap(state=>{
+  const saved=(record.combinations?.[state]??[]).map(item=>({...item,state,terms:item.factors??{}}));
+  return record.activeCases?.[state]&&saved.some(item=>item.id===record.activeCases[state])?saved:
+   [...saved,{id:'initial-'+state,name:state+' 1',state,terms:record.factors?.[state]??{}}];
+ });
+ const fixedLimit=item=>item?.deflectionLimit??record.deflectionLimit??'';
+ const span=()=>Math.min(...['width','height'].map(key=>get(record,key)));
+ const ratioLimit=item=>{
+  const n=Number(item?.deflectionDivisor),length=span();
+  return n>0&&Number.isFinite(length)&&length>0?length/n:NaN;
+ };
+ const ratioText=item=>Number.isFinite(ratioLimit(item))?fmt(span(),'')+' / '+fmt(Number(item.deflectionDivisor),'')+' = '+fmt(ratioLimit(item),'mm'):'Renseigner L et un diviseur positif.';
+ const elsLimit=item=>{
+  const isRatio=item.deflectionMode==='ratio',label=esc(item.name);
+  return '<select data-els-mode aria-label="Mode du déplacement admissible · '+label+'">'+
+   selected([['mm','mm'],['ratio','L/n']],isRatio?'ratio':'mm')+'</select>'+
+   '<input type="number" min="0" step="any" data-els-limit="'+esc(item.id)+'" value="'+esc(isRatio?item.deflectionDivisor:fixedLimit(item))+
+   '" aria-label="'+(isRatio?'Diviseur n':'Déplacement maximal admissible (mm)')+' · '+label+'">'+
+   (isRatio?'<output data-els-derived style="display:block;white-space:nowrap" aria-live="polite">'+esc(ratioText(item))+'</output>':'');
+ };
+ const mesh=()=>cassetteMeshes[record.meshPreset]??cassetteMeshes.standard;
+ const currentCase=state=>studyCases().find(c=>c.state===state&&c.id===record.activeCases?.[state])??studyCases().find(c=>c.state===state);
+ const resolvedCase=c=>{
+  if(canopy||!c)return c;
+  const siaMode=c.siaMode??(c.state==='ELU'?'elu2':'rare');
+  const factor=factorFor(deadLoad,{...c,siaMode});
+  return {...c,siaMode,terms:{...c.terms,G:c.terms?.G==null||c.terms.G===''?factor??'':c.terms.G}};
+ };
+ function saveStudyCases(cases,refresh=true){
+  const activeCases=Object.fromEntries(states.map(state=>[state,
+   (cases.find(c=>c.state===state&&c.id===record.activeCases?.[state])??cases.find(c=>c.state===state))?.id??'']));
+  update({loadCases:cases,activeCases},refresh);
+ }
+ const casePane=()=>(canopy?'<p>Une pression positive agit vers le bas sur la marquise.</p>':'<p>Une pression positive agit vers la cassette. Un cas de succion est saisi avec un signe négatif.</p>')+
+  ((project.combos??[]).length?'<label class="field">Importer un cas du projet<select data-import-case>'+
+   selected([['','Choisir'],...project.combos.filter(c=>states.includes(c.state)).map(c=>[c.id,c.name])],'')+'</select></label>':'')+
+  (canopy?'':deadLoadInfo())+combinationGrid(includedActions(),studyCases().map(resolvedCase),canopy?undefined:{elsLimit});
+ const caseResult=(state,mode)=> {
+
+  const choices=studyCases().filter(c=>c.state===state);
+  return choices.length?'<label class="field">Cas de charge '+state+'<select data-study-result="'+state+'">'+
+   selected(choices.map(c=>[c.id,c.name]),currentCase(state)?.id)+'</select></label>'+results(state,mode,undefined,true):
+   '<p>Ajoute un cas '+state+' dans Cas de charges ELU / ELS.</p>';
+ };
+ const canopyGeometry=()=>'<fieldset class="geometry-card"><legend>Dimensions et appuis</legend>'+group(
+  select('substrate','Structure porteuse',[['Béton','Béton'],['Acier','Structure métallique']])+
+  select('support','Conditions d’appui',[['fixed','Encastrement au mur · nez libre'],['tie','Rotule au mur · tirant supérieur'],['column','Rotule au mur · poteau inférieur']])+
+  number('length','Saillie (mm)')+number('width','Largeur tributaire par profil (mm)'))+'</fieldset><fieldset class="geometry-card"><legend>Profilé porteur</legend>'+group(
+  select('profile','Profil du projet',[['','Propriétés manuelles'],...profiles.map(p=>[p.id,p.name])])+
+  (record.profile?select('axis','Axe de flexion',[['y','Y'],['z','Z']]):number('E','Module E (MPa)')+number('I','Inertie I (mm⁴)')+number('W','Module de section W (mm³)')+number('A','Aire A (mm²)'))+
+  number('strength','Résistance élastique de calcul de la section (MPa)')+number('deflectionLimit','Flèche admissible (mm)')
+  )+(record.profile?profileSummary():'')+'</fieldset>'+
+  (record.support==='fixed'?'':'<fieldset class="geometry-card"><legend>'+ (record.support==='tie'?'Tirant supérieur':'Poteau inférieur')+'</legend>'+group(number('braceLength','Longueur du tirant ou du poteau (mm)')+number('braceE','Module E de l’appui (MPa)')+
+   number('braceArea','Aire résistante de l’appui (mm²)')+number('braceStrength','Résistance de calcul de l’appui (kN), stabilité comprise')+
+   (record.support==='tie'?number('angle',degrees):checkbox('anchored','Le poteau et ses ancrages reprennent la traction')))+'</fieldset>');
+ const profileSummary=()=>{
+  const profile=profiles.find(item=>item.id===record.profile);
+  if(!profile)return '<p role="status">Le profilé sélectionné est introuvable dans la bibliothèque.</p>';
+  const {E,A,I,W}=sectionProperties(record,profiles);
+  return table(['Profilé','Matériau','E (MPa)','A (mm²)','I (mm⁴)','W (mm³)'],
+   [[profile.name,profile.material??profile.grade??'—',fmt(E),fmt(A),fmt(I),fmt(W)]])+
+   '<p><a href="#profils">Ouvrir Profilés et remplissages</a></p>';
+ };
+ const cassetteSection=(title,fields,after='')=>'<fieldset class="geometry-card" style="margin:0 0 1rem;min-width:0"><legend><strong>'+title+'</strong></legend>'+group(fields)+after+'</fieldset>';
+ const cassetteGeometry=()=>cassetteSection('Dimensions de la cassette',
+  number('width','Largeur libre entre rives (mm)')+number('height','Hauteur de la cassette (mm)')+number('thickness','Épaisseur (mm)'))+
+  cassetteSection('Plis',
+  select('foldMode','Configuration des plis',[['same','Quatre plis identiques'],['separate','Quatre plis réglés séparément']],foldMode())+
+  (foldMode()==='same'?'<label class="field">Largeur commune des quatre plis (mm)<input name="foldCommon" type="number" min="0" step="any" value="'+esc(sharedFold())+'"></label>':
+   number('foldLeft','Pli gauche (mm)')+number('foldRight','Pli droit (mm)')+number('foldTop','Pli haut (mm)')+number('foldBottom','Pli bas (mm)')))+
+  cassetteSection('Matière',
+   select('material','Nuance',[['5005','Aluminium EN AW-5005'],['6082T6','Aluminium EN AW-6082'],['S235','Acier S235'],['S355','Acier S355'],['1.4301','Inox 1.4301'],['1.4401','Inox 1.4401']])+
+   (materialForms[record.material]?select('temper','État / forme de produit',materialForms[record.material]):'')+
+   number('gamma','Coefficient partiel γM · remplacer la valeur proposée si justifié')
+    .replace('name="gamma"', 'name="gamma"'+(aluminium[record.material]?' placeholder="1,10 · valeur proposée"':'')),
+   '<section data-cassette-material>'+materialSummary()+'</section>')+
+  cassetteSection('Entailles et implantation',
+  number('attachments','Entailles / attaches par long côté')+
+  notchField('bayonetHeight','Hauteur de l’entaille au-dessus de la retenue (mm)',bayonetHeight())+
+  notchField('bayonetRetention','Largeur de retenue de la tôle (mm)',bayonetRetention())+
+  number('bayonetBottomAxis','Du bas à l’axe de la première fixation (mm)')+
+  number('bayonetTopAxis','Du haut à l’axe de la dernière fixation (mm)'))+
+  cassetteSection('Renforts',reinforcementFields(),
+   '<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>')+
+  cassetteSection('Maillage de calcul',
+  select('meshPreset','Finesse du maillage',Object.entries(cassetteMeshes).map(([id,setting])=>[id,setting.label+' · '+setting.nx+' × '+setting.ny+' divisions nominales'+(setting.refineSupports?' · pas local de 2 à 4 mm près des axes':'')]),record.meshPreset??'standard')+
+  '<p>Le maillage est ajusté pour placer un nœud à chaque axe de fixation.</p>'+
+  '<p>Calcul élastique au premier ordre avec appuis ponctuels.</p>')+
+  '<div data-cassette-weight>'+deadLoadInfo()+'</div>';
+ function material(){
+  const t=get(record,'thickness'),key=record.material;
+  const row=materialReference(key,{shape:'PLATE',t},record.temper);
+  const E=['5005','6082T6'].includes(key)?70000:key.startsWith('1.')?200000:210000;
+  const fy=row?(row.valid?row.fy:NaN):t>0&&t<=16?({S235:235,S355:355})[key]:NaN;
+  const nominal=aluminium[key]?1.1:NaN, entered=get(record,'gamma');
+  const gamma=record.gamma==null||record.gamma===''?nominal:entered;
+  return {E,fy,fu:row?.valid?row.fu:NaN,gamma,nominal,row,nu:aluminium[key]?.nu??.3};
+ }
+ function materialSummary(){
+  const m=material(),density=({S235:7850,S355:7850,'1.4301':7900,'1.4401':8000})[record.material]??aluminium[record.material]?.rho;
+  return '<h3>Propriétés et résistance de la tôle</h3>'+table(['Grandeur','Valeur retenue'],[
+   ['Épaisseur',fmt(get(record,'thickness'),'mm')],['Module d’élasticité E',fmt(m.E,'MPa')],
+   ['Module de cisaillement G = E / [2(1 + ν)]',fmt(m.E/(2*(1+m.nu)),'MPa')],
+   ['Coefficient de Poisson ν',fmt(m.nu)],['Masse volumique ρ',fmt(density,'kg/m³')],
+   ['Limite conventionnelle f₀ / Rₚ₀,₂',fmt(m.fy,'MPa')],['Résistance à la traction fᵤ / Rₘ',fmt(m.fu,'MPa')],
+   ['Coefficient partiel γM retenu',fmt(m.gamma)+(Number.isFinite(m.nominal)&&(record.gamma==null||record.gamma==='')?' · valeur recommandée γM1':'')],
+   ['Résistance élastique de calcul f₀ / γM',fmt(m.gamma>0?m.fy/m.gamma:NaN,'MPa')]
+  ])+'<p>'+esc(m.row?.note??'Vérifier la nuance et l’épaisseur.')+'</p>'+
+  (Number.isFinite(m.nominal)?'<p>Référence de calcul : EN 1999-1-1, valeur recommandée γM1 = 1,10 pour la résistance de section. Vérifier le référentiel du projet. Les résistances des entailles et du collage se justifient séparément.</p>':'');
+ }
+ const preparedShells=new Map();
+ function solveCached(options){
+  const prepared=preparedShells.get(JSON.stringify(options));
+  if(prepared?.error)throw Error(prepared.error);
+  return prepared?.result??foldedSheetSolve(options);
+ }
+ function queueCalculation(cases,complete){
+  if(canopy){complete();return;}
+  if(host.querySelector('[data-cassette-calculating]'))return;
+  const tasks=new Map();
+  for(const item of cases)snapshot(item.state,resolvedCase(item).terms,options=>{
+   const key=JSON.stringify(options);
+   if(!preparedShells.has(key))tasks.set(key,options);
+   throw Error('Calcul à préparer');
+  });
+  if(!tasks.size){complete();return;}
+  const overlay=document.createElement('div');
+  overlay.dataset.cassetteCalculating='';
+  overlay.setAttribute('role','status');
+  overlay.setAttribute('aria-live','polite');
+  overlay.style.cssText='position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:#17263040';
+  overlay.innerHTML='<div style="display:grid;justify-items:center;gap:12px;background:white;border-radius:10px;padding:24px 36px;box-shadow:0 4px 22px #0003">'+
+   '<svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="#dce4e7" stroke-width="4"/>'+
+   '<path d="M20 5A15 15 0 0 1 35 20" fill="none" stroke="#bc1327" stroke-width="4" stroke-linecap="round">'+
+   '<animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur=".8s" repeatCount="indefinite"/></path></svg>'+
+   '<strong>Calcul en cours…</strong></div>';
+  const content=host.firstElementChild;
+  if(content)content.inert=true;
+  host.append(overlay);
+  host.setAttribute('aria-busy','true');
+  let worker;
+  function finish(){
+   worker?.terminate();
+   overlay.remove();
+   if(content)content.inert=false;
+   host.removeAttribute('aria-busy');
+   if(host.isConnected)complete();
+  }
+  try{
+   worker=new Worker(new URL('./cassette-calc-worker.mjs',import.meta.url),{type:'module'});
+   worker.onmessage=({data})=>{
+    if(!host.isConnected){finish();return;}
+    preparedShells.set(data.key,data);
+    if(preparedShells.size>24)preparedShells.delete(preparedShells.keys().next().value);
+    tasks.delete(data.key);
+    if(!tasks.size)finish();
+   };
+   worker.onerror=finish;
+   worker.postMessage([...tasks]);
+  }catch{requestAnimationFrame(()=>requestAnimationFrame(finish));}
+ }
+ function snapshot(state,factors=resolvedCase(currentCase(state))?.terms,solve=solveCached){
+  if(canopy&&record.profile&&!profiles.some(profile=>profile.id===record.profile))return {error:'Le profilé sélectionné est introuvable dans la bibliothèque.'};
+  const transverse=Object.fromEntries(Object.entries(factors??{}).filter(([id])=>actionIds().includes(id)&&(canopy||id!=='G')));
+  const hasTransverse=Object.values(transverse).some(value=>String(value??'').trim()!==''&&Number(value)!==0);
+  const gammaG=canopy?0:Number(factors?.G||0);
+  if(!canopy&&(!Number.isFinite(gammaG)||gammaG<0))return {error:'Le coefficient du poids propre doit être positif ou nul.'};
+  const weight=!canopy&&gammaG?cassetteWeight():null;
+  if(!canopy&&gammaG&&!weight)return {error:'Compléter les données de géométrie et de masse pour reprendre le poids propre.'};
+  const combination=!hasTransverse&&weight?{pressure:0}:pressureCombination(actions,transverse);
+  if(combination.error)return combination;
+  const {pressure}=combination;
+  const m=canopy?null:material();
+  const input=canopy?{support:record.support,length:get(record,'length'),width:get(record,'width'),...sectionProperties(record,profiles),
+   angle:get(record,'angle'),EA:get(record,'braceE')*get(record,'braceArea'),braceLength:get(record,'braceLength'),anchored:record.anchored}:
+   {width:get(record,'width'),height:get(record,'height'),thickness:get(record,'thickness'),E:m.E,attachments:get(record,'attachments')};
+  let result;
+  if(canopy)result=canopyResponse(input,pressure);
+  else {
+   const layout=bayonetAxes(input.height,input.attachments,bottomAxis(),topAxis(),bayonetHeight());
+   const [left,right,top,bottom]=cassetteFolds().map(n=>n>0?n:0);
+   const depth=bayonet.opening+bayonetRetention();
+   if(!layout||input.attachments>60||!(bayonetRetention()>0)||left<depth||right<depth)
+    return {error:'Renseigne une implantation valide des baïonnettes et des plis latéraux assez profonds pour les recevoir.'};
+   try{
+    const shell=solve({width:input.width,height:input.height,thickness:input.thickness,E:m.E,nu:m.nu,
+     pressure:pressure/1000,gamma:1,levels:Array.from({length:input.attachments},(_,i)=>layout.first+i*layout.pitch),
+     returns:{left,right,top,bottom},fixingOffsets:{left:left-bayonetRetention()-bayonet.radius,right:right-bayonetRetention()-bayonet.radius},
+     nx:mesh().nx,ny:mesh().ny,foldDivisions:mesh().foldDivisions,refineSupports:mesh().refineSupports,excludeRadius:24});
+    const deflection=Math.max(...shell.surfaceNodes.map(node=>Math.abs(node.w)));
+    result={shell,E:m.E,nu:m.nu,notchHeight:bayonetHeight(),retention:bayonetRetention(),deflection,stress:shell.sigma,total:pressure*input.width*input.height/1e6};
+   }catch(error){return {error:error.message};}
+  }
+  return {...result,pressure,weight,gammaG,verticalLoad:weight?weight.weight*gammaG:null};
+ }
+ let plottedCassette,axleDetails;
+ function results(state,mode,factors,interactive=false,item=currentCase(state)){
+  const r=snapshot(state,factors);
+  if(r.error)return '<p class="admin-open admin-status">'+esc(r.error)+'</p>';
+  const rows=[['Pression combinée',fmt(r.pressure,'kN/m²')]];
+  if(!canopy)rows.push(['Poids propre caractéristique de la tôle Gₖ',r.weight?fmt(r.weight.weight,'kN'):'Non repris dans ce cas'],
+   ['Coefficient γG',fmt(r.gammaG)],['Effort vertical dû à la tôle, à reprendre par les appuis',r.weight?fmt(r.verticalLoad,'kN'):'—']);
+  if(!canopy&&state==='ELU'&&r.weight)rows.push(['Résistance des appuis','À déterminer à partir des caractéristiques de la douille, de l’axe et de leur fixation.']);
+  if(!canopy&&hasReinforcements()&&r.weight)rows.push(['Renforts','Masse à déterminer à partir des sections et des longueurs.']);
+  if(mode==='loads'){
+   if(canopy)rows.push(['Charge linéique',fmt(r.q,'kN/m')],['Réaction verticale au mur',fmt(r.wall/1000,'kN')],
+    ['Réaction verticale extérieure',fmt(record.support==='fixed'?0:r.vertical/1000,'kN')],['Effort horizontal au mur (valeur absolue)',fmt(Math.abs(r.horizontal)/1000,'kN')]);
+   else rows.push(['Résultante sur le panneau',fmt(r.total,'kN')],['Effort transversal maximal par axe',fmt(Math.max(...r.shell.reactions.map(r=>Math.abs(r.force)))/1000,'kN')]);
+  }else if(state==='ELU'){
+   const m=canopy?null:material();
+   const capacity=canopy?get(record,'strength'):m.gamma>0?m.fy/m.gamma:NaN;
+   if(canopy)rows.push(['Moment dans le profil',fmt(r.moment/1e6,'kN·m')],['Effort axial dans le profil (valeur absolue)',fmt(Math.abs(r.horizontal)/1000,'kN')]);
+   else rows.push(['Module E',fmt(m.E,'MPa')],['Limite caractéristique',fmt(m.fy,'MPa')]);
+   rows.push([canopy?'Contrainte élastique maximale':'Contrainte équivalente hors voisinage des appuis',fmt(r.stress,'MPa')],['Résistance de calcul',fmt(capacity,'MPa')],
+    ['Utilisation de la section',capacity>0?fmt(100*r.stress/capacity,'%'):'Résistance de calcul à renseigner']);
+   if(canopy&&record.support!=='fixed'){
+    const brace=get(record,'braceStrength');
+    rows.push(['Effort axial de l’appui extérieur',fmt(r.axial/1000,'kN')],
+     ['Utilisation de l’appui extérieur',brace>0?fmt(100*Math.abs(r.axial)/(1000*brace),'%'):'Résistance de calcul à renseigner']);
+   }
+  }else{
+   const limit=canopy?get(record,'deflectionLimit'):(item?.deflectionMode==='ratio'?ratioLimit(item):Number(fixedLimit(item)));
+   rows.push([!canopy?'Flèche transversale':record.support!=='fixed'?'Borne supérieure de la flèche verticale':'Flèche verticale',fmt(Math.abs(r.deflection),'mm')],
+    [canopy?'Flèche admissible':'Déplacement maximal admissible',limit>0?(!canopy&&item?.deflectionMode==='ratio'?'L/'+item.deflectionDivisor+' · '+ratioText(item):fmt(limit,'mm')):'À renseigner dans Cas de charges ELU / ELS']);
+   if(canopy&&record.support!=='fixed')rows.push(['Déplacement vertical de l’appui extérieur',fmt(r.settlement,'mm')]);
+   if(limit>0)rows.push(['Utilisation du critère de flèche',fmt(100*Math.abs(r.deflection)/limit,'%')]);
+  }
+  if(!canopy)rows.push(['Maillage',mesh().label+' · '+r.shell.elementCount+' éléments de coque']);
+  const summary=table(['Grandeur','Résultat'],rows)+(!canopy&&r.shell?.largeDeflection?
+   '<p class="admin-status">Le déplacement dépasse la demi-épaisseur. Les résultats élastiques de premier ordre doivent être confirmés par une analyse géométriquement non linéaire.</p>':'');
+  if(canopy)return summary;
+  const width=get(record,'width'),height=get(record,'height');
+  const geometry={width,height,count:get(record,'attachments'),bottomAxis:bottomAxis(),topAxis:topAxis(),seatHeight:bayonetHeight(),
+   retention:bayonetRetention(),thickness:get(record,'thickness'),sideFolds:cassetteFolds().slice(0,2)};
+  if(mode==='loads')return summary+cassetteAnchorMarkup(r,geometry);
+  const plotted={...r,reinforcementLayout:reinforcementModel().layout,adhesiveThickness:Number(reinforcementConfig().adhesiveThickness)};
+  if(interactive)plottedCassette=plotted;
+  const anchors=state==='ELU'?cassetteAnchorMarkup(r,geometry,interactive):'';
+  if(interactive)axleDetails=geometry.details;
+  return summary+cassetteFieldMarkup(plotted,{interactive,kind:state==='ELS'?'displacement':'stress',reinforcementCount:hasReinforcements()?get(record,'reinforcementCount'):0})+
+   (anchors?'<details open><summary>Réactions dans les douilles et détail des entailles</summary>'+anchors+'</details>':'');
+ }
+ const adhesiveCase=()=>studyCases().find(c=>c.id===record.activeAdhesiveCase)??currentCase('ELU')??studyCases()[0];
+ function adhesiveDiagram(rows,key,label,unit){
+  const max=Math.max(...rows.map(row=>Math.abs(row[key])))||1;
+  const length=rows.at(-1).x;
+  const points=rows.map(row=>[(25+460*row.x/length).toFixed(2),(65-48*row[key]/max).toFixed(2)].join(',')).join(' ');
+  return '<figure style="margin:0"><figcaption><strong>'+label+' ('+unit+')</strong></figcaption>'+
+   '<svg viewBox="0 0 575 135" role="img" aria-label="'+label+'" style="width:100%;background:#f2f5f7;font:11px system-ui">'+
+   '<line x1="25" x2="485" y1="65" y2="65" stroke="#8398a2"/><polyline points="'+points+'" fill="none" stroke="#176477" stroke-width="1.5"/>'+
+   '<text x="492" y="20">'+esc(fmt(max,unit))+'</text><text x="492" y="115">'+esc(fmt(-max,unit))+'</text>'+
+   '<text x="25" y="130">0</text><text x="485" y="130" text-anchor="end">'+esc(fmt(length,'mm'))+'</text></svg></figure>';
+ }
+ function reinforcementResults(interactive=true){
+  const config=reinforcementConfig(),{layout}=reinforcementModel();
+  if(!layout)return '<p>Complète le profilé, les faces de collage et l’implantation dans Géométrie.</p>';
+  const adhesive={thickness:Number(config.adhesiveThickness),E:Number(config.adhesiveE),G:Number(config.adhesiveG)};
+  if(Object.values(adhesive).some(value=>!(value>0)))return '<p>Renseigne l’épaisseur et les modules E et G du collage dans Géométrie.</p>';
+  const item=adhesiveCase();
+  if(!item)return '<p>Ajoute un cas de charge ELU ou ELS.</p>';
+  const chosen=Math.min(Math.max(0,Number(record.activeAdhesiveRib)||0),layout.levels.length-1);
+  const picker=interactive?'<div class="form-grid"><label class="field">Cas de charge<select data-adhesive-case>'+
+   selected(studyCases().map(c=>[c.id,c.name+' · '+c.state]),item.id)+'</select></label><label class="field">Renfort<select data-adhesive-rib>'+
+   selected(layout.levels.map((level,i)=>[i,'Renfort '+(i+1)+' · '+fmt(level,'mm')]),chosen)+'</select></label></div>':'';
+  const source=snapshot(item.state,resolvedCase(item).terms);
+  if(source.error)return picker+'<p>'+esc(source.error)+'</p>';
+  const height=get(record,'height'),length=get(record,'width'),sheetThickness=get(record,'thickness');
+  const ribE=config.material.startsWith('1.')?200000:aluminium[config.material]?70000:210000;
+  const cache=new Map();
+  let results;
+  try{
+   results=layout.levels.map((level,i)=>{
+    const low=i?(layout.levels[i-1]+level)/2:0,high=i+1<layout.levels.length?(level+layout.levels[i+1])/2:height;
+    const tributary=high-low;
+    if(!cache.has(tributary))cache.set(tributary,solveReinforcement({length,tributary,sheetThickness,sheetE:material().E,ribE,
+     boundary:layout.boundary,contacts:layout.contacts,adhesive,pressure:source.pressure}));
+    const calc=cache.get(tributary),peak=(key,sign=1)=>Math.max(0,...calc.rows.map(row=>sign*row[key]));
+    const abs=key=>Math.max(peak(key),peak(key,-1));
+    return {calc,tributary,tau:abs('tau'),tension:peak('sigma'),compression:peak('sigma',-1),
+     shearLine:abs('qShear'),normalLine:abs('qNormal'),moment:abs('ribMoment'),axial:abs('ribAxial')};
+   });
+  }catch(error){return picker+'<p>'+esc(error.message)+'</p>';}
+  const detail=results[chosen],rows=detail.calc.rows;
+  return picker+'<p>'+esc(item.name+' · Pression : '+fmt(source.pressure,'kN/m²')+' · Largeur collée : '+fmt(detail.calc.bondWidth,'mm')+
+   ' · Épaisseur : '+fmt(adhesive.thickness,'mm'))+'</p>'+
+   table(['Renfort','Bande tributaire (mm)','|τ| max. (MPa)','Traction max. (MPa)','Compression max. (MPa)','|qτ| max. (kN/m)','|qσ| max. (kN/m)'],
+    results.map((r,i)=>[i+1,fmt(r.tributary),fmt(r.tau),fmt(r.tension),fmt(r.compression),fmt(r.shearLine),fmt(r.normalLine)]))+
+   '<h3>Distribution le long du renfort '+(chosen+1)+'</h3><div class="form-grid">'+
+   adhesiveDiagram(rows,'tau','Cisaillement longitudinal τ','MPa')+adhesiveDiagram(rows,'sigma','Contrainte normale σ · traction positive','MPa')+
+   adhesiveDiagram(rows,'qShear','Effort de cisaillement par mètre','kN/m')+adhesiveDiagram(rows,'qNormal','Effort normal par mètre','kN/m')+'</div>'+
+   '<p>Renfort · |M| max. '+fmt(detail.moment/1e6,'kN·m')+' · |N| max. '+fmt(detail.axial/1000,'kN')+
+   ' · Cisaillement cumulé en valeur absolue sur la longueur : '+fmt(detail.calc.transferredShear/1000,'kN')+'.</p>'+
+   '<p>Calcul indicatif séparé : deux poutres élastiques reliées par le collage continu. Bande de tôle simplement appuyée sur les rives, renfort libre aux extrémités. Contraintes moyennes sur la largeur collée. Les pics de bord, la torsion, le poids propre et les résistances du collage restent à vérifier.</p>';
+ }
+ function diagram(interactive=false){
+  if(canopy){
+   const support={fixed:'',tie:'<path d="M43 28L247 95" stroke="#a45228" stroke-width="3"/>',
+    column:'<path d="M247 95v53h-17m17 0h17" stroke="#a45228" stroke-width="3"/>'}[record.support];
+   const joint=record.support==='fixed'?'<path d="M38 80v30" stroke="#263f4b" stroke-width="5"/>':
+    '<circle cx="45" cy="95" r="5" fill="white" stroke="#263f4b" stroke-width="2"/>';
+   return '<svg viewBox="0 0 290 168" role="img" aria-label="Coupe de principe de la marquise"><path d="M17 16H41V151H17Z" fill="#d5dde1"/><path d="M42 95H247" stroke="#167c87" stroke-width="8"/>'+support+joint+
+    '<path d="M43 124v6h204v-6" fill="none" stroke="#425867"/><text x="116" y="148" fill="#234650">'+esc(fmt(get(record,'length'),'mm'))+'</text></svg>';
+  }
+  return cassetteDrawing({interactive,width:get(record,'width'),height:get(record,'height'),
+   folds:cassetteFolds(),
+   count:get(record,'attachments'),seatHeight:bayonetHeight(),retention:bayonetRetention(),
+   bottomAxis:bottomAxis(),topAxis:topAxis(),
+   reinforcement:record.reinforcement,reinforcementCount:get(record,'reinforcementCount'),reinforcementLayout:reinforcementModel().layout,adhesiveThickness:Number(reinforcementConfig().adhesiveThickness)});
+ }
+ const annexLines=()=>String(record.plans??'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ const annexList=(interactive=false)=>'<ul>'+annexLines().map(line=>'<li>'+(safePlan(line)?'<a href="'+esc(line)+'" target="_blank" rel="noopener">'+esc(line)+'</a>':esc(line))+'</li>').join('')+
+  (record.files??[]).map((file,index)=>'<li>'+esc(file.name)+(interactive?' <button type="button" data-plan-download="'+index+'">Télécharger</button> <button type="button" data-plan-remove="'+index+'">Retirer</button>':'')+'</li>').join('')+'</ul>';
+ const checksSummary=()=>{
+  const cases=studyCases();
+  const entries=cases.map(c=>{
+   const outcome=snapshot(c.state,resolvedCase(c).terms);
+   return '<li>'+esc(c.name+' · '+(outcome.error??'Combinaison calculée pour la géométrie saisie.'))+'</li>';
+  });
+  const service=snapshot('ELS');
+  if(!canopy&&!service.error&&service.shell.largeDeflection){
+   entries.push('<li>Le déplacement dépasse la moitié de l’épaisseur. Examiner la validité du calcul au premier ordre.</li>');
+  }
+  return '<ul>'+entries.join('')+'</ul>';
+ };
+ const plausibility=()=>{
+  const {reviewed,activeCases,activeAdhesiveCase,activeAdhesiveRib,...inputs}=record;
+  const cases=studyCases();
+  if(!cases.length||cases.some(item=>snapshot(item.state,resolvedCase(item).terms).error))return null;
+  return {project:project.id,tool:title,id:record.id,label:record.title||title,href:location.hash,
+   signature:fingerprint(['folded-shell-v1',inputs,cases.map(resolvedCase),actions.filter(action=>actionIds().includes(action.id)),canopy?sectionProperties(record,profiles):material()])};
+ };
+ const checks=()=>scopeNote+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
+  (canopy?'<li>Vérifier les profils et les ancrages aux appuis, la stabilité et les cas de soulèvement.</li>':
+   '<li>Vérifier l’arrachement aux entailles, l’écrasement des appuis, la rigidité dans le plan et les renforts collés. Une grande flèche par rapport à l’épaisseur requiert une analyse adaptée.</li>')+'</ul>';
+ function report(){
+  if(!validationFor(plausibility()))return;
+  const element=(project.elements??[]).find(item=>item.id===record.element);
+  const generalRows=[...(!canopy?[['Numéro de la tôle',record.sheetNumber]]:[]),['Intitulé',record.title],['Zone',record.zone],[canopy?'Élément':'Rattachement',canopy?element?.name:affiliationLabel(record.element)],['Auteur',record.author],['Date',record.date],['Hypothèses',record.notes]];
+  const properties=canopy?sectionProperties(record,profiles):material();
+  const geometryRows=canopy?[
+   ['Structure porteuse',record.substrate],['Appuis',({fixed:'Encastrement',tie:'Rotule et tirant',column:'Rotule et poteau'})[record.support]],['Saillie',fmt(get(record,'length'),'mm')],['Largeur tributaire',fmt(get(record,'width'),'mm')],
+   ['E / I / W / A',[fmt(properties.E,'MPa'),fmt(properties.I,'mm⁴'),fmt(properties.W,'mm³'),fmt(properties.A,'mm²')].join(' / ')],
+   ...(record.support==='fixed'?[]:[['Appui extérieur L / E / A',[fmt(get(record,'braceLength'),'mm'),fmt(get(record,'braceE'),'MPa'),fmt(get(record,'braceArea'),'mm²')].join(' / ')],['Angle du tirant',record.support==='tie'?fmt(get(record,'angle'),'°'):'—']])
+  ]:[
+   ['Largeur × hauteur',[fmt(get(record,'width'),'mm'),fmt(get(record,'height'),'mm')].join(' × ')],['Matière',record.material+' '+(record.temper??'')],['Épaisseur',fmt(get(record,'thickness'),'mm')],
+   ['Plis gauche / droit / haut / bas',cassetteFolds().map(value=>fmt(value,'mm')).join(' / ')],['Attaches par rive',record.attachments],
+   ['Entaille · hauteur / retenue',[bayonetHeight(),bayonetRetention()].map(value=>fmt(value,'mm')).join(' / ')],
+   ['Axes extrêmes depuis le bas / haut',[bottomAxis(),topAxis()].map(value=>fmt(value??NaN,'mm')).join(' / ')],
+   ['Entraxe des fixations',get(record,'attachments')>1?fmt(bayonetAxes(get(record,'height'),get(record,'attachments'),bottomAxis(),topAxis(),bayonetHeight())?.pitch,'mm'):'—'],
+   ['Renforts',[reinforcementConfig().type,reinforcementConfig().material,record.reinforcementCount,record.reinforcementNotes].filter(Boolean).join(' · ')],['Modèle','Coque pliée au premier ordre']
+  ];
+  const actionRows=studyCases().flatMap(c=>Object.entries(c.terms??{}).filter(([id,factor])=>actionIds().includes(id)&&Number(factor)).map(([id,factor])=>{
+   const action=actions.find(item=>item.id===id);
+   return [c.name,action?.name??id,fmt(Number(action?.value),'kN/m²'),factor];
+  }));
+  printReport(project,title+' · '+(record.title??''),'<h2>Données générales</h2>'+table(['Champ','Valeur'],generalRows)+
+   '<h2>Géométrie</h2>'+table(['Champ','Valeur'],geometryRows)+diagram()+(canopy?'':materialSummary()+reinforcementSketch(false))+'<h2>Actions</h2>'+table(['Cas','Action','Valeur','Coefficient signé'],actionRows)+
+   (canopy?'<h2>Répartition des charges</h2>'+states.map(state=>'<h3>'+state+'</h3>'+results(state,'loads')).join(''):'')+
+   states.map(state=>'<h2>'+state+'</h2>'+results(state)+
+    studyCases().filter(item=>item.state===state&&item.id!==currentCase(state)?.id).map(item=>
+     '<h3>'+esc(item.name)+'</h3>'+results(state,undefined,resolvedCase(item).terms,false,item)).join('')).join('')+(canopy||!hasReinforcements()?'':'<h2>Contrôle des renforts</h2>'+reinforcementResults(false))+'<h2>Contrôle de plausibilité</h2>'+scopeNote+checksSummary()+
+   '<p>'+ esc(attestationText)+'</p><h2>Annexes et plans</h2>'+annexList());
+ }
+ const previewDrawing=()=>'<p class="muted">'+esc(sheetDimensions(record))+'</p>'+diagram(true);
+ function render(){
+  host.className='admin-dashboard';
+  if(!record){
+   host.innerHTML='<section class="panel"><div class="row between"><h2>'+(canopy?'Études du projet':'Tôles du projet')+'</h2><button class="primary compact" data-new-study>'+(canopy?'Nouvelle étude':'Ajouter')+'</button></div>'+
+    studyList()+
+    '<p data-study-status role="status"></p></section>';
+   return;
+  }
+  const bodies=[general,actionPane,casePane,canopy?canopyGeometry:cassetteGeometry,()=>states.map(state=>'<h3>'+state+'</h3>'+caseResult(state,'loads')).join(''),
+   ()=>caseResult('ELU'),()=>caseResult('ELS'),()=>notes('plans','Références ou liens vers les plans et annexes, un par ligne')+
+    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults];
+  const cassetteResults=!canopy&&(active===5||active===6||active===9);
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="#'+page+'">'+esc(title)+'<span>Toutes les études</span></a><nav aria-label="Étapes du calcul">'+
+   [0,1,2,3,4,5,6,9,7,8].filter(index=>index===4?canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
+    '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabs[index])+'</button>').join('')+
+   '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
+   (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabs[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?'<button type="button" class="attestation-print" data-study-report>Imprimer le rapport technique</button>':'')+'<p data-study-status role="status"></p></section>'+
+   (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote+'</section>')+'</div></div>';
+  const field=host.querySelector('[data-shell-field]');
+  if(field)bindCassetteField(field,plottedCassette);
+  host.querySelector('[data-metal-form]')?.addEventListener('submit',event=>event.preventDefault());
+  host.querySelector('[data-plausibility]')?.addEventListener('submit',event=>{
+   event.preventDefault();
+   const error=savePlausibility(plausibility(),event.target);
+   if(error)event.target.querySelector('[role=status]').textContent=error;
+   else render();
+  });
+ }
+ function update(changes,refresh=false){
+  const next={...record,...changes};
+  if(!('reviewed' in changes))next.reviewed=false;
+  if(!persist(records.map(item=>item.id===next.id?next:item))){
+   host.querySelector('[data-study-status]').textContent='Enregistrement impossible.';
+   return;
+  }
+  record=next;
+  if(refresh)render();
+  else {
+   const drawing=host.querySelector('[data-study-drawing]'),properties=host.querySelector('[data-cassette-material]');
+   const weight=host.querySelector('[data-cassette-weight]');
+   if(drawing)drawing.innerHTML=previewDrawing();
+   const reinforcement=host.querySelector('[data-reinforcement-sketch]');
+   if(reinforcement)reinforcement.innerHTML=reinforcementSketch(true);
+   if(properties)properties.innerHTML=materialSummary();
+   if(weight)weight.innerHTML=deadLoadInfo();
+  }
+ }
+ function editDimension(cote){
+  if(!cote.isConnected||cote.querySelector('foreignObject'))return;
+  const {reinforcementDimension, cassetteDimension:key,value,x,y}=cote.dataset;
+  const name=foldKeys.includes(key)&&foldMode()==='same'?'foldCommon':key;
+  const box=document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+  box.setAttribute('x',Number(x)-33);
+  box.setAttribute('y',Number(y)-17);
+  box.setAttribute('width','66');
+  box.setAttribute('height','27');
+  const editor=document.createElement('input');
+  editor.type='number';
+  editor.step='any';
+  editor.min='0';
+  editor.value=value;
+  editor.setAttribute('aria-label',cote.getAttribute('aria-label'));
+  editor.style.cssText='width:100%;height:25px;box-sizing:border-box;padding:1px 3px;text-align:center;font:14px system-ui;border:1px solid #125980;border-radius:3px;background:white';
+  let cancelled=false;
+  box.append(editor);
+  cote.replaceChildren(box);
+  cote.removeAttribute('role');
+  cote.removeAttribute('tabindex');
+  editor.onkeydown=event=>{
+   if(event.key!=='Escape'&&event.key!=='Enter')return;
+   event.preventDefault();
+   event.stopPropagation();
+   cancelled=event.key==='Escape';
+   editor.blur();
+  };
+  editor.onblur=()=>{
+   const number=editor.valueAsNumber;
+   if(reinforcementDimension){
+    const config=reinforcementConfig();
+    const {profile,orientation,layout}=reinforcementModel();
+    const height=get(record,'height'),count=get(record,'reinforcementCount');
+    let changed=false,invalid=false;
+    if(!cancelled&&Number.isFinite(number)&&number>=0&&number!==Number(value)&&layout){
+     const field=reinforcementDimension==='top'&&count===1?'first':reinforcementDimension;
+     const updated=withDistances(config,reinforcementDimension,String(number));
+     if(reinforcementLayout(profile,orientation,updated,height,count)){
+      update({reinforcementFold:updated});
+      changed=record.reinforcementFold===updated;
+      const input=host.querySelector('[name="reinforcement.'+field+'"]');
+      if(changed&&input)input.value=updated[field];
+      if(changed){
+       for(const key of ['first','top']){
+        const field=host.querySelector('[name="reinforcement.'+key+'"]');
+        if(field)field.value=count===1&&key==='top'?String(height-Number(updated.first)):updated[key]??'';
+       }
+      }
+     }else invalid=true;
+    }
+    if(!changed&&cote.isConnected)host.querySelector('[data-reinforcement-sketch]').innerHTML=reinforcementSketch(true);
+    if(invalid){
+     const status=document.createElement('p');
+     status.setAttribute('role','alert');
+     status.textContent='Cette cote fait se chevaucher les renforts ou sortir un renfort de la cassette.';
+     host.querySelector('[data-reinforcement-sketch]').prepend(status);
+    }
+    host.querySelector('[data-reinforcement-dimension="'+reinforcementDimension+'"]')?.focus();
+    return;
+   }
+   const allowsZero=foldKeys.includes(key);
+   if(!cancelled&&Number.isFinite(number)&&(allowsZero?number>=0:number>0)&&number!==Number(value)){
+    update({[name]:String(number)});
+    const field=host.querySelector('[name="'+name+'"]');
+    if(field)field.value=String(number);
+   }else if(cote.isConnected)host.querySelector('[data-study-drawing]').innerHTML=previewDrawing();
+  };
+  editor.focus();
+  editor.select();
+ }
+ host.onkeydown=event=>{
+  const face=event.target.closest('[data-glue-face]');
+  if(face&&['Enter',' '].includes(event.key)){event.preventDefault();glueFace(face);return;}
+
+  const cote=event.target.closest('[data-cassette-dimension],[data-reinforcement-dimension]');
+  if(!cote||event.target!==cote||!['Enter',' '].includes(event.key))return;
+  event.preventDefault();
+  editDimension(cote);
+ };
+ function glueFace(face){
+  update({reinforcementFold:{...reinforcementConfig(),face:face.dataset.glueFace}});
+  [...host.querySelectorAll('[data-glue-face]')].find(item=>item.dataset.glueFace===face.dataset.glueFace)?.focus();
+ }
+ host.onclick=event=>{
+  const face=event.target.closest('[data-glue-face]');
+  if(face){glueFace(face);return;}
+
+  const cote=event.target.closest('[data-cassette-dimension],[data-reinforcement-dimension]');
+  if(cote){editDimension(cote);return;}
+  const button=event.target.closest('button');
+  if(!button)return;
+  if(button.hasAttribute('data-new-study')){
+   const next={...(canopy?canopyDefaults:cassetteDefaults),id:uid(),title:title+' '+(records.length+1)};
+   if(persist([...records,next]))location.hash='#'+page+'/'+encodeURIComponent(next.id);
+   else host.querySelector('[data-study-status]').textContent='Enregistrement impossible.';
+  }
+  if(button.dataset.studyTab!==undefined){
+   const next=Number(button.dataset.studyTab);
+   const cases=next===8?studyCases():next===9?[adhesiveCase()].filter(Boolean):next===5||next===6?[currentCase(next===5?'ELU':'ELS')].filter(Boolean):[];
+   queueCalculation(cases,()=>{active=next;render();host.querySelector('[aria-current=step]')?.focus();});
+   return;
+  }
+  if(button.dataset.sheetOpen){
+   location.hash=button.dataset.sheetOpen;
+   return;
+  }
+  if(button.hasAttribute('data-sheet-sort')){
+   sheetDescending=!sheetDescending;
+   render();
+   host.querySelector('[data-sheet-sort]')?.focus();
+   return;
+  }
+  if(button.hasAttribute('data-study-report'))queueCalculation(studyCases(),report);
+  if(button.dataset.wind){
+   const ids=new Set(actionIds()),id=button.dataset.wind;
+   if(ids.has(id))ids.delete(id);else ids.add(id);
+   update({actionIds:[...ids]},true);
+   return;
+  }
+  if(button.hasAttribute('data-add-els')){
+   const cases=studyCases();
+   saveStudyCases([...cases,{id:uid(),name:'ELS '+(cases.filter(item=>item.state==='ELS').length+1),state:'ELS',siaMode:'manual',terms:{},deflectionLimit:''}]);
+   return;
+  }
+  if(button.matches('[data-add-case],[data-delete-case],[data-factor-preset]')){
+   const cases=studyCases();
+   if(button.hasAttribute('data-add-case'))saveStudyCases([...cases,{id:uid(),name:'Nouveau cas',state:'ELU',siaMode:'manual',terms:{}}]);
+   else if(button.dataset.deleteCase)saveStudyCases(cases.filter(c=>c.id!==button.dataset.deleteCase));
+   else{
+    const id=button.closest('[data-case]').dataset.case;
+    const action=includedActions().find(a=>a.id===button.dataset.factorPreset);
+    saveStudyCases(cases.map(c=>c.id===id?{...c,terms:{...c.terms,[action.id]:factorFor(action,resolvedCase(c))}}:c));
+   }
+   return;
+  }
+  if(button.dataset.planDownload!==undefined){
+   const file=record.files[Number(button.dataset.planDownload)];
+   const a=document.createElement('a');
+   a.href=file.data;a.download=file.name;a.click();
+  }
+  if(button.dataset.planRemove!==undefined&&confirm('Retirer cette annexe ?')){
+   update({files:record.files.filter((_,index)=>index!==Number(button.dataset.planRemove))},true);
+  }
+ };
+ host.oninput=event=>{
+  const input=event.target;
+  if(input.hasAttribute('data-els-limit')){
+   if(input.validity.valid){
+    const updated=studyCases().map(item=>item.id===input.dataset.elsLimit?{...item,
+     [item.deflectionMode==='ratio'?'deflectionDivisor':'deflectionLimit']:input.value}:item);
+    saveStudyCases(updated,false);
+    const output=input.closest('td').querySelector('[data-els-derived]');
+    if(output)output.textContent=ratioText(updated.find(item=>item.id===input.dataset.elsLimit));
+   }
+   return;
+  }
+  if(!input.validity?.valid||input.dataset.combo)return;
+  if(input.matches('[data-case-name],[data-factor]')){
+   const id=input.closest('[data-case]').dataset.case;
+   saveStudyCases(studyCases().map(c=>c.id===id?input.hasAttribute('data-case-name')?{...c,name:input.value}:
+    {...c,terms:{...c.terms,[input.dataset.factor]:input.value}}:c),false);
+   return;
+  }
+  if(input.dataset.selectAction){
+   const id=input.dataset.selectAction;
+   const ids=new Set(actionIds());
+   if(input.checked)ids.add(id);else ids.delete(id);
+   update({actionIds:[...ids]});
+   return;
+  }
+  if(input.name?.startsWith('reinforcement.')){
+   const key=input.name.split('.')[1],config=withDistances(reinforcementConfig(),key,input.value);
+   if(key==='type'){
+    delete config.face;
+    if(config.type==='UC')config.C=12;
+   }
+   if(key==='material'){delete config.temper;delete config.tool;}
+   update({reinforcementFold:config},key==='type'||key==='material');
+   return;
+  }
+  if(!input.name)return;
+  const changes={[input.name]:input.type==='checkbox'?input.checked:input.value};
+  if(input.name==='foldMode'&&input.value==='separate'&&foldKeys.every(key=>record[key]==null||record[key]===''))
+   for(const key of foldKeys)changes[key]=sharedFold()??'';
+  if(input.name==='material')changes.temper=materialForms[input.value]?.[0][0]??'';
+  update(changes,['support','profile','material','reinforcement','foldMode','reviewed'].includes(input.name));
+ };
+ host.onchange=async event=>{
+  const target=event.target;
+  if(target.hasAttribute('data-cassette-axle')){
+   target.closest('details').querySelector('[data-cassette-axle-detail]').innerHTML=axleDetails?.(Number(target.value))??'';
+   return;
+  }
+  if(target.hasAttribute('data-study-files')){
+   const files=[...target.files],existing=record.files??[];
+   const bytes=[...files,...existing].reduce((sum,file)=>sum+file.size,0);
+   if(bytes>2*1024*1024){
+    host.querySelector('[data-study-status]').textContent='La taille totale des annexes dépasse 2 Mo.';
+    return;
+   }
+   target.disabled=true;
+   try{
+    const prepared=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onerror=reject;
+     reader.onload=()=>resolve({name:file.name,size:file.size,data:reader.result});
+     reader.readAsDataURL(file);
+    })));
+    if(host.isConnected)update({files:[...(record.files??[]),...prepared]},true);
+   }catch{
+    host.querySelector('[data-study-status]').textContent='Lecture des annexes impossible.';
+   }finally{target.disabled=false;}
+   return;
+  }
+  if(target.matches('[data-case-state],[data-sia-mode],[data-case-leading],[data-sia-favourable]')){
+   const id=target.closest('[data-case]').dataset.case;
+   const change=target.hasAttribute('data-case-state')?{state:target.value,siaMode:'manual'}:
+    target.hasAttribute('data-sia-mode')?{siaMode:target.value}:
+    target.hasAttribute('data-case-leading')?{leading:target.value}:{favourable:target.checked};
+   saveStudyCases(studyCases().map(c=>c.id===id?{...c,...change}:c));
+   return;
+  }
+  if(target.hasAttribute('data-adhesive-case')){
+   const item=studyCases().find(item=>item.id===target.value);
+   if(item)queueCalculation([item],()=>update({activeAdhesiveCase:item.id,reviewed:record.reviewed},true));
+   return;
+  }
+  if(target.hasAttribute('data-adhesive-rib')){
+   update({activeAdhesiveRib:Number(target.value),reviewed:record.reviewed},true);
+   return;
+  }
+  if(target.hasAttribute('data-els-mode')){
+   const id=target.closest('[data-case]').dataset.case;
+   saveStudyCases(studyCases().map(item=>item.id===id?{...item,deflectionMode:target.value}:item));
+   const row=[...host.querySelectorAll('[data-case]')].find(row=>row.dataset.case===id);
+   row?.querySelector('[data-els-limit]')?.focus();
+   return;
+  }
+  if(target.dataset.studyResult){
+   const item=studyCases().find(item=>item.id===target.value&&item.state===target.dataset.studyResult);
+   if(item)queueCalculation([item],()=>update({activeCases:{...record.activeCases,[item.state]:item.id},reviewed:record.reviewed},true));
+   return;
+  }
+  if(target.hasAttribute('data-import-case')){
+   const source=(project.combos??[]).find(c=>c.id===target.value);
+   if(!source)return;
+   if(source.terms.some(term=>!areaActions.some(action=>action.id===term.action))){
+    host.querySelector('[data-study-status]').textContent='Ce cas contient des actions non surfaciques.';
+    return;
+   }
+   const id=uid();
+   update({actionIds:[...new Set([...actionIds(),...source.terms.map(term=>term.action)])],
+    loadCases:[...studyCases(),{id,name:source.name,state:source.state,terms:Object.fromEntries(source.terms.map(t=>[t.action,t.factor]))}],
+    activeCases:{...record.activeCases,[source.state]:id}},true);
+   return;
+  }
+ };
+ if(!canopy&&active===8){
+  active=0;render();
+  queueCalculation(studyCases(),()=>{active=8;render();});
+ }else render();
+}
