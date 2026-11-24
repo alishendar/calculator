@@ -8,13 +8,27 @@ function snapshot(record){
 }
 
 export function calculationVersionNumber(record){
- return (record?.calculationVersion?.previous?.length??0)+1;
+ return record?.calculationVersion?.number??((record?.calculationVersion?.previous?.length??0)+1);
+}
+
+export function calculationRevisions(record){
+ const version=record.calculationVersion??{};
+ const revisions=(version.previous??[]).map(item=>({...item,date:item.date??'',notes:item.notes??''}));
+ revisions.splice(calculationVersionNumber(record)-1,0,{
+  data:snapshot(record),date:version.date??record.definedAt??record.date??'',notes:version.notes??''
+ });
+ return revisions;
+}
+
+export function selectCalculationRevision(record,index){
+ const revisions=calculationRevisions(record);
+ const [selected]=revisions.splice(index,1);
+ return {...selected.data,calculationVersion:{number:index+1,date:selected.date,notes:selected.notes,previous:revisions}};
 }
 
 export function calculationRevisionRows(record){
- const version=record.calculationVersion??{};
- return [...(version.previous??[]),version].map((item,i)=>[
-  'V'+(i+1),item.date??record.definedAt??record.date??'',item.notes||(i?'Nouvelle version':'Émission initiale')
+ return calculationRevisions(record).map((item,i)=>[
+  'V'+(i+1),item.date??'',item.notes||(i?'Nouvelle version':'Émission initiale')
  ]);
 }
 
@@ -27,11 +41,11 @@ export function bindCalculationVersions(host,{read,write,refresh,busy=()=>false,
  button.onclick=event=>{
   event.stopPropagation();
   if(busy()||!read())return;
-  const current=read(),history=current.calculationVersion?.previous??[];
+  const current=read(),history=calculationRevisions(current);
   const dialog=document.createElement('dialog');
-  dialog.innerHTML='<form method="dialog"><h2>Créer la version V'+(version+1)+'</h2>'+
+  dialog.innerHTML='<form method="dialog"><h2>Créer la version V'+(history.length+1)+'</h2>'+
    '<label class="field">Reprendre les données de<select name="base"><option value="current">Version actuelle · V'+version+'</option>'+
-   history.map((item,i)=>'<option value="'+i+'">V'+(i+1)+' · '+esc(item.date??'')+(item.notes?' · '+esc(item.notes):'')+'</option>').join('')+
+   history.map((item,i)=>i===version-1?'':'<option value="'+i+'">V'+(i+1)+' · '+esc(item.date??'')+(item.notes?' · '+esc(item.notes):'')+'</option>').join('')+
    '</select></label><label class="field">Modifications prévues<textarea name="notes" rows="3"></textarea></label>'+
    '<div class="row"><button value="cancel">Annuler</button><button class="primary" value="create">Créer la version</button></div></form>';
   host.append(dialog);
@@ -41,9 +55,7 @@ export function bindCalculationVersions(host,{read,write,refresh,busy=()=>false,
     if(dialog.returnValue!=='create'||read()!==current)return;
     const base=dialog.querySelector('[name=base]').value;
     const data=base==='current'?snapshot(current):snapshot(history[Number(base)].data);
-    const meta=current.calculationVersion??{};
-    data.calculationVersion={date:today(),notes:dialog.querySelector('[name=notes]').value.trim(),
-     previous:[...history,{date:meta.date??current.definedAt??current.date??'',notes:meta.notes??'',data:snapshot(current)}]};
+    data.calculationVersion={date:today(),notes:dialog.querySelector('[name=notes]').value.trim(),previous:history};
     if(await write(data)!==false)refresh();
    }catch(error){
     const status=host.querySelector('[role=status]');

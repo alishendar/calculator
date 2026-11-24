@@ -947,7 +947,7 @@ function render(){
   if(sheetHost.isConnected)mountParapetSheet(sheetHost,p,window.facadeSiaActions?.()??[]);
  }).catch(error=>{if(sheetHost.isConnected)sheetHost.textContent=error.message;});
  const technicalHost=$('technical-workspace');
- if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs?v=acrotere-versions'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
+ if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs?v=historique-versions'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
   if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
  }).catch(()=>{if(technicalHost.isConnected)technicalHost.textContent='Impossible de charger les fiches dans ce navigateur.';});
  const boltHost=$('bolt-workspace');

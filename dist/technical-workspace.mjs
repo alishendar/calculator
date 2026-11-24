@@ -1,5 +1,5 @@
 import {mountParapetSheet} from './parapet-sheet.mjs?v=fiche-acrotere';
-import {bindCalculationVersions} from './calculation-versions.mjs';
+import {bindCalculationVersions,calculationVersionNumber,calculationRevisions,selectCalculationRevision} from './calculation-versions.mjs';
 import {reportLoad} from './report-opening.mjs';
 import {plausibilityMarkup,savePlausibility,validationFor,technicalSignature,fingerprint,calculationDependencies,changedProjectActions,inheritedFacadeLoads} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './plan-annexes.mjs';
@@ -182,7 +182,7 @@ async function figure(file,caption){
 
 function integratedSheetSignature(study){
  const {caseReviews,...geometry}=study.parapet??{};
- return fingerprint([geometry,study.actions,study.cases,study.calculationVersion?.previous?.length??0]);
+ return fingerprint([geometry,study.actions,study.cases,calculationVersionNumber(study)-1]);
 }
 async function printStudy(project,study,archive){
  const acro=study.kind==='acroteres';
@@ -257,7 +257,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  host.onsubmit=async event=>{
   if(!event.target.matches('[data-plausibility]'))return;
   event.preventDefault();
-  if(busy)return;
+  if(busy||archiveVersion)return;
   busy=true;
   try{
    check();
@@ -295,14 +295,66 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     '<button type="button" class="compact" data-gallery-key="'+esc(key)+'" data-remove-image="'+esc(item.id)+'">Retirer l’image</button></figure>').join('')+'</div></div>';
  }
  const pageActions=host.previousElementSibling?.querySelector('[data-technical-page-actions]');
+ let archiveVersion=0;
+ const openHistories=new Set();
+ function versionChanges(previous,current){
+  const labels={name:'Référence / nom',location:'Zone / repère',situation:'Situation initiale',actions:'Actions SIA',
+   cases:'Cas de charge',results:'Analyse et résultats',elements:'Éléments associés',inheritedElement:'Reprise des charges',
+   plan:'Plan',parapet:'Tôle d’acrotère',sheetGrade:'Nuance',sheetThickness:'Épaisseur de la tôle',
+   drawing:'Consignes au dessin',conclusion:'Conclusion'};
+  const comparable=value=>JSON.stringify(value,(_,item)=>item instanceof Blob?
+   {name:item.name,size:item.size,type:item.type,lastModified:item.lastModified}:item);
+  return [...new Set([...Object.keys(previous),...Object.keys(current)])]
+   .filter(key=>!['id','kind','projectId','definedAt','parapetReports'].includes(key)&&comparable(previous[key])!==comparable(current[key]))
+   .map(key=>{
+    const label=labels[key]??key.replace(/([a-z])([A-Z])/g,'$1 $2');
+    const before=previous[key],after=current[key];
+    const simple=value=>value==null||['string','number','boolean'].includes(typeof value);
+    if(simple(before)&&simple(after))return label+' · '+(before??'—')+' → '+(after??'—');
+    if(Array.isArray(before)&&Array.isArray(after)&&['actions','cases','results','elements'].includes(key)){
+     const identify=item=>item.name||item.title||item.number||item.id;
+     const oldItems=new Map(before.map(item=>[item.id,item]));
+     const newItems=new Map(after.map(item=>[item.id,item]));
+     const changes=[];
+     for(const [id,item] of oldItems){
+      const next=newItems.get(id);
+      if(!next)changes.push(identify(item)+' (retiré)');
+      else if(comparable(item)!==comparable(next))changes.push(identify(next)+' (modifié)');
+     }
+     for(const [id,item] of newItems)if(!oldItems.has(id))changes.push(identify(item)+' (ajouté)');
+     if(changes.length)return label+' · '+changes.join(', ');
+    }
+    return label+' · modifié';
+   });
+ }
+ function historyMarkup(record){
+  const revisions=calculationRevisions(record),active=calculationVersionNumber(record);
+  if(revisions.length<2)return '';
+  return '<details data-version-history="'+esc(record.id)+'"'+(openHistories.has(record.id)?' open':'')+'><summary>Historique des versions</summary><ul class="list">'+
+   revisions.map((entry,index)=>{
+    const number=index+1,current=number===active;
+    const changes=index?versionChanges(revisions[index-1].data,entry.data):[];
+    return '<li><div class="row"><strong>Version V'+number+'</strong>'+
+     (current?'<span>Version principale</span>':'')+(entry.date?'<span>'+esc(entry.date)+'</span>':'')+
+     '<button type="button" class="compact" data-edit="'+esc(record.id)+'" data-open-version="'+number+'">Ouvrir V'+number+'</button>'+
+     (current?'':'<button type="button" class="compact" data-promote-version="'+number+'">Définir comme principale</button>')+'</div>'+
+     (entry.notes?'<p>'+esc(entry.notes)+'</p>':'')+
+     (index?(changes.length?'<ul>'+changes.map(change=>'<li>'+esc(change)+'</li>').join('')+'</ul>':'<p>Aucune différence détectée avec V'+index+'.</p>'):'')+'</li>';
+   }).join('')+'</ul></details>';
+ }
  function renderList(){
   draft=null;
+  archiveVersion=0;
   if(pageActions)pageActions.replaceChildren();
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+esc(title)+' du projet</h2><button class="primary" type="button" data-new-study>'+
    (acro?'Nouvel acrotère':'Nouvelle sous-construction')+'</button></div>'+
    (studies.length?'<ul class="list">'+[...studies].sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})).map(record=>
-    '<li class="row between"><div><strong>'+esc(record.name)+'</strong><span class="muted">'+esc(record.location??'')+'</span></div>'+
+    '<li class="row between"><div><strong>'+esc(record.name)+'</strong><span class="muted">'+esc(record.location??'')+'</span>'+historyMarkup(record)+'</div>'+
     '<div class="row"><button type="button" data-edit="'+esc(record.id)+'">Ouvrir</button><div data-calculation-versions="'+esc(record.id)+'"></div></div></li>').join('')+'</ul>':'<p>Aucune fiche enregistrée pour ce projet.</p>')+'<p role="status"></p></section>';
+  for(const history of host.querySelectorAll('[data-version-history]'))history.ontoggle=()=>{
+   const key=history.dataset.versionHistory;
+   if(history.open)openHistories.add(key);else openHistories.delete(key);
+  };
   for(const slot of host.querySelectorAll('[data-calculation-versions]')){
    bindCalculationVersions(host,{container:slot,read:()=>studies.find(item=>item.id===slot.dataset.calculationVersions),write:saveDraft,refresh:renderList});
   }
@@ -436,6 +488,11 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   back.onclick=()=>pending.then(renderList).catch(error=>message(error.message));
   if(pageActions)pageActions.replaceChildren(back);
   else host.prepend(back);
+  if(archiveVersion){
+   const panel=host.querySelector('section.panel');
+   panel.insertAdjacentHTML('afterbegin','<p><strong>Version V'+archiveVersion+' · lecture seule</strong></p>');
+   for(const control of panel.querySelectorAll('input,select,textarea,button'))control.disabled=true;
+  }
   const embedded=host.querySelector('[data-embedded-parapet]');
   if(embedded){
    const syncResults=()=>{
@@ -444,21 +501,22 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    const previous=sheetKey;syncResults();
    if(sheetKey!==previous)sheetResults=new Map();
    const record=draft;
+   if(archiveVersion)embedded.inert=true;
    mountParapetSheet(embedded,project,draft.actions,{
     tab:Number(embedded.dataset.embeddedParapet),sheet:draft.parapet??{
      ...(parapetGrades[draft.sheetGrade]?{material:parapetGrades[draft.sheetGrade]}:{}),
      ...(Number(draft.sheetThickness)>0?{thickness:Number(draft.sheetThickness)}:{})
-    },results:sheetResults,revision:draft.calculationVersion?.previous?.length??0,
+    },results:sheetResults,revision:calculationVersionNumber(draft)-1,
     cases:draft.cases.filter(c=>c.state==='ELU'||c.state==='ELS').map(caseForFactors),
     save:sheet=>{
-     if(draft!==record)return;
+     if(archiveVersion||draft!==record)return;
      draft.parapet=sheet;
      draft.sheetThickness=sheet.thickness;
      draft.sheetGrade=Object.keys(parapetGrades).find(k=>parapetGrades[k]===sheet.material)??'manual';
      syncResults();saveDraft(draft);
     },
     review:(item,html)=>{
-     if(draft!==record)return;
+     if(archiveVersion||draft!==record)return;
      const reports=draft.parapetReports??={};
      if(html)reports[item.id]={signature:integratedSheetSignature(draft),html};
      else delete reports[item.id];
@@ -476,6 +534,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    }).catch(()=>{if(img.isConnected)caption.textContent='Aperçu indisponible.';});
   }
   for(const annexHost of host.querySelectorAll('[data-technical-annexes],[data-drawing-annexes]')){
+   if(archiveVersion){annexHost.textContent='Les annexes sont conservées au niveau de la fiche.';continue;}
    const drawing=annexHost.hasAttribute('data-drawing-annexes');
    const id=drawing?'drawing:'+draft.id:draft.id;
    mountAnnexes(annexHost,project.id,id,{paste:true,...(drawing?{heading:'Plans et images des consignes'}:{})}).catch(error=>{
@@ -653,13 +712,25 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   const button=event.target.closest('button');
   if(!button||busy)return;
   const d=button.dataset;
+  if(archiveVersion&&d.pane==null)return;
+  if(d.promoteVersion){
+   const key=button.closest('[data-version-history]').dataset.versionHistory;
+   const record=studies.find(item=>item.id===key);
+   if(!record)return;
+   busy=true;
+   openHistories.add(key);
+   return saveDraft(selectCalculationRevision(record,Number(d.promoteVersion)-1))
+    .then(renderList).catch(error=>message(error.message)).finally(()=>{busy=false;});
+  }
   if(d.newStudy!=null||d.edit){
    const old=studies.find(s=>s.id===d.edit);
-   draft=old?structuredClone(old):{id:id(),name:'',kind,projectId:project.id,actions:[],cases:[],results:[]};
+   const selected=Number(d.openVersion)||0;
+   archiveVersion=old&&selected&&selected!==calculationVersionNumber(old)?selected:0;
+   draft=archiveVersion?calculationRevisions(old)[archiveVersion-1].data:old?structuredClone(old):{id:id(),name:'',kind,projectId:project.id,actions:[],cases:[],results:[]};
    draft.results=draft.results.map(({image,...r})=>({...r,reference:r.reference??'',images:r.images??(image?[{id:id(),file:image,comment:''}]:[])}));
-   draft.actions=draft.actions.map(a=>({...sourceById.get(a.id),...a}));
+   if(!archiveVersion)draft.actions=draft.actions.map(a=>({...sourceById.get(a.id),...a}));
    if(acro&&!old&&!draft.actions.some(a=>a.id==='G'))draft.actions.unshift({...sourceById.get('G')});
-   syncInheritedLoads();
+   if(!archiveVersion)syncInheritedLoads();
    pane=0;renderEditor();return;
   }
   if(d.importParapet!=null){
@@ -749,7 +820,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    const before=type==='click'&&current?JSON.stringify(current):null;
    const result=handler(event);
    const finish=()=>{
-    if(!current||draft!==current)return;
+    if(archiveVersion||!current||draft!==current)return;
     if(type==='click'&&(!control||before===JSON.stringify(current)))return;
     if(type!=='click'&&!Object.keys(event.target.dataset).some(key=>/^(anchor|product|image|gallery|value|weight|case|factor|sia|result|resistance|gammaChoice|action|elementLink|inheritLoads)/.test(key)))return;
     saveDraft(current);
@@ -760,7 +831,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  }
  renderList();
  const [,requested,operation]=location.hash.split('/');
- const link=[...host.querySelectorAll('[data-edit]')].find(button=>encodeURIComponent(button.dataset.edit)===requested);
+ const link=[...host.querySelectorAll('[data-edit]:not([data-open-version])')].find(button=>encodeURIComponent(button.dataset.edit)===requested);
  if(link){
   link.click();
   if(operation==='imprimer'){
