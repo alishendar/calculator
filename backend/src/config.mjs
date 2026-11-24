@@ -33,5 +33,7 @@ export function loadConfig(env = process.env) {
     normesUsers: (env.NORMES_USERS ?? '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean),
     // Questions par utilisateur et par 10 minutes (appels payants).
     normesRateLimit: Number(env.NORMES_RATE_LIMIT ?? 30),
+    // API de calcul (/api/calc) : clé de service pour Arès (« Authorization: Bearer … »). Vide = navigateur seulement.
+    calcApiKey: env.CALC_API_KEY ?? '',
   };
 }
