@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = ['data.js', 'wind-extra.js', 'wind-references.js', 'wind-model.js', 'wind-special-calculation.js', 'snow-model.js'];
@@ -31,7 +31,8 @@ export async function createEngine(frontendDir = path.resolve(here, '../../../fr
   // Les déclarations « const » d'un script ne sont pas des propriétés du contexte : on les expose une fois.
   const A = vm.runInContext(`({WIND_TABLES, TABLE_IDS, USES, profile, windProfileDetails, windPressure, snowGround, snowModel,
     selectedWindCases, tableAngles, geometryIssues, nearbyWindTables, windFamilyOf, windSurfaceGroup, windEnvelope, specialWindTable})`, ctx);
-  const {profiles} = await import(path.join(frontendDir, 'sections/catalog.mjs')).then(m => m, () => ({profiles: {}}));
+  // pathToFileURL : sous Windows, import('C:\\…') échoue (ce n'est pas une URL) → catalogue vide sans erreur visible.
+  const {profiles} = await import(pathToFileURL(path.join(frontendDir, 'sections/catalog.mjs')).href);
 
   // ---------- Vent : SIA 261:2020 § 6, annexe C (tableaux 31–60) ----------
   function vent(p = {}) {
