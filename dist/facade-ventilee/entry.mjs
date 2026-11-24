@@ -1,4 +1,4 @@
-import {initStudy} from './study.mjs';
+import {initStudy} from './study.mjs?v=charges-filieres';
 import * as Settings from './settings.mjs';
 import * as TrameI18n from './i18n.mjs';
 import {initProjects} from './projects.mjs';
@@ -7,4 +7,4 @@ window.ServiceKit=ServiceKit;
 import * as ProfileKit from './profiles.mjs';
 window.ProfileKit=ProfileKit;
 ProfileKit.installInputs();
-const app=document.createElement('script');app.src='./app.js';app.onload=async()=>{await initStudy();initProjects();TrameI18n.init();Settings.init();};document.body.append(app);
+const app=document.createElement('script');app.src='./app.js?v=approbations';app.onload=async()=>{await initStudy();initProjects();TrameI18n.init();Settings.init();};document.body.append(app);

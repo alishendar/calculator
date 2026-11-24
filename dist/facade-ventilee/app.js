@@ -101,6 +101,7 @@ window.addEventListener('message',event=>{
   syncAttestation();
  }
  if(message?.type==='sottas-ventile-print'&&isAttested())$('#print').click();
+ if(message?.type==='sottas-ventile-archive'&&isAttested())void archiveVentile(message.request);
 });
 review.addEventListener('close',()=>{
  if(!['accepted','saved'].includes(review.returnValue)||!current?.r.valid)return;
@@ -117,6 +118,31 @@ function preparePrint(){
  window.TrameI18n?.apply();
  if(typeof printContext.markup==='string')$('#printReport').insertAdjacentHTML('beforeend',printContext.markup);
  reportOpeningModule?.installReportOpening($('#printReport'),printContext.reportProject??{},'Rapport statique · Façade ventilée',printContext.record);
+}
+async function archiveVentile(request){
+ const button=$('#print');
+ if(button.disabled){
+  window.parent.postMessage({type:'sottas-ventile-archive-result',request,error:'Un rapport est déjà en cours de préparation.'},annexParent);
+  return;
+ }
+ button.disabled=true;
+ try{
+  [printContext,reportOpeningModule]=await Promise.all([requestProjectAnnexes(),import('./report-opening.mjs')]);
+  if(!current?.r.valid||!isAttested())throw Error('Attestation de plausibilité requise.');
+  preparePrint();
+  const css=await Promise.all([...document.querySelectorAll('link[rel="stylesheet"]')].map(async link=>{
+   const response=await fetch(link.href);
+   if(!response.ok)throw Error('Mise en page du rapport indisponible.');
+   return (await response.text()).replaceAll('@media print','@media all');
+  }));
+  if(!isAttested())throw Error('Attestation de plausibilité requise.');
+  const markup=$('#printReport').innerHTML;
+  const html='<!doctype html><html lang="'+document.documentElement.lang+'"><meta charset="utf-8"><title>Rapport statique · Façade ventilée</title><style>'+
+   css.join('\n')+'</style><body><div id="printReport">'+markup+'</div></body></html>';
+  window.parent.postMessage({type:'sottas-ventile-archive-result',request,html},annexParent);
+ }catch(error){
+  window.parent.postMessage({type:'sottas-ventile-archive-result',request,error:error.message},annexParent);
+ }finally{button.disabled=false;printContext={};}
 }
 $('#print').onclick=async()=>{
  if(!current?.r.valid){$('#error').scrollIntoView({behavior:'smooth'});return;}

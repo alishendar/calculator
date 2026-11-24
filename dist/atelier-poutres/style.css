@@ -93,3 +93,6 @@
 .beam-dimensions{padding:12px 24px}.beam-dimensions h3{margin:0 0 8px}.beam-dimensions svg{display:block;width:100%;max-width:1000px}
 
 @media print{.beam-layout{display:block}.beam-layout>main{max-width:186mm;padding:0}.beam-nav,.attestation-actions,.attestation-print{display:none!important}}
+
+.beam-layout[data-active-pane=cases] [data-beam-pane]:not([data-beam-pane~=cases]){display:none}
+.beam-layout[data-active-pane=cases] .workspace{display:block}

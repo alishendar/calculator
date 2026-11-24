@@ -1,5 +1,6 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
 
-import {esc,fmt,geometryView,printReport,table} from './facade-report.mjs';
+import {esc,fmt,geometryView,printReport,reportButtons,table} from './facade-report.mjs';
 import {facadeModel} from './facade-model.mjs';
 import {thermalSignature,calculationDependencies,elementValidationContext,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
@@ -423,12 +424,17 @@ export function mountThermal(host,project){
    '<button type="button" data-thermal-add>Ajouter un détail</button>';
   }
   if(tab===4)content=results(g);
-  if(tab===6)content=plausibilityMarkup(validationContext())+(validationFor(validationContext())?'<button type="button" class="attestation-print" data-thermal-print>Imprimer le rapport technique</button>':'');
+  if(tab===6)content=plausibilityMarkup(validationContext())+(validationFor(validationContext())?reportButtons('data-thermal-print'):'');
   if(tab===5)content='<div data-thermal-annex></div>';
   host.innerHTML='<p><a href="#physique-batiment">Tous les éléments</a> · <strong>'+esc(title(element))+'</strong></p>'+
    '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
     '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+name+'</button>').join('')+
-   '</nav><section class="panel">'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
+   '</nav><section class="panel"><div data-calculation-versions></div>'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
+  bindCalculationVersions(host,{read:study,refresh:render,write:next=>{
+   const before=records[element.id];records[element.id]=next;
+   if(persist())return true;
+   records[element.id]=before;return false;
+  }});
   updateDetails();
   refreshDiagram();
   host.querySelectorAll('[data-thermal-attachments]').forEach(details=>{
@@ -540,7 +546,7 @@ export function mountThermal(host,project){
   if(button.hasAttribute('data-thermal-print')){
    button.disabled=true;
    try{
-    const attestation=validationFor(validationContext());
+    const context=validationContext(),attestation=validationFor(context);
     if(!attestation)throw Error('Attestation de plausibilité requise.');
     const annex=await annexMarkup(project.id,annexKey());
     const documentGroups=[
@@ -557,7 +563,7 @@ export function mountThermal(host,project){
      table(['Champ','Valeur'],[['Numéro',info.number],['Nom',info.name],['Façade / niveau',facadeLocation()],['Orientations',orientation()],['Station météo de référence',info.stationPreset],['Type',elementTypes[info.type]?.[0]??'À préciser'],['Maximum exigé (W/(m²·K))',number(info.uLimit)>0?fmt(number(info.uLimit),4):'-']])+
      '<h2>Élément et géométrie</h2>'+g.diagram+
      '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p><h2>Détail des remplissages</h2>'+fillingDetails()+printCondensation()+
-     '<h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(attestation.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>'+references.join('')+annex,{record:element});
+     '<h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(attestation.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>'+references.join('')+annex,{record:study().calculationVersion?study():element,archive:button.hasAttribute('data-archive-report')?{button,context,validation:attestation}:null});
    }catch(error){const status=host.querySelector('[data-thermal-status]');if(status)status.textContent=error.message;}
    finally{button.disabled=false;}
   }

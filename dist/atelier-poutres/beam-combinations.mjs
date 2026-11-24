@@ -1,4 +1,4 @@
-import {combinationGrid} from '../charge-tables.mjs';
+import {combinationGrid,newLoadCase} from '../charge-tables.mjs?v=elu-els';
 import {esc} from '../facade-report.mjs';
 import {factorFor,validModes} from '../sia260-factors.mjs';
 
@@ -8,6 +8,7 @@ const actionId=(type,load,index)=>load.combinationId??type+'-'+index;
 const activeCase=(s,state)=>s.beamCases?.find(c=>c.id===s.beamCaseSelection?.[state]&&c.state===state);
 function actions(s){
  const rows=s.selfWeight?[{id:'G',name:'Poids propre',...s.selfAction}]:[];
+ if(s.C)rows.push({id:'axial',name:'Force axiale',family:'Autres',...s.axialAction});
  types.forEach((type,j)=>(s[type]??[]).forEach((a,i)=>{
   const family={dead:'Permanente',wind:'Vent',snow:'Neige',useful:'Exploitation',guardrail:'Garde-corps'}[a.actionType]??(type==='points'?'Ponctuelles':'Autres');
   rows.push({...a,id:actionId(type,a,i),name:labels[j]+(i+1),family,
@@ -82,8 +83,7 @@ export function installBeamCombinations(form,getState,recalculate){
   if(addCase===undefined&&deleteCase===undefined&&factorPreset===undefined)return;
   mutate(s=>{
    if(addCase){
-    const n=s.beamCases.length+1;
-    s.beamCases.push({id:crypto.randomUUID(),name:'Cas '+n,state:'ELU',siaMode:'elu2',leading:'',terms:{}});
+    s.beamCases.push(newLoadCase(s.beamCases,addCase,crypto.randomUUID()));
    }else if(deleteCase)s.beamCases=s.beamCases.filter(c=>c.id!==deleteCase);
    else {
     const c=s.beamCases.find(c=>c.id===button.closest('[data-case]').dataset.case);

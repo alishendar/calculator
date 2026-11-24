@@ -1,24 +1,39 @@
 import {SheetBandMatrix} from './cassette-shell-band.mjs';
 import {bayonet} from './cassette-drawing.mjs';
 
+export const notchMeshStep=.5;
+
 // Local plane-stress model of the folded return. Forces are applied as prescribed
 // tractions. The fold line and cut ends of the submodel are held fixed.
-export function solveNotch({depth,axisDepth,height,thickness,E,nu,fx,fz,lower,upper,step=.8}){
+export function solveNotch({depth,axisDepth,height,thickness,E,nu,fx,fz,lower,upper,step=notchMeshStep}){
  const {radius,axis,entry}=bayonet;
  const seat=-(radius-axis/2),ledge=seat-height,base=ledge-entry,crown=seat+radius;
  if(!(axisDepth>radius&&depth>axisDepth+radius&&lower<base&&upper>crown&&thickness>0&&E>0&&Math.abs(nu)<.5&&step>0))return null;
- if(Math.ceil(depth/step)*Math.ceil((upper-lower)/step)>14000)throw Error('Maillage local trop grand.');
- const knots=[lower,base,ledge,seat,crown,upper];
  const levels=[lower];
- for(let i=1;i<knots.length;i++){
-  const count=Math.ceil((knots[i]-knots[i-1])/step);
-  for(let j=1;j<=count;j++){
-   const t=j/count;
-   // Equal angles on the seat arc avoid a long horizontal element at its crown.
-   levels.push(j===count?knots[i]:i===4?seat+radius*Math.sin(t*Math.PI/2):knots[i-1]+t*(knots[i]-knots[i-1]));
-  }
+ function addLevels(to,spacing,arc=false){
+  const from=levels.at(-1);
+  if(to<=from)return;
+  const count=Math.ceil((arc?radius*Math.PI/2:to-from)/spacing);
+  for(let j=1;j<=count;j++)levels.push(j===count?to:
+   arc?seat+radius*Math.sin(j/count*Math.PI/2):from+(to-from)*j/count);
  }
- const counts=[axisDepth-radius,2*radius,depth-axisDepth-radius].map(v=>Math.ceil(v/step));
+ addLevels(Math.max(lower,base-5),step*4);
+ for(const to of [base,ledge,seat])addLevels(to,step);
+ addLevels(crown,step,true);
+ addLevels(Math.min(upper,crown+5),step);
+ addLevels(upper,step*4);
+ // Keep 0.5 mm next to the seat and the slot; grade out towards the fold and free edge.
+ function fractions(length,refineAtStart){
+  const fine=Math.min(length,8),coarse=length-fine;
+  const n=Math.ceil(fine/step),m=Math.ceil(coarse/(step*4));
+  const offsets=[0,...Array.from({length:n},(_,i)=>fine*(i+1)/n),
+   ...Array.from({length:m},(_,i)=>fine+coarse*(i+1)/m)].map(x=>x/length);
+  return refineAtStart?offsets:offsets.reverse().map(x=>1-x);
+ }
+ const rows=[fractions(axisDepth,false),fractions(2*radius,true),fractions(depth-axisDepth,true)];
+ const centerCount=Math.ceil(2*radius/step);
+ rows[1]=Array.from({length:centerCount+1},(_,i)=>i/centerCount);
+ if(levels.length*rows.reduce((sum,row)=>sum+row.length,0)>23000)throw Error('Maillage local trop grand.');
  const nodes=[],triangles=[],lookup=new Map();
  function node(x,z){
   const key=x.toFixed(8)+'|'+z.toFixed(8);
@@ -43,9 +58,9 @@ export function solveNotch({depth,axisDepth,height,thickness,E,nu,fx,fz,lower,up
   };
   // Allocate nodes in row order, including only nodes used in the material.
   const active=[true,z1<=base||z0>=crown,z1<=base||z0>=ledge];
-  const grid=(z,limits)=>counts.map((count,i)=>active[i]?Array.from({length:count+1},(_,j)=>node(limits[i]+(limits[i+1]-limits[i])*j/count,z)):null);
+  const grid=(z,limits)=>rows.map((fractions,i)=>active[i]?fractions.map(t=>node(limits[i]+(limits[i+1]-limits[i])*t,z)):null);
   const a=grid(z0,bounds(z0)),b=grid(z1,bounds(z1));
-  for(let i=0;i<3;i++)if(active[i])for(let j=0;j<counts[i];j++){
+  for(let i=0;i<3;i++)if(active[i])for(let j=0;j<rows[i].length-1;j++){
    triangle([a[i][j],a[i][j+1],b[i][j+1]]);
    triangle([a[i][j],b[i][j+1],b[i][j]]);
   }

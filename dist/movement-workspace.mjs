@@ -1,4 +1,5 @@
-import {esc,printReport,table} from './facade-report.mjs';
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {esc,printReport,reportButtons,table} from './facade-report.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
@@ -43,7 +44,7 @@ export function movementChecks(study,elements){
 export function mountMovement(host,project,save,uid){
  let studies=project.movementStudies??[];
  let study=studies.find(item=>encodeURIComponent(item.id)===location.hash.split('/')[1]);
- let active=0;
+ let active=0,sketchSituation='final';
  const elements=project.elements??[];
  const elementChoices=[['','Choisir un élément'],...elements.map(e=>[e.id,[e.name,e.elementName].filter(Boolean).join(' · ')])];
  const levelChoices=()=>[['','Choisir un niveau'],...study.slabs.map(s=>[s.id,s.name||'Niveau sans nom'])];
@@ -101,7 +102,7 @@ export function mountMovement(host,project,save,uid){
     (item.datum==='upper'?[top,bottom]:[bottom,top]).map((at,index)=>'<circle cx="'+x+'" cy="'+at+'" r="4" fill="'+(index?'#fff':'#9a2d50')+'" stroke="#9a2d50"/>').join('');
   }).join('');
   const maxWidth=Math.max(1000,...slabs.map(s=>numeric(s.width)||0),...study.items.map(item=>
-   (numeric(item.offset)||0)+(numeric(elements.find(e=>e.id===item.element)?.width)||0)));
+   (numeric(item.offset)||0)+(numeric(item.sketchWidth??elements.find(e=>e.id===item.element)?.width)||0)));
   const x=value=>28+330*value/maxWidth;
   const elevation=slabs.map(s=>{
    const z=y(numeric(s.z)),width=numeric(s.width);
@@ -112,7 +113,7 @@ export function mountMovement(host,project,save,uid){
   }).join('');
   const placedFront=study.items.map(item=>{
    const slab=slabs.find(s=>s.id===item.lower),el=elements.find(e=>e.id===item.element);
-   const start=numeric(item.offset),width=numeric(el?.width),height=numeric(el?.height);
+   const start=numeric(item.offset),width=numeric(item.sketchWidth??el?.width),height=numeric(el?.height);
    if(!slab||!(start>=0&&width>0&&height>0))return '';
    return '<rect x="'+x(start)+'" y="'+y(numeric(slab.z)+height)+'" width="'+(x(start+width)-x(start))+'" height="'+(height*factor)+
     '" fill="#c36a87" fill-opacity=".45" stroke="#9a2d50"><title>'+esc(el.name)+'</title></rect>';
@@ -120,6 +121,66 @@ export function mountMovement(host,project,save,uid){
   return '<h3>Coupe orthogonale · dalles et attaches</h3><svg role="img" aria-label="Coupe des niveaux et des attaches" viewBox="0 0 450 240" style="width:100%;max-height:28rem;background:#f3f6f7;font:11px system-ui">'+section+placed+'</svg>'+
    '<p>Point plein : attache de référence. Point creux : attache dont la course est contrôlée.</p>'+
    (elevation?'<h3>Élévation · rives et piliers</h3><svg role="img" aria-label="Élévation des dalles, piliers et éléments" viewBox="0 0 400 240" style="width:100%;max-height:24rem;background:#f3f6f7">'+elevation+placedFront+'</svg>':'');
+ }
+ function deformationSketch(situation,interactive=false){
+  const caseName=situations.find(([key])=>key===situation)?.[1]??'';
+  const figures=study.items.map((item,index)=>{
+   const lower=study.slabs.find(s=>s.id===item.lower),upper=study.slabs.find(s=>s.id===item.upper);
+   const element=elements.find(e=>e.id===item.element);
+   const height=numeric(upper?.z)-numeric(lower?.z),width=numeric(item.sketchWidth??element?.width);
+   if(!(height>0&&width>0))return '';
+   const scale=Math.min(280/width,185/height),w=width*scale,h=height*scale;
+   const project=([x,y,z])=>[125+x+.65*y,295+.20*x-.45*y-z];
+   const polygon=(points,fill)=>'<polygon points="'+points.map(p=>project(p).join(',')).join(' ')+'" fill="'+fill+'" stroke="#4b6773"/>';
+   const line=(a,b,style='')=>'<line x1="'+project(a)[0]+'" y1="'+project(a)[1]+'" x2="'+project(b)[0]+'" y2="'+project(b)[1]+'" '+style+'/>';
+   const dot=(p,solid)=>{const [x,y]=project(p);return '<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+(solid?'#244b60':'white')+'" stroke="#244b60" stroke-width="2"/>';};
+   const text=(p,label)=>{const [x,y]=project(p);return '<text x="'+x+'" y="'+y+'" fill="#234a5c">'+esc(label)+'</text>';};
+   const dimension=(point,key,value,label)=>{
+    const caption=fmt.format(value)+' mm';
+    if(!interactive)return text(point,caption);
+    const [x,y]=project(point),width=Math.max(53,caption.length*7.4+12);
+    return '<g role="button" tabindex="0" aria-label="'+esc('Modifier '+label)+'" data-sketch-dimension="'+key+'" data-sketch-item="'+index+'" data-value="'+value+'" transform="translate('+x+' '+y+')" style="cursor:text">'+
+     '<title>'+esc(label)+'</title><rect x="-5" y="-14" width="'+width+'" height="20" rx="3" fill="white"/><text fill="#125980" font-weight="650">'+caption+'</text></g>';
+   };
+   const slab=(z,item)=>{const t=Math.max(3,Math.min(28,(numeric(item.thickness)||0)*scale));
+    return polygon([[0,0,z],[w,0,z],[w,65,z],[0,65,z]],'#eef3f5')+
+     polygon([[0,0,z],[w,0,z],[w,0,z-t],[0,0,z-t]],'#b7ccd4')+text([0,0,z+10],item.name||'Dalle');};
+   const refHigh=item.datum==='upper';
+   const delta=axes.map(([axis])=>{
+    const a=numeric(lower.moves?.[situation]?.[axis]),b=numeric(upper.moves?.[situation]?.[axis]);
+    return refHigh?a-b:b-a;
+   });
+   const known=delta.every(Number.isFinite);
+   const max=Math.hypot(...delta);
+   const magnification=known&&max?Math.min(10,45/(max*scale)):1;
+   const relative=known?delta.map(v=>v*scale*magnification):[0,0,0];
+   const y=item.mount==='outside'?-13:0;
+   const hangers=[.21,.78].map(x=>{
+    const low=[x*w,y,0],high=[x*w,y,h],ref=refHigh?high:low,mobile=refHigh?low:high;
+    const moved=mobile.map((v,i)=>v+relative[i]);
+    return line(low,high,'stroke="#48768a" stroke-width="2"')+dot(ref,true)+dot(mobile,false)+
+     (known&&max?line(ref,moved,'stroke="#9a2d50" stroke-width="1.7" stroke-dasharray="5 3"')+
+      line(mobile,moved,'stroke="#9a2d50" stroke-width="2" stroke-dasharray="2 2"')+
+      dot(moved,false):'');
+   }).join('');
+   const measurements=line([w+28,0,0],[w+28,0,h],'stroke="#647f8b"')+
+    [0,h].map(z=>line([w+10,0,z],[w+36,0,z],'stroke="#647f8b"')).join('')+
+    dimension([w+35,0,h/2],'height',height,'la hauteur entre dalles')+
+    line([0,0,-34],[w,0,-34],'stroke="#647f8b"')+dimension([w*.35,0,-48],'width',width,'la largeur représentée');
+   const name=[element.name,element.elementName].filter(Boolean).join(' · ');
+   return '<figure style="margin:.85rem 0;break-inside:avoid"><figcaption><strong>'+esc(name)+'</strong> · '+esc(caseName)+'</figcaption>'+
+    '<svg role="img" aria-label="Croquis 3D des dalles, des attaches et de leur mouvement relatif" viewBox="0 0 570 430" style="width:100%;max-height:28rem;background:#f3f6f7;font:13px system-ui">'+
+    slab(0,lower)+slab(h,upper)+hangers+measurements+'</svg>'+
+    '<p>Point plein · référence. Point creux · attache contrôlée. Position des attaches schématique.'+
+    (known?' Déplacement relatif X '+fmt.format(delta[0])+' mm · Y '+fmt.format(delta[1])+' mm · Z '+fmt.format(delta[2])+
+     ' mm.'+(max?' Tracé déformé en pointillés · amplification × '+fmt.format(magnification)+'.':''):
+     ' Saisis les déplacements des deux niveaux pour afficher la déformée.')+'</p></figure>';
+  }).join('');
+  return figures||'<p>Associe un élément dimensionné à deux niveaux pour afficher le croquis.</p>';
+ }
+ function sketchPane(){
+  return '<h3>Croquis de contrôle des déformations</h3><label class="field">Situation affichée<select data-movement-sketch-situation>'+
+   option(situations,sketchSituation)+'</select></label><p>Clique sur une cote pour la modifier.</p><div data-movement-sketch>'+deformationSketch(sketchSituation,true)+'</div>';
  }
  function results(){
   const {rows,issues}=movementChecks(study,elements);
@@ -133,20 +194,80 @@ export function mountMovement(host,project,save,uid){
   if(!study){
    host.innerHTML='<section class="panel"><div class="row between"><h2>Contrôles du projet</h2><button class="primary" type="button" data-new-movement>Nouveau contrôle</button></div>'+
     (studies.length?'<ul class="list">'+studies.map(item=>'<li class="row between"><div><strong>'+esc(label(item))+'</strong><span class="muted">'+
-     esc([item.zone,item.slabs.length+' niveau(x)',item.items.length+' élément(s)'].filter(Boolean).join(' · '))+'</span></div><a class="compact" href="'+esc(link(item))+'">Modifier</a></li>').join('')+'</ul>':'<p>Aucun contrôle enregistré.</p>')+
+     esc([item.zone,item.slabs.length+' niveau(x)',item.items.length+' élément(s)'].filter(Boolean).join(' · '))+'</span></div><a class="compact" href="'+esc(link(item))+'">Modifier</a><div data-calculation-versions="'+esc(item.id)+'"></div></li>').join('')+'</ul>':'<p>Aucun contrôle enregistré.</p>')+
     '<p data-movement-status role="status"></p></section>';
+   for(const container of host.querySelectorAll('[data-calculation-versions]')){
+    bindCalculationVersions(host,{container,read:()=>studies.find(item=>item.id===container.dataset.calculationVersions),
+     refresh:render,write:next=>{
+      if(!write(next))return false;
+      study=null;
+     }});
+   }
    return;
   }
   const panes=[general,details,placement,movements,results,()=>'<div data-movement-annex></div>',()=>plausibilityMarkup(context())+
-   (validationFor(context())?'<button type="button" class="attestation-print" data-movement-print>Imprimer le rapport technique</button>':'')];
+   (validationFor(context())?reportButtons('data-movement-print'):'')];
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="'+route+'">'+esc(label(study))+'<span>Tous les contrôles</span></a><nav aria-label="Étapes du contrôle">'+
    tabs.map((tab,i)=>'<button type="button" data-movement-tab="'+i+'"'+(active===i?' aria-current="step"':'')+'>'+esc(tab)+'</button>').join('')+'</nav></aside>'+
    '<div class="facade-content"><section class="panel">'+(active===6?'':'<h2>'+tabs[active]+'</h2>')+panes[active]()+
-   ([1,2,4].includes(active)?'<div data-movement-cut>'+orthogonal()+'</div>':'')+'<p data-movement-status role="status"></p></section></div></div>';
+   ([1,2,4].includes(active)?'<div data-movement-cut>'+orthogonal()+'</div>':'')+([2,3,4].includes(active)?sketchPane():'')+'<p data-movement-status role="status"></p></section></div></div>';
   const annex=host.querySelector('[data-movement-annex]');
   if(annex)mountAnnexes(annex,project.id,'mouvements-'+study.id).catch(error=>{annex.textContent=error.message;});
  }
+ function refreshSketch(){
+  const sketch=host.querySelector('[data-movement-sketch]');
+  if(sketch)sketch.innerHTML=deformationSketch(sketchSituation,true);
+ }
+ function editSketchDimension(target){
+  if(!target.isConnected||target.querySelector('foreignObject'))return;
+  const {sketchDimension:dimension,sketchItem:index,value}=target.dataset;
+  const box=document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+  for(const [key,val] of Object.entries({x:-5,y:-17,width:86,height:27}))box.setAttribute(key,val);
+  const input=document.createElement('input');
+  input.type='number';input.step='any';input.min='0';input.value=value;
+  input.setAttribute('aria-label',target.getAttribute('aria-label'));
+  input.style.cssText='width:100%;height:25px;box-sizing:border-box;padding:1px 3px;text-align:center;font:14px system-ui;border:1px solid #125980;border-radius:3px';
+  box.append(input);target.replaceChildren(box);
+  target.removeAttribute('role');target.removeAttribute('tabindex');
+  let key;
+  input.onkeydown=event=>{
+   if(!['Enter','Escape'].includes(event.key))return;
+   key=event.key;event.preventDefault();event.stopPropagation();input.blur();
+  };
+  input.onblur=()=>{
+   if(!target.isConnected)return;
+   const number=input.valueAsNumber;
+   if(key!=='Escape'&&number>0&&number!==Number(value)){
+    const next=structuredClone(study),item=next.items[Number(index)];
+    if(dimension==='width')item.sketchWidth=number;
+    else{
+     const lower=next.slabs.find(s=>s.id===item.lower),upper=next.slabs.find(s=>s.id===item.upper);
+     upper.z=Number(lower.z)+number;
+     if(next.items.some(row=>{
+      const a=next.slabs.find(s=>s.id===row.lower),b=next.slabs.find(s=>s.id===row.upper);
+      return a&&b&&a.id!==b.id&&Number.isFinite(numeric(a.z))&&Number.isFinite(numeric(b.z))&&numeric(a.z)>=numeric(b.z);
+     })){
+      status('Cette cote inverserait les niveaux d’un élément associé.');refreshSketch();return;
+     }
+    }
+    if(write(next)){
+     const cut=host.querySelector('[data-movement-cut]');
+     if(cut)cut.innerHTML=orthogonal();
+    }
+   }
+   refreshSketch();
+   if(key)host.querySelector('[data-sketch-dimension="'+dimension+'"][data-sketch-item="'+index+'"]')?.focus();
+  };
+  input.focus();input.select();
+ }
+ host.onkeydown=event=>{
+  const dimension=event.target.closest('[data-sketch-dimension]');
+  if(dimension&&['Enter',' '].includes(event.key)){event.preventDefault();editSketchDimension(dimension);}
+ };
  host.onclick=async event=>{
+  const dimension=event.target.closest('[data-sketch-dimension]');
+  if(dimension){editSketchDimension(dimension);return;}
+
   const button=event.target.closest('button');
   if(!button)return;
   if(button.hasAttribute('data-new-movement')){
@@ -161,7 +282,7 @@ export function mountMovement(host,project,save,uid){
   if(button.dataset.removeSlab!==undefined&&write({...study,slabs:study.slabs.filter((_,i)=>i!==Number(button.dataset.removeSlab))}))render();
   if(button.dataset.removeItem!==undefined&&write({...study,items:study.items.filter((_,i)=>i!==Number(button.dataset.removeItem))}))render();
   if(button.hasAttribute('data-movement-print')){
-   const approved=validationFor(context());
+   const reportContext=context(),approved=validationFor(reportContext);
    if(!approved)return;
    try{
     const annex=await annexMarkup(project.id,'mouvements-'+study.id);
@@ -173,12 +294,18 @@ export function mountMovement(host,project,save,uid){
       study.items.map(i=>[elementChoices.find(([id])=>id===i.element)?.[1],i.mount==='outside'?'Devant les nez de dalle':'Entre dalles',i.lowerFix,i.upperFix,i.datum==='upper'?'Haute':'Basse']))+
      '<h2>Déformations des dalles</h2>'+table(['Niveau','Situation','X (mm)','Y (mm)','Z (mm)'],
       study.slabs.flatMap(s=>[...situations,['tolerance','Tolérance ±']].map(([key,label])=>[s.name,label,...axes.map(([axis])=>key==='tolerance'?s.tolerance?.[axis]:s.moves?.[key]?.[axis])])))+
-     '<h2>Résultats</h2>'+results()+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annex);
+     '<h2>Croquis de contrôle</h2>'+situations.map(([key])=>deformationSketch(key)).join('')+'<h2>Résultats</h2>'+results()+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annex,{record:study,archive:button.hasAttribute('data-archive-report')?{button,context:reportContext,validation:approved}:null});
    }catch(error){status(error.message);}
   }
  };
+ host.onchange=event=>{
+  if(!event.target.matches('[data-movement-sketch-situation]'))return;
+  sketchSituation=event.target.value;
+  refreshSketch();
+ };
  host.oninput=event=>{
   const input=event.target,key=input.name;
+  if(input.matches('[data-movement-sketch-situation]'))return;
   if(!key||!input.validity?.valid||active>3)return;
   let next=structuredClone(study);
   const slab=input.closest('[data-slab]'),item=input.closest('[data-item]');
@@ -195,6 +322,7 @@ export function mountMovement(host,project,save,uid){
   if(write(next)){
    const cut=host.querySelector('[data-movement-cut]');
    if(cut)cut.innerHTML=orthogonal();
+   refreshSketch();
    if(key==='element'&&item){render();host.querySelector('[data-item="'+item.dataset.item+'"] select[name="element"]')?.focus();}
   }
  };

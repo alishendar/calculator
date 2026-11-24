@@ -91,3 +91,16 @@
 .chassis-element-dimension-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) minmax(95px,.85fr); align-items:end; gap:8px; margin-bottom:7px; }
 .chassis-element-dimension-row>div { padding-bottom:4px; font-size:.85rem; }
 .chassis-element-dimension-row .field { min-width:0; margin:0; }
+
+.admin-pv-comment { padding:12px; border:1px solid var(--line); background:#f4f6f8; min-width:0; }
+.admin-pv-comment p { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; }
+@media (min-width:740px) {
+ .admin-meeting-point { grid-template-columns:minmax(0,1fr) minmax(145px,230px); align-items:start; }
+ .admin-meeting-point > .row, .admin-meeting-point > .field:has(textarea) { grid-column:1 / -1; }
+}
+
+.admin-meeting-point > .field, .admin-task-parameters { grid-column:1 / -1; }
+.admin-meeting-point [data-point-task], .admin-participant .admin-presence input { width:auto; }
+.admin-participant { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto; }
+.admin-participant .admin-presence { flex-wrap:nowrap; align-items:center; white-space:nowrap; }
+@media(max-width:640px) { .admin-participant { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -1,10 +1,11 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
 import {etaPresets,etaSuggestions,etaReferenceTables} from './eta-fasteners.mjs?v=diametres-eta';
 import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
-import {windTable,combinationGrid} from './charge-tables.mjs';
+import {windTable,combinationGrid,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {factorFor,validModes} from './sia260-factors.mjs';
 import {plausibilityMarkup,savePlausibility,validationFor,fingerprint,calculationDependencies,changedProjectActions} from './plausibility.mjs';
-import {esc,fmt,table,printReport} from './facade-report.mjs';
+import {esc,fmt,table,printReport,reportButtons} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 import {materialFromAssembly,mountMaterialCompatibility} from './material-compatibility.mjs?v=diagnostic';
 import {slotMotionMarkup} from './bolt-slot-motion.mjs';
@@ -297,7 +298,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  let readingSituationImage=false;
  const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes','Compatibilité des matériaux'];
  const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,6,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
- const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1>'+content+'</div></div>';
+ const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1><div data-calculation-versions></div>'+content+'</div></div>';
  function actionPane(){
   const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
   const groupOf=a=>a.id==='G'?'Poids propre':groups.includes(a.group??a.family)?a.group??a.family:'Valeurs du projet';
@@ -647,6 +648,12 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     (editable?'<input type="number" step="any" aria-label="'+(j?'Y':'X')+' · '+fastener+' '+(i+1)+'" value="'+esc(String(position[j]??'').replace(',','.'))+'">':fmt(position[j],2))+
     '</td>').join('')+holeColumns().map((_,plate)=>'<td>'+holeSelect(i,plate)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  }
+ function bindVersions(){
+  bindCalculationVersions(host,{read:()=>data,refresh:render,write:next=>{
+   const previous=data;data=next;
+   try{save();return true;}catch(error){data=previous;throw error;}
+  }});
+ }
  function render(){
   const c=data.cases[active];
   const presets=etaPresets(route,data.screwType,data.diameter);
@@ -712,10 +719,11 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
       '<button type="button" data-clear-situation-image>Retirer l’image</button>':''),
     1:actionPane,
     2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et fixations. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
-    4:()=>(variant?'<p>'+etaNotice+'</p>':'')+plausibilityMarkup(attestation())+(validationFor(attestation())?'<button type="button" class="attestation-print" data-print>Imprimer le rapport technique</button>':''),
+    4:()=>(variant?'<p>'+etaNotice+'</p>':'')+plausibilityMarkup(attestation())+(validationFor(attestation())?reportButtons('data-print',{archive:Boolean(project?.id)}):''),
     5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
    };
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
+   bindVersions();
    const annex=host.querySelector('[data-annex]');
    if(annex)mountAnnexes(annex,project.id,route).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;
@@ -748,6 +756,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<button type="button" data-confirm-eta>Confirmer la ligne ETA pour ce montage</button></details>'+
     '<p role="status" data-eta-status></p></section>':'')+
    '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+(variant?'<p>'+etaNotice+' La répartition suppose des fixations de même raideur et une traction directe uniforme.</p>':assumptions)+'</details>');
+  bindVersions();
   refresh();
  }
  host.oninput=event=>{
@@ -942,7 +951,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   if(b?.hasAttribute('data-bolt-tab')){tab=Number(b.dataset.boltTab);render();return;}
   if(b?.matches('[data-add-case],[data-delete-case],[data-factor-preset]')){
    if(b.hasAttribute('data-add-case')){
-    data.cases.push({...sampleCase,...(variant?noLoad:{}),name:'ELU '+(data.cases.length+1),id:crypto.randomUUID(),state:'ELU',siaMode:'elu2',terms:{}});
+    data.cases.push({...sampleCase,...(variant?noLoad:{}),...newLoadCase(data.cases,b.dataset.addCase,crypto.randomUUID())});
    }else if(b.hasAttribute('data-delete-case')){
     if(data.cases.length===1){host.querySelector('[role=status]').textContent='Conserve au moins un cas.';return;}
     data.cases=data.cases.filter(c=>c.id!==b.dataset.deleteCase);active=Math.min(active,data.cases.length-1);
@@ -993,7 +1002,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<h2>Résumé des charges</h2>'+actions+'<h2>Résumé des cas de charge</h2>'+combinations+cases+
     '<h2>Géométrie et fixations</h2>'+geometry+plates+assemblyViews(model,p,fastener)+coords+
     '<h2>Résultats par cas de charge</h2>'+(variant?'<p>'+etaNotice+'</p>':assumptions)+
-    (slotCase?'<p>'+slotAssumption+'</p>':'')+all+(project?await annexMarkup(project.id,route):''));
+    (slotCase?'<p>'+slotAssumption+'</p>':'')+all+(project?await annexMarkup(project.id,route):''),{record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
 
   }catch(error){status.textContent=error.message;}
  };

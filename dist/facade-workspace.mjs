@@ -1,3 +1,5 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {addLoadCaseButtons,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext,calculationDependencies} from './plausibility.mjs';
 import {junctionFrame} from './facade-junction-frame.mjs';
@@ -6,8 +8,8 @@ import {staticScheme} from './static-scheme.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
 import {categories,partialFactors,modes,validModes,factorFor} from './sia260-factors.mjs';
 import {aluminiumSectionResistance,elasticSteelResistance} from './sections/resistance.mjs?v=cisaillement-dxf';
-import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs?v=articulations-locales';
-import {esc,fmt,table,geometryView,geometryReport,printReport,label,length,unit} from './facade-report.mjs?v=junction-2';
+import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs?v=rotules-sans-torsion';
+import {esc,fmt,table,geometryView,geometryReport,printReport,reportButtons,label,length,unit} from './facade-report.mjs?v=junction-2';
 
 const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Plans et annexes','Contrôle de plausibilité'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
@@ -36,10 +38,25 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
  const path=(points,color,width,dash='')=>'<polyline points="'+points.map(p=>point(p).join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" '+dash+'/>';
  const scale=amplification??(peak?size*.2/peak:0);
  const original=pieces.map(p=>path(p.ends.map(i=>nodes[i]),'#83959a',1.6)).join('');
+ let displacementPeak=null;
  const deformed=kind==='ELS'?pieces.map(p=>{
   const [a,b]=p.ends.map(i=>nodes[i]);
-  return path(p.displacements.map((d,i)=>a.map((v,j)=>v+(b[j]-v)*i/(p.displacements.length-1)+d[j]*scale)),'#bc1327',2.7);
+  const curve=p.displacements.map((d,i)=>{
+   const position=a.map((v,j)=>v+(b[j]-v)*i/Math.max(1,p.displacements.length-1)+d[j]*scale);
+   const value=Math.hypot(...d);
+   if(Number.isFinite(value)&&(!displacementPeak||value>displacementPeak.value))displacementPeak={position,value};
+   return position;
+  });
+  return path(curve,'#bc1327',2.7);
  }).join(''):'';
+ const displacementPin=displacementPeak?(()=>{
+  const [x,y]=point(displacementPeak.position);
+  const label='Pic · '+length(project,displacementPeak.value)+' '+unit(project);
+  return '<g data-facade-displacement-peak><title>'+esc(label)+'</title>'+
+   '<path d="M'+x+' '+y+'l12 -16h6" fill="none" stroke="#193342" stroke-width="1.2"/>'+
+   '<circle cx="'+x+'" cy="'+y+'" r="4" fill="#193342" stroke="white" stroke-width="1.5"/>'+
+   '<text x="'+(x+20)+'" y="'+(y-14)+'" font-size="9" fill="#193342" stroke="white" stroke-width="3" paint-order="stroke">'+esc(label)+'</text></g>';
+ })():'';
  const globalEfforts=effortFrame==='global';
  const names=globalEfforts?globalEffortNames:effortNames;
  const component=Number(kind), effortUnit=component<3?' kN':' kN·m';
@@ -91,7 +108,7 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=p.ends.map(i=>nodes[i]);
   return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327',point,size*.065,8,.9);
  }).join(''):'';
- return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+localAxes+maximum+axes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+effortUnit+maximumLocation+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
+ return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+localAxes+maximum+displacementPin+axes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+effortUnit+maximumLocation+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
 }
 
 function tributaryDiagram(model){
@@ -287,7 +304,6 @@ export function mountCalculation(host,project,availableActions,save){
  const changeElement=()=>{geometry=geometryView(project,element());selectedCases.ELU=selectedCases.ELS='';visibleActions=null;};
  changeElement();
  const actionRows=()=>candidates.filter(a=>study().actions.includes(a.id));
- const count=(key)=>study().cases.filter(c=>c.state===key).length;
  function results(){
   const f=geometry.read().facade;
   const included=actionRows();
@@ -387,7 +403,7 @@ export function mountCalculation(host,project,availableActions,save){
    return actions.length?actions.map(action=>({name,action})):[{name}];
   });
   return '<p>Coefficients signés appliqués aux actions caractéristiques. Sélectionne les actions dans Actions SIA pour activer leurs coefficients.</p>'+
-   button('+ Cas de charge','data-add-case="ELU"')+
+   addLoadCaseButtons()+
    '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Action dominante</th>'+
    columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    study().cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+
@@ -456,7 +472,7 @@ export function mountCalculation(host,project,availableActions,save){
   catch(error){return {profile,error:error.message};}
  }
  function checks(basis,printing=false){
-  if(!count('ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
+  if(!study().cases.some(c=>c.state==='ELU'))return '<p>Créer une combinaison ELU dans Cas de charges.</p>';
   const cases=study().cases.filter(c=>c.state==='ELU').map(c=>[c,run(c,basis)]);
   const broken=cases.filter(([,r])=>r.error);
   const reduced=cases.find(([,r])=>r.value?.torsion===false)?.[1].value;
@@ -481,9 +497,12 @@ export function mountCalculation(host,project,availableActions,save){
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
     if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
-     if(n==='Mt'&&reduced)return ['Mt (kN·m)','-','-','-','-','Non évalué'];
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
      const critical=demands.reduce((a,v)=>!a||v.d>a.d?v:a,null);
+     if(n==='Mt'&&reduced){
+      const zero=Number.isFinite(critical?.d)&&critical.d<=1e-9;
+      return ['Mt (kN·m)',fmt(critical?.d),critical?.c.name??'—','—','—',zero?'Non sollicité dans le modèle':'À vérifier séparément'];
+     }
      const rd=capacity[n];
      const ratio=critical&&rd>0?critical.d/rd:null;
      const indicative=critical?.d>1e-9&&(capacity.dxfShearAxes?.includes(n)?'Indicatif · parois DXF':
@@ -491,7 +510,7 @@ export function mountCalculation(host,project,availableActions,save){
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':indicative?indicative:broken.length?'Partiel':'Dans la limite ✓'];
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
-     reduced||aluminium?.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
+     aluminium?.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
     return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
      '<p>Efforts à l’axe neutre. W<sub>y</sub> = I<sub>y</sub> / c<sub>z</sub> et W<sub>z</sub> = I<sub>z</sub> / c<sub>y</sub>, avec c mesuré du centre de gravité à la fibre extérieure.</p>' +
      table(['Axe','Inertie (mm⁴)','Distance équivalente I/W (mm)','Module utilisé (mm³)'],['y','z'].map(axis=>{
@@ -526,8 +545,9 @@ export function mountCalculation(host,project,availableActions,save){
     signature:JSON.stringify([f,study(),basis.members.map(m=>project.profiles.find(p=>p.id===m.ref)),basis.lines])};
   }catch{return null;}
  }
- async function report(){
-  if(!validationFor(plausibility()))throw Error('Attestation de plausibilité requise.');
+ async function report(button){
+  const context=plausibility(),validation=validationFor(context);
+  if(!validation)throw Error('Attestation de plausibilité requise.');
   let out=geometryReport(project,element(),geometry);
   out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
   out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
@@ -544,7 +564,7 @@ export function mountCalculation(host,project,availableActions,save){
    out+=section(tabs[5],checks(current,true));
    out+=section(tabs[6],resultReport('ELS'));
   }catch(error){out+='<h2>Calcul incomplet</h2><p>'+esc(error.message)+'</p>';}
-  printReport(project,'Rapport de calcul · '+label(element()),out+await annexMarkup(project.id,id),{record:element()});
+  printReport(project,'Rapport de calcul · '+label(element()),out+await annexMarkup(project.id,id),{record:study().calculationVersion?study():element(),archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  function render(){
   const content=()=>{
@@ -556,12 +576,17 @@ export function mountCalculation(host,project,availableActions,save){
     case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 7:return '<div data-facade-annexes></div>';
-    case 8:return plausibilityMarkup(plausibility())+(validationFor(plausibility())?button('Imprimer le rapport technique','class="attestation-print" data-print-calculation'):'');
+    case 8:return plausibilityMarkup(plausibility())+(validationFor(plausibility())?reportButtons('data-print-calculation'):'');
    }
   };
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
    '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span></div>'+
-   '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
+   '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><div data-calculation-versions></div><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
+  bindCalculationVersions(host,{read:study,refresh:render,write:next=>{
+   const previous=data[id];data[id]=next;
+   if(save(data,id))return true;
+   data[id]=previous;return false;
+  }});
   if(step===0)host.querySelector('.panel').append(geometry.form);
   const annexHost=host.querySelector('[data-facade-annexes]');
   if(annexHost)mountAnnexes(annexHost,project.id,id,{paste:true}).catch(error=>{if(annexHost.isConnected)annexHost.textContent=error.message;});
@@ -581,7 +606,7 @@ export function mountCalculation(host,project,availableActions,save){
  host.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
-  if(b.hasAttribute('data-print-calculation'))report().catch(error=>{host.querySelector('[role=status]').textContent=error.message;});
+  if(b.hasAttribute('data-print-calculation'))report(b).catch(error=>{host.querySelector('[role=status]').textContent=error.message;});
   if(b.dataset.factorPreset){
    const c=study().cases.find(c=>c.id===b.closest('[data-case]').dataset.case);
    const a=actionRows().find(a=>a.id===b.dataset.factorPreset);
@@ -597,7 +622,7 @@ export function mountCalculation(host,project,availableActions,save){
   }
   if(b.dataset.addCase){
    const kind=b.dataset.addCase;
-   study().cases.push({id:crypto.randomUUID(),name:kind+' '+(count(kind)+1),state:kind,terms:{}});
+   study().cases.push(newLoadCase(study().cases,kind,crypto.randomUUID()));
    persist();render();
   }
   if(b.dataset.deleteCase){

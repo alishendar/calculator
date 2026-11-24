@@ -1,8 +1,13 @@
 const embeddedSottas=window.parent!==window&&new URLSearchParams(location.search).has('sottas');
 import {sectionAnnotationLayout,sectionAnnotationsSvg} from './section-dimensions.js';
 import {calculate,inside,distance,simple} from './geometry.js';
-import {initAtelierV2} from './extension.js';
+import {initAtelierV2} from './extension.js?v=autosave-elu-els';
+import {dxfShearAreas,shearColors,shearWallMarkup} from '../profile-dxf/shear-areas.mjs?v=parois';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)],svg=$('#canvas'),world=$('#world');
+const shearLegend=document.createElement('span');
+shearLegend.innerHTML=Object.entries(shearColors).map(([axis,color])=>'<span><i style="background:'+color+'"></i>Parois suivant '+axis+'</span>').join('');
+shearLegend.hidden=true;
+svg.parentElement.querySelector('.legend').append(shearLegend);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('fr-CH',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const uid=()=>crypto.randomUUID();
@@ -17,18 +22,30 @@ function changed(){state.validated=false;save();render();}
 function save(){document.dispatchEvent(new Event('atelier:save'));clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem((embeddedSottas?'atelier-profils-sottas-session-v1':'atelier-profils-v1'),JSON.stringify(state));$('#saveState').textContent='Enregistré dans ce navigateur';}catch{$('#saveState').textContent='Stockage plein · exportez le projet JSON';}},250);}
 function node(name,attrs={},parent=world){const el=document.createElementNS('http://www.w3.org/2000/svg',name);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));parent.append(el);return el;}
 function path(points){return 'M'+points.map(p=>`${p.x},${p.y}`).join(' L')+' Z';}
+let shearKey='',shearMarkup='';
+ function updateShear(){
+  const key=embeddedSottas&&state.dxfSources?.length&&!lastResult.errors.length
+   ?JSON.stringify([state.zones.map(({id,parent,hole,material,points})=>[id,parent,hole,material,points]),
+    Object.entries(state.materials).map(([id,value])=>[id,value.name])]):'';
+  if(key===shearKey)return;
+  shearKey=key;
+  shearMarkup=key?shearWallMarkup(dxfShearAreas({insulatedStudio:{...state}}),'dxf-shear-editor-clip'):'';
+ }
 function current(){return state.zones.find(z=>z.id===selected);}
 function fit(){const pts=state.zones.flatMap(z=>z.points);if(state.annotationsVisible!==false){const ext=sectionAnnotationLayout(state).extent;if(ext)pts.push({x:ext.xmin,y:ext.zmin},{x:ext.xmax,y:ext.zmax});}if(state.image&&$('#showImage').checked){const im=state.image;pts.push({x:im.x,y:im.y},{x:im.x+im.w,y:im.y+im.h});}if(!pts.length)pts.push({x:0,y:0},{x:50,y:167});let minx=Math.min(...pts.map(p=>p.x)),maxx=Math.max(...pts.map(p=>p.x)),miny=Math.min(...pts.map(p=>p.y)),maxy=Math.max(...pts.map(p=>p.y));const aspect=svg.clientWidth/(svg.clientHeight||500),h=Math.max(maxy-miny+25,(maxx-minx+25)/aspect),w=h*aspect;view={x:(minx+maxx-w)/2,y:-(miny+maxy+h)/2,w,h};renderCanvas();}
 function renderCanvas(){svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);const grid=$('#gridRect');for(const [k,v] of Object.entries({x:view.x,y:view.y,width:view.w,height:view.h}))grid.setAttribute(k,v);world.replaceChildren();svg.querySelector('.section-annotations')?.remove();const px=view.w/(svg.clientWidth||600);if(state.image&&$('#showImage').checked){const im=state.image;node('image',{href:im.data,x:im.x,y:-(im.y+im.h),width:im.w,height:im.h,opacity:$('#opacity').value,transform:'scale(1,-1)',preserveAspectRatio:'none'});}
 node('path',{d:'M0,-5000V5000 M-5000,0H5000',stroke:'#99acba','stroke-width':px*.6,'stroke-dasharray':`${px*5} ${px*5}`});
 for(const z of state.zones.filter(z=>!z.hole)){const holes=state.zones.filter(h=>h.hole&&h.parent===z.id);node('path',{d:[path(z.points),...holes.map(h=>path(h.points))].join(' '),'fill-rule':'evenodd',fill:state.materials[z.material]?.color||'#9da',opacity:.9,stroke:z.id===selected?'#1c536f':'#4f6e80','stroke-width':px*(z.id===selected?2:1),'data-id':z.id});}
+const showShear=Boolean(shearMarkup)&&drag?.kind!=='vertex';
+shearLegend.hidden=!showShear;
+if(showShear)world.insertAdjacentHTML('beforeend',shearMarkup);
 for(const z of state.zones.filter(z=>z.hole))node('path',{d:path(z.points),fill:'transparent',stroke:z.id===selected?'#ca8c2e':'#7e94a3','stroke-width':px*(z.id===selected?2:1),'stroke-dasharray':`${px*4} ${px*3}`,'data-id':z.id});
 const z=current();if(z&&tool==='select'){z.points.forEach((p,i)=>node('circle',{cx:p.x,cy:p.y,r:px*4,fill:'#fff',stroke:'#19445e','stroke-width':px*1.5,'data-vertex':i}));}
 if(draft.length){node('polyline',{points:draft.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke:'#c68c2a','stroke-width':px*2});draft.forEach(p=>node('circle',{cx:p.x,cy:p.y,r:px*3,fill:'#cc9436'}));}
 for(const p of [...calPoints,...measured])node('circle',{cx:p.x,cy:p.y,r:px*4,fill:'#cd693d',stroke:'white','stroke-width':px});if(measured.length===2)node('path',{d:`M${measured[0].x},${measured[0].y}L${measured[1].x},${measured[1].y}`,stroke:'#bd6c30','stroke-width':px*1.5});
 if(lastResult&&!lastResult.errors.length&&lastResult.A>0){const {cx,cy}=lastResult;node('circle',{cx,cy,r:px*5,fill:'none',stroke:'#16475c','stroke-width':px});node('path',{d:`M${cx-px*8},${cy}h${px*16} M${cx},${cy-px*8}v${px*16}`,stroke:'#16475c','stroke-width':px});}
 svg.insertAdjacentHTML('beforeend',sectionAnnotationsSvg(state,{fontSize:Math.max((sectionAnnotationLayout(state).u||1)*4.4,10*px)}));$('#finish').hidden=!(tool==='polygon'&&draft.length>=3);$('#cancel').hidden=!draft.length&&tool!=='calibrate';$('#modeNote').textContent=({select:'Glissez un sommet ou modifiez ses coordonnées ci-dessous.',polygon:`${draft.length} sommets · cliquez le premier point pour fermer.`,rectangle:'Glissez pour créer un rectangle.',calibrate:`Étalonnage : cliquez ${calPoints.length?'la seconde':'la première'} extrémité de la cote.`,measure:measured.length===2?`Distance : ${fmt(distance(...measured),3)} mm`:'Cliquez les deux extrémités à mesurer.',pan:'Glissez pour déplacer la vue.'})[tool];}
-function render(){if($('#showSectionDimensions'))$('#showSectionDimensions').checked=state.annotationsVisible!==false;lastResult=calculate(state.zones,state.materials);$('#projectName').value=state.name;$('#length').value=state.length;$('#validated').checked=!!state.validated;$('#status').textContent=lastResult.errors.length?'Contour à corriger':state.validated?'Cotes validées':'À valider';$('#status').classList.toggle('ok',state.validated&&!lastResult.errors.length);$('#zoneCount').textContent=state.zones.length;$('#imageName').textContent=state.image?.name||'Une cote connue suffit pour définir l’échelle.';$('#calibrationState').textContent=state.image?(state.calibrated?'Échelle définie · vérifiez les cotes':'Image non calibrée · échelle provisoire'):'Exemple coté · sans image source';$('#calibrate').disabled=!state.image;$('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
+function render(){if($('#showSectionDimensions'))$('#showSectionDimensions').checked=state.annotationsVisible!==false;lastResult=calculate(state.zones,state.materials);updateShear();$('#projectName').value=state.name;$('#length').value=state.length;$('#validated').checked=!!state.validated;$('#status').textContent=lastResult.errors.length?'Contour à corriger':state.validated?'Cotes validées':'À valider';$('#status').classList.toggle('ok',state.validated&&!lastResult.errors.length);$('#zoneCount').textContent=state.zones.length;$('#imageName').textContent=state.image?.name||'Une cote connue suffit pour définir l’échelle.';$('#calibrationState').textContent=state.image?(state.calibrated?'Échelle définie · vérifiez les cotes':'Image non calibrée · échelle provisoire'):'Exemple coté · sans image source';$('#calibrate').disabled=!state.image;$('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
 const ordered=state.zones.filter(z=>!z.hole).flatMap(z=>[z,...state.zones.filter(h=>h.hole&&h.parent===z.id)]);$('#zones').innerHTML=ordered.length?ordered.map(z=>`<div class="zone ${z.id===selected?'selected':''} ${z.hole?'hole':''}" role="button" tabindex="0" data-zone="${esc(z.id)}"><i class="swatch" style="background:${z.hole?'white':state.materials[z.material]?.color};${z.hole?'border:1px dashed #8a9ca8':''}"></i><div><strong>${esc(z.name)}</strong><small>${z.hole?'Vide · soustrait de la coque':esc(state.materials[z.material]?.name||'?')}</small></div><span class="tag">${z.points.length} pts</span></div>`).join(''):'<p class="muted">Ajoutez votre premier contour de matière.</p>';
 $('#materials').innerHTML=Object.entries(state.materials).map(([id,m])=>`<div class="material-row"><input type="color" value="${m.color}" data-mat="${esc(id)}" data-prop="color" aria-label="Couleur de ${esc(m.name)}"><input class="mat-name" value="${esc(m.name)}" data-mat="${esc(id)}" data-prop="name" aria-label="Nom du matériau"><input type="number" min="1" step="1" value="${m.density}" data-mat="${esc(id)}" data-prop="density" aria-label="Densité de ${esc(m.name)}"></div>`).join('');
 renderSelection();renderResults();renderCanvas();document.dispatchEvent(new Event('atelier:render'));}

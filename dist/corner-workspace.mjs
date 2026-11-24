@@ -1,7 +1,9 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {addLoadCaseButtons,loadCaseName} from './charge-tables.mjs?v=elu-els';
 import {mountFacade} from './facade-editor.mjs?v=stability-2';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
-import {esc,fmt,label,printReport,table,geometryView,geometryReport} from './facade-report.mjs';
+import {esc,fmt,label,printReport,reportButtons,table,geometryView,geometryReport} from './facade-report.mjs';
 import {calculationDependencies,cornerSignature,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 const options=(entries,current)=>entries.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(current)?' selected':'')+'>'+esc(name)+'</option>').join('');
 const xyz=['X','Y','Z'],axes=[...xyz,...xyz.map(a=>'M'+a)],dimensions=[['widthA','Largeur face A (mm)'],['widthB','Largeur face B (mm)'],['height','Hauteur (mm)'],['angle','Angle en plan (°)']];
@@ -122,6 +124,13 @@ export function mountCornerCalculation(host,project,save){
  let element=elements.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1])??elements[0];
  const studies=structuredClone(project.cornerStudies??{});
  const cases=()=>studies[element.id]??=[];
+ let versionRecord,versionKey;
+ function readVersion(){
+  const calculationVersion=studies.$versions?.[element.id],data=cases();
+  const key=JSON.stringify([element.id,calculationVersion,data]);
+  if(versionKey!==key){versionKey=key;versionRecord={data,calculationVersion};}
+  return versionRecord;
+ }
  const printRequested=location.hash.split('/')[2]==='imprimer';
  let tab=printRequested?3:0,active='',message='';
  const tabs=['Modèle 3D','Cas et charges','Résultats 3D','Contrôle de plausibilité','Plans et annexes'];
@@ -130,7 +139,7 @@ export function mountCornerCalculation(host,project,save){
  const numeric=(value,data)=>'<input type="number" step="any" value="'+esc(value)+'" '+data+'>';
  const blank=()=>({kind:'node',target:0,values:[0,0,0]});
  const inputCases=()=>'<p>Le poids des remplissages et de l’ossature doit être saisi dans les cas de charge.</p><p>Composantes dans le repère global. Les charges linéiques sont uniformes sur toute la barre. Saisis les valeurs déjà pondérées pour le cas choisi.</p>'+
-  action('+ Cas de charge','data-corner-case-add')+cases().map(c=>'<fieldset data-corner-case="'+esc(c.id)+'"><legend>'+esc(c.name)+'</legend><div class="row">'+
+  addLoadCaseButtons('data-corner-case-add')+cases().map(c=>'<fieldset data-corner-case="'+esc(c.id)+'"><legend>'+esc(c.name)+'</legend><div class="row">'+
    '<label class="field">Nom du cas<input data-case-name value="'+esc(c.name)+'"></label><label class="field">État<select data-case-state>'+options([['ELU','ELU'],['ELS','ELS']],c.state)+'</select></label>'+
    action('Ajouter une charge','data-corner-load-add')+action('Retirer le cas','data-corner-case-remove')+'</div>'+
    tableControls(c)+'</fieldset>').join('');
@@ -162,7 +171,7 @@ export function mountCornerCalculation(host,project,save){
    const solved=cases().map(c=>[c,calculate(c)]);
    if(!solved.length)return null;
    return {project:project.id,id:element.id,tool:'Angle 3D',label:label(element),href:'#calcul-angle/'+encodeURIComponent(element.id),
-    dependencies:calculationDependencies(project,element),signature:cornerSignature(project,element,cases())};
+    dependencies:calculationDependencies(project,element),signature:cornerSignature({...project,cornerStudies:studies},element,cases())};
   }catch{return null;}
  }
  function render(){
@@ -173,13 +182,22 @@ export function mountCornerCalculation(host,project,save){
    else if(tab===2){
     const select='<label class="field">Cas de charge<select data-corner-selected>'+options(cases().map(c=>[c.id,c.name]),state()?.id)+'</select></label>';
     try{content=select+results(state());}catch(error){content=select+'<p>'+esc(error.message)+'</p>';}
-   }else if(tab===3)content=plausibilityMarkup(plausibility())+(validationFor(plausibility())?action('Imprimer le rapport','class="attestation-print" data-corner-print'):'');
+   }else if(tab===3)content=plausibilityMarkup(plausibility())+(validationFor(plausibility())?reportButtons('data-corner-print'):'');
    else content='<div data-corner-annex></div>';
   }catch(error){content='<p>'+esc(error.message)+'</p>';}
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+[0,1,2,4,3].map(i=>action(tabs[i],'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
    '</nav></aside><section class="facade-content"><div class="facade-toolbar"><label>Élément<select data-corner-element>'+options(elements.map(e=>[e.id,label(e)]),element.id)+'</select></label>'+
-   '</div><h1>'+tabs[tab]+'</h1><section class="panel"><p role="status">'+esc(message)+'</p>'+
+   '</div><h1>'+tabs[tab]+'</h1><section class="panel"><div data-calculation-versions></div><p role="status">'+esc(message)+'</p>'+
    '<p>Modèle de barres élastiques 3D à nœuds rigides. Les résultats donnent les efforts et déplacements du modèle.</p>'+content+'</section></section></div>';
+  bindCalculationVersions(host,{read:readVersion,refresh:render,write:next=>{
+   const prior=studies[element.id],versions=studies.$versions??={};
+   const priorVersion=versions[element.id];
+   studies[element.id]=next.data;versions[element.id]=next.calculationVersion;
+   if(save(studies)){active='';return true;}
+   studies[element.id]=prior;
+   if(priorVersion)versions[element.id]=priorVersion;else delete versions[element.id];
+   return false;
+  }});
   const annex=host.querySelector('[data-corner-annex]');
   if(annex)mountAnnexes(annex,project.id,element.id).catch(error=>{annex.textContent=error.message;});
  }
@@ -207,19 +225,19 @@ export function mountCornerCalculation(host,project,save){
   const d=button.dataset;
   if(d.cornerTab!=null){tab=Number(d.cornerTab);render();return;}
   if(d.cornerPrint!=null){
-   const check=validationFor(plausibility());
+   const context=plausibility(),check=validationFor(context);
    if(!check){tab=3;render();return;}
    button.disabled=true;
    try{
     const selected=element,geometry=cornerGeometryReport(selected,project),details=cases().map(results).join('');
     const annexes=await annexMarkup(project.id,selected.id);
-    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Résultats par cas</h2>'+details+annexes,{record:selected});
+    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Résultats par cas</h2>'+details+annexes,{record:readVersion().calculationVersion?readVersion():selected,archive:button.hasAttribute('data-archive-report')?{button,context,validation:check}:null});
    }catch(error){message=error.message;render();}
    finally{button.disabled=false;}
    return;
   }
   const c=cases().find(c=>c.id===button.closest('[data-corner-case]')?.dataset.cornerCase);
-  if(d.cornerCaseAdd!=null)cases().push({id:crypto.randomUUID(),name:'Cas '+(cases().length+1),state:'ELU',loads:[blank()]});
+  if(d.cornerCaseAdd!=null)cases().push({id:crypto.randomUUID(),name:loadCaseName(cases(),d.cornerCaseAdd),state:d.cornerCaseAdd,loads:[blank()]});
   else if(d.cornerCaseRemove!=null&&c){if(!confirm('Retirer ce cas et ses charges ?'))return;studies[element.id]=cases().filter(item=>item!==c);}
   else if(d.cornerLoadAdd!=null&&c)c.loads.push(blank());
   else if(d.cornerLoadRemove!=null&&c)c.loads.splice(Number(button.closest('[data-corner-load]').dataset.cornerLoad),1);

@@ -1,19 +1,27 @@
-import {solveReinforcement} from './cassette-adhesive.mjs';
-import {tooling} from './sections/folded.mjs?v=faces-collage';
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {notchMeshStep} from './cassette-notch-solver.mjs?v=pas-local-05';
+import {solveReinforcement} from './cassette-adhesive.mjs?v=controle-barres';
+import {polygonProperties} from './sections/geometry.mjs';
+import {foldShear,tooling} from './sections/folded.mjs?v=faces-collage';
 import {reinforcementTypes,reinforcementProfile,reinforcementOrientation,reinforcementLayout,reinforcementFaceDrawing,reinforcementCut} from './cassette-reinforcement.mjs?v=cotes-extremes';
-import {combinationGrid,windTable} from './charge-tables.mjs?v=critere-ln';
+import {combinationGrid,windTable,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {factorFor} from './sia260-factors.mjs';
-import {esc,printReport,table} from './facade-report.mjs?v=impression-directe';
+import {esc,printReport,reportButtons,table} from './facade-report.mjs?v=impression-directe';
 import {aluminium,materialForms,materialReference} from './atelier-poutres/materials.mjs';
 import {bayonet,bayonetAxes,cassetteDrawing} from './cassette-drawing.mjs';
-import {cassetteAnchorMarkup,cassetteFieldMarkup,bindCassetteField} from './cassette-results.mjs?v=renforts-3d';
+import {cassetteAnchorMarkup,cassetteFieldMarkup,bindCassetteField} from './cassette-results.mjs?v=signets';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
-import {foldedSheetSolve} from './cassette-shell.mjs?v=raffinement-local';
+import {foldedSheetSolve} from './cassette-shell.mjs?v=signets';
 import {canopyResponse,cassetteSelfWeight,pressureCombination} from './metal-study-model.mjs';
 
-const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts'];
+const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts'];
 const display=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
 const fmt=(value,unit='')=>Number.isFinite(value)?display.format(value)+(unit?' '+unit:''):'—';
+const adhesivePresets={
+ 'sg20':{label:'Sikasil® SG-20',E:1.05,G:0.35,eta:'ETA-06/0090',tension:0.17,shear:0.12,permanentShear:0.012,url:'https://dnk.sika.com/dam/dms/dk01/p/ETA-06-0090-2025-Sikasil-SG-20-Certificate-EAD-090010-00-0404-CORP-en.pdf'},
+ 'sg500':{label:'Sikasil® SG-500',E:1.50,G:0.50,eta:'ETA-03/0038',tension:0.14,shear:0.105,permanentShear:0.0105,url:'https://www.dibt.de/pdf_storage/2025/ETA-03%210038%288.04.04-29%2124%29e.pdf'}
+};
+const adhesivePreset=config=>Object.hasOwn(adhesivePresets,config.adhesiveProduct)?adhesivePresets[config.adhesiveProduct]:null;
 const selected=(options,value)=>options.map(([id,text])=>'<option value="'+esc(id)+'"'+(String(id)===String(value??'')?' selected':'')+'>'+esc(text)+'</option>').join('');
 const states=['ELU','ELS'];
 const degrees='Angle du tirant avec l’horizontale (°)';
@@ -96,7 +104,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  }).join(' · ');
  function studyList(){
   if(!records.length)return '<p class="muted">Aucune étude enregistrée.</p>';
-  if(canopy)return '<ul>'+records.map(item=>'<li><a href="'+esc(studyUrl(item))+'">'+esc(item.title||'Étude')+'</a></li>').join('')+'</ul>';
+  if(canopy)return '<ul>'+records.map(item=>'<li><a href="'+esc(studyUrl(item))+'">'+esc(item.title||'Étude')+'</a><div data-calculation-versions="'+esc(item.id)+'"></div></li>').join('')+'</ul>';
   const ordered=[...records].sort((a,b)=>{
    const first=sheetNumberKey(a),second=sheetNumberKey(b);
    return Number(!first)-Number(!second)||(sheetDescending?-1:1)*sheetOrder.compare(first,second)||sheetOrder.compare(a.title??'',b.title??'');
@@ -107,7 +115,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     '<span class="muted">'+esc(sheetDimensions(item))+'</span>'+
     (item.element?'<span class="muted">'+esc(affiliationLabel(item.element))+'</span>':'')+'</div>'+
     '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item))+'" aria-label="Modifier '+esc(sheetLabel(item))+'">Modifier</button>'+
-    '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item)+'/plausibilite')+'">Contrôle et rapport</button></li>').join('')+'</ul>';
+    '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item)+'/plausibilite')+'">Contrôle et rapport</button><div data-calculation-versions="'+esc(item.id)+'"></div></li>').join('')+'</ul>';
  }
  const actionIds=()=>record.actionIds??[...new Set(states.flatMap(state=>Object.keys(record.factors?.[state]??{})))];
  const deadLoad={id:'G',name:'Poids propre de la cassette',family:'Permanente'};
@@ -156,6 +164,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  function reinforcementFields(){
   const config=reinforcementConfig();
   const option=(key,label,values,value=config[key])=>select('reinforcement.'+key,label,values,value);
+  const preset=adhesivePreset(config);
+  const modulus=(key,symbol)=>'<label class="field">Module '+symbol+' du collage (MPa)<input type="number" min="0" step="any" name="reinforcement.'+key+
+   '" value="'+esc(preset?.[symbol]??config[key])+'"'+(preset?' readonly':'')+'></label>';
   const dimension=(key,label,value='')=>'<label class="field">'+label+'<input type="number" min="0" step="any" name="reinforcement.'+key+'" value="'+esc(config[key]??value)+'"></label>';
   return option('type','Section du renfort',[['Aucun','Aucun'],...reinforcementTypes])+
    (hasReinforcements()?option('material','Nuance de la tôle du renfort',[['5005','Aluminium EN AW-5005'],['6082T6','Aluminium EN AW-6082'],['S235','Acier S235'],['S355','Acier S355'],['1.4301','Inox 1.4301'],['1.4401','Inox 1.4401']])+
@@ -165,8 +176,10 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     (['Z','OMEGA','UC'].includes(config.type)?dimension('C','Retour C (mm)',30):'')+
     number('reinforcementCount','Nombre de renforts')+
     dimension('first','Du bas au premier axe (mm)')+dimension('top','Du haut au dernier axe (mm)')+
-    dimension('adhesiveThickness','Épaisseur du collage (mm)')+dimension('adhesiveE','Module E du collage (MPa)')+
-    dimension('adhesiveG','Module G du collage (MPa)')+
+    option('adhesiveProduct','Colle',[...Object.entries(adhesivePresets).map(([id,item])=>[id,item.label]),['custom','Autre colle']],config.adhesiveProduct??'custom')+
+    dimension('adhesiveThickness','Épaisseur du collage (mm)')+modulus('adhesiveE','E')+modulus('adhesiveG','G')+
+    dimension('ribGamma','Coefficient partiel γM du renfort')+
+    dimension('ribShearArea','Aᵥz justifiée du renfort (mm²)')+
     notes('reinforcementNotes','Observations sur le collage'):'');
  }
 
@@ -275,11 +288,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   notchField('bayonetRetention','Largeur de retenue de la tôle (mm)',bayonetRetention())+
   number('bayonetBottomAxis','Du bas à l’axe de la première fixation (mm)')+
   number('bayonetTopAxis','Du haut à l’axe de la dernière fixation (mm)'))+
-  cassetteSection('Renforts',reinforcementFields(),
-   '<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>')+
   cassetteSection('Maillage de calcul',
   select('meshPreset','Finesse du maillage',Object.entries(cassetteMeshes).map(([id,setting])=>[id,setting.label+' · '+setting.nx+' × '+setting.ny+' divisions nominales'+(setting.refineSupports?' · pas local de 2 à 4 mm près des axes':'')]),record.meshPreset??'standard')+
-  '<p>Le maillage est ajusté pour placer un nœud à chaque axe de fixation.</p>'+
+  '<p>La coque globale place un nœud à chaque axe de fixation. Chaque entaille est analysée automatiquement avec un sous-maillage local de pas cible '+fmt(notchMeshStep,'mm')+'.</p>'+
   '<p>Calcul élastique au premier ordre avec appuis ponctuels.</p>')+
   '<div data-cassette-weight>'+deadLoadInfo()+'</div>';
  function material(){
@@ -447,10 +458,11 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    '<text x="25" y="130">0</text><text x="485" y="130" text-anchor="end">'+esc(fmt(length,'mm'))+'</text></svg></figure>';
  }
  function reinforcementResults(interactive=true){
-  const config=reinforcementConfig(),{layout}=reinforcementModel();
-  if(!layout)return '<p>Complète le profilé, les faces de collage et l’implantation dans Géométrie.</p>';
-  const adhesive={thickness:Number(config.adhesiveThickness),E:Number(config.adhesiveE),G:Number(config.adhesiveG)};
-  if(Object.values(adhesive).some(value=>!(value>0)))return '<p>Renseigne l’épaisseur et les modules E et G du collage dans Géométrie.</p>';
+  const config=reinforcementConfig(),{layout,profile}=reinforcementModel();
+  if(!layout)return '<p>Complète le profilé, les faces de collage et l’implantation dans Renforts.</p>';
+  const preset=adhesivePreset(config);
+  const adhesive={thickness:Number(config.adhesiveThickness),E:preset?.E??Number(config.adhesiveE),G:preset?.G??Number(config.adhesiveG)};
+  if(Object.values(adhesive).some(value=>!(value>0)))return '<p>Renseigne l’épaisseur et les modules E et G du collage dans Renforts.</p>';
   const item=adhesiveCase();
   if(!item)return '<p>Ajoute un cas de charge ELU ou ELS.</p>';
   const chosen=Math.min(Math.max(0,Number(record.activeAdhesiveRib)||0),layout.levels.length-1);
@@ -472,19 +484,65 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     const calc=cache.get(tributary),peak=(key,sign=1)=>Math.max(0,...calc.rows.map(row=>sign*row[key]));
     const abs=key=>Math.max(peak(key),peak(key,-1));
     return {calc,tributary,tau:abs('tau'),tension:peak('sigma'),compression:peak('sigma',-1),
-     shearLine:abs('qShear'),normalLine:abs('qNormal'),moment:abs('ribMoment'),axial:abs('ribAxial')};
+     shearLine:abs('qShear'),normalLine:abs('qNormal'),moment:abs('ribMoment'),axial:abs('ribAxial'),shear:abs('ribShear'),stress:abs('ribStress')};
    });
   }catch(error){return picker+'<p>'+esc(error.message)+'</p>';}
   const detail=results[chosen],rows=detail.calc.rows;
-  return picker+'<p>'+esc(item.name+' · Pression : '+fmt(source.pressure,'kN/m²')+' · Largeur collée : '+fmt(detail.calc.bondWidth,'mm')+
+  const grade=config.material,temper=config.temper??materialForms[grade]?.[0][0];
+  const mat=materialReference(grade,{shape:'PLATE',t:profile.t},temper);
+  const fy=mat?.valid?mat.fy:!mat&&profile.t<=16?({S235:235,S355:355})[grade]:NaN;
+  const gamma=Number(config.ribGamma),Av=Number(config.ribShearArea);
+  const fyd=gamma>=1&&fy>0&&item.state==='ELU'?fy/gamma:NaN;
+  const section=polygonProperties(layout.boundary);
+  const fibres=Math.max(...layout.boundary.map(([,z])=>Math.abs(z-section.cz)));
+  const flow=foldShear({midline:layout.midline,t:profile.t});
+  const shearFactor=Math.max(...flow.segments.flatMap(s=>[Math.abs(s.q0[1]),Math.abs(s.q0[1]+s.dq[1]*s.l)]))/profile.t;
+  const peakFactor=Math.max(shearFactor,Av>0?1/Av:0);
+  const shearResistance=peakFactor>0?fyd/(Math.sqrt(3)*peakFactor):NaN;
+  const utilization=(value,limit)=>limit>0?fmt(value/limit*100,'%'):'—';
+  const etaCheck=preset?'<h4>Comparaison aux valeurs de référence '+esc(preset.eta)+'</h4>'+
+   '<p><a href="'+esc(preset.url)+'" target="_blank" rel="noopener">'+esc(preset.eta)+'</a> · Traction '+fmt(preset.tension,'MPa')+
+   ' · Cisaillement dynamique '+fmt(preset.shear,'MPa')+' · Cisaillement permanent '+fmt(preset.permanentShear,'MPa')+'.</p>'+
+   table(['Renfort','Traction / référence','Cisaillement / référence dynamique'],
+    results.map((r,i)=>[i+1,utilization(r.tension,preset.tension),utilization(r.tau,preset.shear)]))+
+   '<p>Comparaison indicative. Ces ETA évaluent des mastics pour kits de vitrage collé. Le joint métal–métal de la cassette requiert sa propre justification, y compris l’interaction des efforts, l’adhérence sur les finitions et le cisaillement permanent.</p>':
+   '<p>Pour une autre colle, la comparaison dépend des résistances de calcul documentées pour le joint.</p>';
+  const plots=rows.map(row=>({...row,N:row.ribAxial/1000,V:row.ribShear/1000,M:row.ribMoment/1e6}));
+  const stressChecks=[
+   ['Nₓ + Mᵧ · contrainte normale',row=>row.ribStress/fyd],
+   ['V𝓏 · cisaillement de paroi',row=>Math.sqrt(3)*Math.abs(row.ribShear)*peakFactor/fyd],
+   ['Interaction Nₓ / Mᵧ / V𝓏',row=>Math.hypot(row.ribStress,Math.sqrt(3)*Math.abs(row.ribShear)*peakFactor)/fyd]
+  ].map(([name,ratio])=>rows.reduce((peak,row)=>{
+   const eta=ratio(row);
+   return Number.isFinite(eta)&&eta>peak.eta?{name,eta,x:row.x}:peak;
+  },{name,eta:-Infinity,x:NaN}));
+  const etaMax=Math.max(...stressChecks.map(check=>check.eta));
+  const badge=eta=>Number.isFinite(eta)?'<span class="facade-check-status '+(eta<=1?'passed">OK':'failed">Dépassé')+'</span>':'—';
+  const elasticCheck=item.state==='ELU'?'<h4>Contrôle élastique ELU · Renfort '+(chosen+1)+'</h4>'+
+   '<p>'+esc(grade??'')+' · γM '+fmt(gamma>=1?gamma:NaN)+' · fᵧ,d '+fmt(fyd,'MPa')+'</p>'+
+   '<p>'+(stressChecks.every(check=>Number.isFinite(check.eta))?badge(etaMax)+' · η max. '+fmt(etaMax):'À compléter · vérifier la nuance, γM et la géométrie de la section.')+'</p>'+
+   table(['Nᴿᵈ brut','Mᵧ,el,Rd','V𝓏,el,Rd'],[[fmt(fyd*section.A/1000,'kN'),fmt(fyd*section.Iy/fibres/1e6,'kN·m'),fmt(shearResistance/1000,'kN')]])+
+   table(['Vérification','Taux η','Position du contrôle','Résultat'],stressChecks.map(({name,eta,x})=>[name,fmt(eta),fmt(x,'mm'),Number.isFinite(eta)?eta<=1?'OK':'Dépassé':'—'])):'';
+  const barCheck='<h3>Contrôle statique des barres de renfort</h3>'+
+   '<p>Repère local du renfort : x longitudinal, z normal à la cassette. Valeurs '+(item.state==='ELU'?'de calcul ELU':'du cas ELS')+'.</p>'+
+   table(['Renfort','|Nₓ| max. (kN)','|V𝓏| max. (kN)','|Mᵧ| max. (kN·m)','|σₓ| max. (MPa)','Utilisation σₓ','Utilisation V𝓏'],
+    results.map((r,i)=>[i+1,fmt(r.axial/1000),fmt(r.shear/1000),fmt(r.moment/1e6),fmt(r.stress),
+     utilization(r.stress,fyd),utilization(r.shear,shearResistance)]))+
+   (item.state==='ELU'?'<p>Résistance élastique fᵧ,d : '+(fyd>0?fmt(fyd,'MPa'):'à déterminer avec la nuance, l’épaisseur et γM du renfort')+
+    ' · Résistance au cisaillement : '+fmt(shearResistance/1000,'kN')+'.</p>':'')+elasticCheck+
+   '<h4>Diagrammes de la barre '+(chosen+1)+'</h4><div class="form-grid">'+
+   adhesiveDiagram(plots,'N','Effort normal Nₓ','kN')+adhesiveDiagram(plots,'V','Effort tranchant V𝓏','kN')+
+   adhesiveDiagram(plots,'M','Moment fléchissant Mᵧ','kN·m')+'</div>'+
+   '<p>L’interaction combine les maxima de contrainte normale et de cisaillement sur la même section. Le modèle plan couvre Nₓ, Mᵧ et V𝓏. Le voilement, le flambement et la torsion restent à justifier.</p>';
+  return picker+'<h3>Contrôle du collage</h3><p>'+esc(item.name+' · Pression : '+fmt(source.pressure,'kN/m²')+' · Largeur collée : '+fmt(detail.calc.bondWidth,'mm')+
+   ' · Colle : '+(preset?.label??'Autre colle')+' · E : '+fmt(adhesive.E,'MPa')+' · G : '+fmt(adhesive.G,'MPa')+
    ' · Épaisseur : '+fmt(adhesive.thickness,'mm'))+'</p>'+
    table(['Renfort','Bande tributaire (mm)','|τ| max. (MPa)','Traction max. (MPa)','Compression max. (MPa)','|qτ| max. (kN/m)','|qσ| max. (kN/m)'],
     results.map((r,i)=>[i+1,fmt(r.tributary),fmt(r.tau),fmt(r.tension),fmt(r.compression),fmt(r.shearLine),fmt(r.normalLine)]))+
    '<h3>Distribution le long du renfort '+(chosen+1)+'</h3><div class="form-grid">'+
    adhesiveDiagram(rows,'tau','Cisaillement longitudinal τ','MPa')+adhesiveDiagram(rows,'sigma','Contrainte normale σ · traction positive','MPa')+
    adhesiveDiagram(rows,'qShear','Effort de cisaillement par mètre','kN/m')+adhesiveDiagram(rows,'qNormal','Effort normal par mètre','kN/m')+'</div>'+
-   '<p>Renfort · |M| max. '+fmt(detail.moment/1e6,'kN·m')+' · |N| max. '+fmt(detail.axial/1000,'kN')+
-   ' · Cisaillement cumulé en valeur absolue sur la longueur : '+fmt(detail.calc.transferredShear/1000,'kN')+'.</p>'+
+   etaCheck+barCheck+
    '<p>Calcul indicatif séparé : deux poutres élastiques reliées par le collage continu. Bande de tôle simplement appuyée sur les rives, renfort libre aux extrémités. Contraintes moyennes sur la largeur collée. Les pics de bord, la torsion, le poids propre et les résistances du collage restent à vérifier.</p>';
  }
  function diagram(interactive=false){
@@ -527,7 +585,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  const checks=()=>scopeNote+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
   (canopy?'<li>Vérifier les profils et les ancrages aux appuis, la stabilité et les cas de soulèvement.</li>':
    '<li>Vérifier l’arrachement aux entailles, l’écrasement des appuis, la rigidité dans le plan et les renforts collés. Une grande flèche par rapport à l’épaisseur requiert une analyse adaptée.</li>')+'</ul>';
- function report(){
+ function report(button){
+  const context=plausibility(),validation=validationFor(context);
+  if(!validation)return;
   if(!validationFor(plausibility()))return;
   const element=(project.elements??[]).find(item=>item.id===record.element);
   const generalRows=[...(!canopy?[['Numéro de la tôle',record.sheetNumber]]:[]),['Intitulé',record.title],['Zone',record.zone],[canopy?'Élément':'Rattachement',canopy?element?.name:affiliationLabel(record.element)],['Auteur',record.author],['Date',record.date],['Hypothèses',record.notes]];
@@ -554,7 +614,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    states.map(state=>'<h2>'+state+'</h2>'+results(state)+
     studyCases().filter(item=>item.state===state&&item.id!==currentCase(state)?.id).map(item=>
      '<h3>'+esc(item.name)+'</h3>'+results(state,undefined,resolvedCase(item).terms,false,item)).join('')).join('')+(canopy||!hasReinforcements()?'':'<h2>Contrôle des renforts</h2>'+reinforcementResults(false))+'<h2>Contrôle de plausibilité</h2>'+scopeNote+checksSummary()+
-   '<p>'+ esc(attestationText)+'</p><h2>Annexes et plans</h2>'+annexList());
+   '<p>'+ esc(attestationText)+'</p><h2>Annexes et plans</h2>' +annexList(),{record,archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  const previewDrawing=()=>'<p class="muted">'+esc(sheetDimensions(record))+'</p>'+diagram(true);
  function render(){
@@ -563,17 +623,24 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    host.innerHTML='<section class="panel"><div class="row between"><h2>'+(canopy?'Études du projet':'Tôles du projet')+'</h2><button class="primary compact" data-new-study>'+(canopy?'Nouvelle étude':'Ajouter')+'</button></div>'+
     studyList()+
     '<p data-study-status role="status"></p></section>';
+   for(const container of host.querySelectorAll('[data-calculation-versions]')){
+    bindCalculationVersions(host,{container,read:()=>records.find(item=>item.id===container.dataset.calculationVersions),
+     refresh:render,write:next=>{
+      next.reviewed=false;
+      return persist(records.map(item=>item.id===next.id?next:item));
+     }});
+   }
    return;
   }
   const bodies=[general,actionPane,casePane,canopy?canopyGeometry:cassetteGeometry,()=>states.map(state=>'<h3>'+state+'</h3>'+caseResult(state,'loads')).join(''),
    ()=>caseResult('ELU'),()=>caseResult('ELS'),()=>notes('plans','Références ou liens vers les plans et annexes, un par ligne')+
-    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults];
+    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>'];
   const cassetteResults=!canopy&&(active===5||active===6||active===9);
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="#'+page+'">'+esc(title)+'<span>Toutes les études</span></a><nav aria-label="Étapes du calcul">'+
-   [0,1,2,3,4,5,6,9,7,8].filter(index=>index===4?canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
+   [0,1,2,3,10,4,5,6,9,7,8].filter(index=>index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
     '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabs[index])+'</button>').join('')+
    '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
-   (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabs[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?'<button type="button" class="attestation-print" data-study-report>Imprimer le rapport technique</button>':'')+'<p data-study-status role="status"></p></section>'+
+   (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabs[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
    (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote+'</section>')+'</div></div>';
   const field=host.querySelector('[data-shell-field]');
   if(field)bindCassetteField(field,plottedCassette);
@@ -717,21 +784,16 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    host.querySelector('[data-sheet-sort]')?.focus();
    return;
   }
-  if(button.hasAttribute('data-study-report'))queueCalculation(studyCases(),report);
+  if(button.hasAttribute('data-study-report'))queueCalculation(studyCases(),()=>report(button));
   if(button.dataset.wind){
    const ids=new Set(actionIds()),id=button.dataset.wind;
    if(ids.has(id))ids.delete(id);else ids.add(id);
    update({actionIds:[...ids]},true);
    return;
   }
-  if(button.hasAttribute('data-add-els')){
-   const cases=studyCases();
-   saveStudyCases([...cases,{id:uid(),name:'ELS '+(cases.filter(item=>item.state==='ELS').length+1),state:'ELS',siaMode:'manual',terms:{},deflectionLimit:''}]);
-   return;
-  }
   if(button.matches('[data-add-case],[data-delete-case],[data-factor-preset]')){
    const cases=studyCases();
-   if(button.hasAttribute('data-add-case'))saveStudyCases([...cases,{id:uid(),name:'Nouveau cas',state:'ELU',siaMode:'manual',terms:{}}]);
+   if(button.hasAttribute('data-add-case'))saveStudyCases([...cases,{...newLoadCase(cases,button.dataset.addCase,uid()),...(button.dataset.addCase==='ELS'&&!canopy?{deflectionLimit:''}:{})}]);
    else if(button.dataset.deleteCase)saveStudyCases(cases.filter(c=>c.id!==button.dataset.deleteCase));
    else{
     const id=button.closest('[data-case]').dataset.case;
@@ -782,7 +844,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     if(config.type==='UC')config.C=12;
    }
    if(key==='material'){delete config.temper;delete config.tool;}
-   update({reinforcementFold:config},key==='type'||key==='material');
+   update({reinforcementFold:config},['type','material','adhesiveProduct'].includes(key));
    return;
   }
   if(!input.name)return;

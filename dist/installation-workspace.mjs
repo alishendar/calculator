@@ -1,7 +1,7 @@
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 
-import {esc,geometryView,printReport,table} from './facade-report.mjs';
+import {esc,geometryView,printReport,reportButtons,table} from './facade-report.mjs';
 import {sectionFaceWidth} from './sections/sketch.mjs';
 
 const defaults={thickness:300,slabPitch:3000,levels:3,scaffold:'none',consoleCount:0,console1:300,console2:300,gap:100,deckOffset:0,parapet:false,parapetWidth:150,parapetHeight:900,elementId:'',orientation:'vertical',attachment:'slings',vacuumThickness:'',innerPlay:'',installLevel:1,elementSituation:'lifting'};
@@ -609,7 +609,7 @@ export function mountInstallationStudies(host,project,save){
   content.innerHTML=plausibilityMarkup(context())+reviewScope+record.stages.map((stage,index)=>{
    const {checks}=stageSnapshot(project,record,stage);
    return '<section><h3>Étape '+(index+1)+' · '+esc(stageLabel(stage,index))+'</h3>'+checksTable(checks)+'</section>';
-  }).join('')+(validationFor(context())?'<button type="button" class="attestation-print" data-print-pose>Imprimer le rapport technique</button>':'')+
+  }).join('')+(validationFor(context())?reportButtons('data-print-pose'):'')+
    '<p role="status" data-pose-print-status></p>';
   content.querySelector('[data-plausibility]')?.addEventListener('submit',event=>{
    event.preventDefault();
@@ -617,14 +617,14 @@ export function mountInstallationStudies(host,project,save){
    if(error)event.target.querySelector('[role=status]').textContent=error;
    else review(content);
   });
-  const print=content.querySelector('[data-print-pose]');
-  if(print)print.onclick=async()=>{
+  for(const print of content.querySelectorAll('[data-print-pose]'))print.onclick=async()=>{
    const snapshot=record;
-   if(!validationFor(context()))return;
+   const reportContext=context(),validation=validationFor(reportContext);
+   if(!validation)return;
    try{
     const annexes=await annexMarkup(project.id,'pose:'+snapshot.id);
     if(record===snapshot&&print.isConnected&&validationFor(context()))
-     printReport(project,'Rapport technique · Pose · '+poseLabel(snapshot),studyReport(project,snapshot)+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annexes);
+     printReport(project,'Rapport technique · Pose · '+poseLabel(snapshot),studyReport(project,snapshot)+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annexes,{archive:print.hasAttribute('data-archive-report')?{button:print,context:reportContext,validation}:null});
    }catch(error){content.querySelector('[data-pose-print-status]').textContent=error.message;}
   };
  }

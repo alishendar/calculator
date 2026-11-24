@@ -27,6 +27,5 @@ body.sottas-guardrail>header,body.sottas-guardrail>nav,.sottas-guardrail main>as
 
 .filiere-fields{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
 .filiere-fields [data-remove-filiere]{padding:.25rem .5rem;min-height:0;font-size:.75rem;line-height:1.2}
-.sottas-guardrail #output,.sottas-guardrail #metrics,.sottas-guardrail .workspace .pill,.sottas-guardrail #toggleLoads,
-.sottas-guardrail .viewport>div:has(#toggleDeformed),.sottas-guardrail #showElevation{display:none}
+@media screen{.sottas-guardrail:not([data-guardrail-results]) #output,.sottas-guardrail:not([data-guardrail-results]) #metrics,.sottas-guardrail .workspace .pill{display:none}.sottas-guardrail[data-guardrail-results] main{display:block}.sottas-guardrail[data-guardrail-results] main>aside{display:none}}
 .sottas-guardrail .workspace{min-width:0}

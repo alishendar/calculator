@@ -103,7 +103,7 @@ comparison.insertAdjacentHTML('beforeend','<p class="muted">En EN 14024 et MBU, 
   comparison.querySelector('[data-sottas-model="'+mode+'"]')?.focus({preventScroll:true});
  };
  const mbuDetails=document.createElement('details');
- mbuDetails.innerHTML='<summary>Détail du calcul MBU</summary>'+mbuCalculationHtml(mbuSection);
+ mbuDetails.innerHTML='<summary>Détail du calcul MBU</summary>'+mbuCalculationHtml({...s,connectionModel:{...model,mode:'mbu'}});
  comparison.append(mbuDetails);
  table.hidden=true;
 }

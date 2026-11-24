@@ -1,5 +1,5 @@
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
-import {esc,printReport,table} from './facade-report.mjs';
+import {esc,printReport,reportButtons,table} from './facade-report.mjs';
 import {previewAnnexPDF} from './plan-annexes.mjs';
 import {distance,validContour,scaleFor,placement,sequence,liftPosition} from './montage-model.mjs';
 
@@ -182,7 +182,7 @@ export function mountMontage(host,project,save,uid){
     '<button title="Reculer cette phase dans la journée" data-phase-order="1" data-phase-index="'+index+'" '+(index===study.phases.length-1?'disabled':'')+'>Descendre</button> '+
     '<button data-remove-phase="'+esc(phase.id)+'">Retirer</button></li>').join('')+'</ol>':'')+
    phaseForm()+'<p data-phase-message role="status">'+esc(message)+'</p></section>'+
-   '<section class="panel">'+plausibilityMarkup(review())+(validationFor(review())?'<button type="button" class="attestation-print" data-print-montage>Imprimer le rapport technique</button>':'')+'</section>';
+   '<section class="panel">'+plausibilityMarkup(review())+(validationFor(review())?reportButtons('data-print-montage'):'')+'</section>';
   draw();
  }
  function drawPlanViewport(svg,w=study.plan.width,h=study.plan.height){
@@ -465,8 +465,9 @@ export function mountMontage(host,project,save,uid){
   project:project.id,id:study.id,tool:'Concept de montage',label:study.name,
   href:'#concept-montage/'+encodeURIComponent(study.id),signature:fingerprint([study,elements])
  }:null;
- function print(){
-  if(!validationFor(review()))return;
+ function print(button){
+  const context=review(),validation=validationFor(context);
+  if(!validation)return;
   const days=plans();
   const methodology=days.map(day=>{
    const byPhase=new Map();
@@ -479,7 +480,7 @@ export function mountMontage(host,project,save,uid){
   const views=[...host.querySelectorAll('[data-plan-view],[data-spatial-view]')].map(svg=>svg.outerHTML).join('');
   printReport(project,'Méthode de montage · '+study.name,'<h2>Implantation et vue du scénario</h2>'+views+
    '<h2>Niveaux</h2>'+table(['Niveau','Altitude (m)','Hauteur (m)'],study.floors.map(item=>[item.name,fmt(item.z),fmt(item.height)]))+
-   '<h2>Évolution jour par jour</h2>'+methodology+'<p>Vue de planification. Capacités, obstacles, appuis et conditions de levage à contrôler dans le plan de levage.</p>');
+   '<h2>Évolution jour par jour</h2>'+methodology+'<p>Vue de planification. Capacités, obstacles, appuis et conditions de levage à contrôler dans le plan de levage.</p>',{archive:button.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  host.onclick=event=>{
   const button=event.target.closest('button');
@@ -503,7 +504,7 @@ export function mountMontage(host,project,save,uid){
   }
   if(button?.hasAttribute('data-undo')){draft.pop();draw();return;}
   if(button?.hasAttribute('data-cancel-mode')){editingDevice='';return setMode('');}
-  if(button?.hasAttribute('data-print-montage'))return print();
+  if(button?.hasAttribute('data-print-montage'))return print(button);
   if(button?.dataset.day!==undefined){stop();activeDay=Number(button.dataset.day);dayProgress=0;render();return;}
   if(button?.hasAttribute('data-next-step')){
    stop();

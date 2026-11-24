@@ -1,3 +1,8 @@
+import {bindCalculationVersions} from '../calculation-versions.mjs';
+import {reportOpening,reportOpeningStyle,commonCoverStyle} from '../report-opening.mjs';
+import {esc,printReport} from '../facade-report.mjs';
+import {mountAnnexes,annexMarkup} from '../plan-annexes.mjs';
+import {installBeamCombinations,modelForBeamCase} from './beam-combinations.mjs?v=elu-els';
 import {beamSignature,beamValidationContext,plausibilityMarkup,savePlausibility,validationFor} from '../plausibility.mjs';
 import {restraintSymbol,locksFromBeam} from '../restraint-symbol.mjs';
 import{staticScheme}from'../static-scheme.mjs';
@@ -53,6 +58,17 @@ weight.innerHTML='<div class="section-heading"><h2>Poids propre</h2></div>';
 weight.append($('weight-fields'));
 $('parameters').prepend(weight);
 document.querySelector('.els-metrics').append($('maxD').closest('.metric'));
+const beamCases=installBeamCombinations($('parameters'),()=>state,recalculate);
+const casePickers=document.createElement('div');
+casePickers.className='two-cols panel';
+casePickers.dataset.beamPane='cases';
+casePickers.style.gridColumn='1 / -1';
+$('parameters').append(casePickers);
+for(const limit of ['ELU','ELS']){
+ const picker=document.createElement('div');
+ casePickers.append(picker);
+ beamCases.registerPicker(picker,limit);
+}
 const beamTabs=[...document.querySelectorAll('[data-beam-tab]')];
 for(const button of beamTabs)button.onclick=()=>{
  beamLayout.dataset.activePane=button.dataset.beamTab;
@@ -89,7 +105,7 @@ function fillProfiles(){
 function shapeVisibility(){const shape=$('shape').value;$('i-dimensions').hidden=shape!=='I';$('tube-dimensions').hidden=['I','RECT','FOLD','PROJECT'].includes(shape);$('rotate-flat').hidden=shape!=='RECT';$('radius-dimensions').hidden=['CHS','RECT','FOLD','PROJECT'].includes(shape);$('inner-radius-label').hidden=shape!=='RHS';$('b').readOnly=shape==='CHS';}
 function numericField(label,key,value,unit){return `<label>${label}<span class="field"><input data-field="${key}" type="number" step="any" value="${Number.isFinite(value)?value:''}" required><span>${unit}</span></span></label>`;}
 function loadRow(l,index,type){
- const row=document.createElement('div');row.className='load-card';row.dataset.type=type;
+ const row=document.createElement('div');row.className='load-card';row.dataset.type=type;row.dataset.combinationId=l.combinationId??crypto.randomUUID();
  row.innerHTML=`<div class="load-card-head"><b>${type==='points'?'P':'q'}${index+1}</b><button type="button" class="remove" aria-label="Supprimer cette charge">×</button></div><div class="two-cols">${numericField(type==='points'?'Intensité caractéristique Pk':'Intensité caractéristique qk','m',l.m,type==='points'?'kN':'kN/m')}${numericField(type==='points'?'Position a':'Début a','a',l.a,'m')}</div>${type==='distributed'?numericField('Fin b','b',l.b,'m'):''}<label>Direction<select data-field="direction"><option value="Z">Axe Z · vers le haut</option><option value="Y">Axe Y · largeur / profondeur</option><option value="X">Axe X · longitudinal</option><option value="angle">Direction par angles</option></select></label><div class="two-cols angles">${numericField('α · de +Z vers +Y','alpha',l.alpha,'°')}${numericField('β · vers +X','beta',l.beta,'°')}</div><p class="angle-note">α=0° : Z ; α=90° : Y ; β=90° : X.</p>${actionFields(l.actionType?l:{...newAction(),...l})}<p class="hint components"></p>`;
  const direction=Math.abs(l.beta-90)<1e-10?'X':l.beta===0&&l.alpha===90?'Y':l.beta===0&&l.alpha===0?'Z':'angle';row.querySelector('select').value=direction;
  const updateMode=()=>{const v=row.querySelector('select').value;if(v!=='angle'){row.querySelector('[data-field=alpha]').value=v==='Y'?90:0;row.querySelector('[data-field=beta]').value=v==='X'?90:0;}row.querySelector('.angles').hidden=v!=='angle';row.querySelector('.angle-note').hidden=v!=='angle';};
@@ -122,7 +138,7 @@ function read(){
  s.C=0;s.xC=s.L;s.inspection={cutMode:$('cut-choice').value,fibreMode:$('fibre-choice').value};
  s.design={method:$('section-method').value,loadsEd:$('loads-Ed').checked,netSection:$('net-section').checked,sectionClass:$('section-class').value};
  s.supports=[...$('supports').querySelectorAll('.support-card')].map(row=>({a:numeric(row.querySelector('[data-field=a]')),type:row.querySelector('select').value,...Object.fromEntries([...row.querySelectorAll('[data-restraint]')].map(el=>[el.dataset.restraint,el.checked]))}));
- for(const type of ['points','distributed'])s[type]=[...$(type).querySelectorAll('.load-card')].map(row=>({...Object.fromEntries([...row.querySelectorAll('input[data-field]')].map(el=>[el.dataset.field,numeric(el)])),...readAction(row)}));
+ for(const type of ['points','distributed'])s[type]=[...$(type).querySelectorAll('.load-card')].map(row=>({combinationId:row.dataset.combinationId,...Object.fromEntries([...row.querySelectorAll('input[data-field]')].map(el=>[el.dataset.field,numeric(el)])),...readAction(row)}));
  return readTransparency(readCases(readStability(readExtensions(s))));
 }
 function applyMaterial(full=true){const key=$('material').value,m=materialData[key];if(full)for(const k of ['E','rho','nu'])$(k).value=m[k];$('fy').value=yieldStrength(key,read().section,$('materialForm').value);state.fyManual=false;}
@@ -150,7 +166,7 @@ function recalculate(){
  for(const id of [...sectionKeys,'E','rho','nu'])$(id).readOnly=fromProject||id==='b'&&s.section.shape==='CHS';
  $('material').disabled=fromProject;
  $('shape').disabled=fromProject;
- if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);let solved;if(!errors.length)try{solved=solve(s);solved.service=solve({...s,limitState:'ELS'});}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
+ if(!fromProject&&!state.fyManual){$('fy').value=yieldStrength(s.material,s.section,s.materialForm);s=read();}const errors=profileError?[profileError]:validate(s);beamCases.refresh(s);let solved;if(!errors.length)try{solved=solve(modelForBeamCase(s,'ELU'));solved.service=solve(modelForBeamCase(s,'ELS'));}catch(e){errors.push(e.message);}$('errors').hidden=!errors.length;$('calculation-results').hidden=!!errors.length;$('export').disabled=!!errors.length;$('print').disabled=!!errors.length;
  if(errors.length){$('errors').replaceChildren();const title=document.createElement('strong');title.textContent='Corrigez les paramètres pour relancer le calcul.';const ul=document.createElement('ul');errors.forEach(e=>ul.append(issueElement(e,s)));$('errors').append(title,ul);put('saved-status','Les paramètres incomplets ne sont pas enregistrés.');return;}
  const shapeChanged=JSON.stringify(s.section)!==JSON.stringify(state.section)||!kit;
  state=s;calculation=solved;refreshBeamAttestation();if(fromProject)kit=null;else if(shapeChanged)kit=createStressKit(s.section);x=Math.max(0,Math.min(s.L,x));$('inspect').max=s.L;$('inspect').step=s.L/10000;$('inspect-exact').max=s.L;
@@ -279,11 +295,35 @@ $('export').addEventListener('click',()=>{
  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='atelier-poutres-biaxial.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('CSV préparé : paramètres, composantes, efforts, flèches et contraintes au point sondé.');
 });
 const beamInfoKey=saveKey+':general';
+const beamProjectId=elementKey?.split(':')[0]??'atelier-poutres';
+const beamAnnexId=elementKey??'libre';
+const beamAnnexHost=$('beam-annex-files');
+mountAnnexes(beamAnnexHost,beamProjectId,beamAnnexId,{heading:'',paste:true}).catch(error=>{
+ beamAnnexHost.textContent='Impossible de charger les annexes. '+error.message;
+});
 let beamInfo={};
 try{beamInfo=JSON.parse(localStorage.getItem(beamInfoKey))??{};}catch{}
-for(const field of document.querySelectorAll('[data-beam-info]')){
+let beamVersionRecord,beamVersionInfo;
+ function beamVersionState(){
+  const {calculationVersion,...general}=beamInfo;
+  if(beamVersionRecord?.model!==state||beamVersionInfo!==beamInfo){
+   beamVersionInfo=beamInfo;beamVersionRecord={model:state,general,calculationVersion};
+  }
+  return beamVersionRecord;
+ }
+ const versionHost=document.querySelector('.beam-study');
+ versionHost.querySelector('h2').insertAdjacentHTML('afterend','<div data-calculation-versions></div>');
+ bindCalculationVersions(versionHost,{read:beamVersionState,refresh:()=>location.reload(),write:next=>{
+  const previous=localStorage.getItem(saveKey);
+  localStorage.setItem(saveKey,JSON.stringify(next.model));
+  try{localStorage.setItem(beamInfoKey,JSON.stringify({...next.general,calculationVersion:next.calculationVersion}));}
+  catch(error){if(previous==null)localStorage.removeItem(saveKey);else localStorage.setItem(saveKey,previous);throw error;}
+  return true;
+ }});
+ for(const field of document.querySelectorAll('[data-beam-info]')){
  const key=field.dataset.beamInfo;
- field.value=beamInfo[key]??'';
+ field.value=beamInfo[key]??(key==='title'?params.get('studyName')??'':'');
+ if(key==='title'&&beamInfo.title==null&&field.value)beamInfo.title=field.value;
  field.addEventListener('input',()=>{
   beamInfo={...beamInfo,[key]:field.value};
   const status=field.closest('section').querySelector('[data-beam-info-status]');
@@ -294,18 +334,21 @@ for(const field of document.querySelectorAll('[data-beam-info]')){
 }
 function beamAttestation(){
  const [project,id]=elementKey?.split(':')??['atelier-poutres','libre'];
+ const linkedId=params.has('linkedElement')?params.get('linkedElement'):id;
  let record;
  try{record=JSON.parse(localStorage.getItem('sottas-statique-v1'))?.projects?.find(item=>item.id===project);}catch{}
- const element=record?.elements.find(item=>item.id===id);
+ const element=record?.elements.find(item=>item.id===linkedId);
  const profile=record?.profiles.find(item=>'sottas:'+item.id===state.profile);
  return {project,tool:'Poutre',id,label:beamInfo.title||element?.name||'Atelier poutres',
-  href:'#atelier-poutres'+(element?'/'+encodeURIComponent(id):''),signature:beamSignature(state),
+  href:'#atelier-poutres'+(elementKey?'/'+encodeURIComponent(id):''),signature:beamSignature(state),
   context:beamValidationContext(element?.height,profile,beamInfo)};
 }
 function refreshBeamAttestation(){
  const context=beamAttestation();
  $('beam-attestation').innerHTML=plausibilityMarkup(calculation?context:null);
- $('print').hidden=!calculation||!validationFor(context);
+ const validation=calculation&&validationFor(context);
+ $('print').hidden=!validation;
+ $('archive-beam').hidden=!validation||!window.parent.sottasActions?.reportProject()?.id;
 }
 $('beam-attestation').addEventListener('submit',event=>{
  if(!event.target.matches('[data-plausibility]'))return;
@@ -314,7 +357,54 @@ $('beam-attestation').addEventListener('submit',event=>{
  if(error)event.target.querySelector('[role=status]').textContent=error;
  else refreshBeamAttestation();
 });
-$('print').addEventListener('click',()=>{if(!calculation||!validationFor(beamAttestation()))return;const sections=[...document.querySelectorAll('details')],previous=sections.map(d=>d.open);sections.forEach(d=>d.open=true);const restore=()=>{sections.forEach((d,i)=>d.open=previous[i]);window.removeEventListener('afterprint',restore);};window.addEventListener('afterprint',restore);window.print();});
+$('archive-beam').addEventListener('click',async event=>{
+ const button=event.currentTarget,context=beamAttestation(),validation=validationFor(context);
+ const project=window.parent.sottasActions?.reportProject();
+ if(!project||project.id!==context.project||!calculation||!validation)return;
+ button.disabled=true;
+ try{
+  const annexes=await annexMarkup(beamProjectId,beamAnnexId);
+  if(validationFor(beamAttestation())?.date!==validation.date)return;
+  const source=$('calculation-results'),copy=source.cloneNode(true);
+  const originals=[...source.querySelectorAll('canvas')];
+  copy.querySelectorAll('canvas').forEach((canvas,i)=>{
+   const image=document.createElement('img');
+   image.src=originals[i].toDataURL();
+   image.alt=originals[i].getAttribute('aria-label')||'Diagramme';
+   image.style.maxWidth='100%';
+   canvas.replaceWith(image);
+  });
+  copy.querySelectorAll('button,input,select').forEach(control=>control.remove());
+  copy.querySelectorAll('details').forEach(detail=>{detail.open=true;});
+  printReport(project,'Rapport de calcul · '+context.label,'<p>Profilé '+esc(state.profile)+' · longueur '+esc(state.L)+' m</p>'+copy.innerHTML+annexes,
+   {record:beamVersionState(),archive:{button,context,validation}});
+ }catch(error){$('beam-approval-status').textContent=error.message;}
+ finally{button.disabled=false;}
+});
+$('print').addEventListener('click',async()=>{
+ const button=$('print');
+ if(button.disabled||!calculation||!validationFor(beamAttestation()))return;
+ button.disabled=true;
+ const annex=document.createElement('div');
+ try{
+  annex.innerHTML=await annexMarkup(beamProjectId,beamAnnexId);
+  if(!calculation||!validationFor(beamAttestation()))return;
+  const record=beamVersionState(),opening=document.createElement('div');
+  if(record.calculationVersion){
+   const project=window.parent.sottasActions?.reportProject()??{};
+   opening.innerHTML=reportOpeningStyle+commonCoverStyle+reportOpening(project,'Rapport de calcul · '+beamAttestation().label,record).front;
+   document.body.prepend(opening);
+  }
+  document.body.append(annex);
+  await Promise.allSettled([...annex.querySelectorAll('img')].map(img=>img.decode()));
+  const sections=[...document.querySelectorAll('details')],previous=sections.map(detail=>detail.open);
+  sections.forEach(detail=>detail.open=true);
+  const restore=()=>{opening.remove();annex.remove();sections.forEach((detail,i)=>detail.open=previous[i]);};
+  window.addEventListener('afterprint',restore,{once:true});
+  window.print();
+ }catch(error){annex.remove();toast('Impression impossible · '+error.message);}
+ finally{button.disabled=false;}
+});
 put('catalog-count',`${Object.keys(profiles).length} sections proposées : ${Object.keys(profiles).filter(n=>n.startsWith('HEB')).length} HEB, ${Object.keys(profiles).filter(n=>n.startsWith('IPE')).length} IPE, ${Object.keys(profiles).filter(n=>n.startsWith('ROR')).length} ROR , ${Object.keys(profiles).filter(n=>n.startsWith('RRW')).length} RRW et ${Object.keys(profiles).filter(n=>n.startsWith('FLA')).length} FLA.`);
 const checks=referenceChecks();put('validation-summary',`${checks.filter(c=>c.pass).length}/${checks.length} contrôles de référence exécutés à l’ouverture : cas du cours, charge centrale, charge répartie, charges partielles C4 p.170, poutre continue, flexion Y, angles, contraintes et vérifications SIA EE. ${checks.every(c=>c.pass)?'Tous concordent avec les solutions de référence.':'Échec de contrôle : résultats à examiner.'}`);
 if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);

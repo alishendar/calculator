@@ -1,6 +1,7 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,calculationDependencies} from './plausibility.mjs';
-import {esc,printReport} from './facade-report.mjs';
-import {windTable,combinationGrid} from './charge-tables.mjs';
+import {esc,printReport,reportButtons} from './facade-report.mjs';
+import {windTable,combinationGrid,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
 import {montanaPanels,montanaDocuments,montanaWallPressure} from './sandwich-catalog.mjs';
 
@@ -45,9 +46,9 @@ export function evaluatePanel(rows,{span,load,end,middle,multiple,checkSupports=
 }
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());
-const defaultData=()=>({id:crypto.randomUUID(),zoneNumber:'',zoneName:'',quantity:1,studyDate:today(),facade:'',orientation:'',
- name:'',panel:montanaPanels[0].id,layout:'single',material:'steel',span:2,targetU:'',basis:'published',actions:[],
- cases:[{id:crypto.randomUUID(),name:'ELS 1',state:'ELS',siaMode:'rare',leading:'',terms:{}}],tables:{}});
+const defaultData=()=>({id:crypto.randomUUID(),zoneNumber:'',zoneName:'',studyDate:today(),facade:'',orientation:'',
+ name:'',panel:montanaPanels[0].id,layout:'single',material:'steel',span:2,targetU:'',basis:'elu',actions:[],
+ cases:[{id:crypto.randomUUID(),name:'ELU 1',state:'ELU',siaMode:'elu2',leading:'',terms:{}},{id:crypto.randomUUID(),name:'ELS 1',state:'ELS',siaMode:'rare',leading:'',terms:{}}],tables:{}});
 
 export function mountSandwich(host,project,availableActions=[],translate=value=>value,compassField){
  const tr=value=>esc(translate(value)),key='sottas-sandwich:'+ (project?.id??'local');
@@ -82,7 +83,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
  const table=(headers,rows)=>'<div class="report-table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+tr(h)+'</th>').join('')+
   '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  const links=panel=>'<ul>'+[...panel.docs,'installation','downloads'].map(name=>'<li>'+href(name,name==='brochure'?panel.page:null)+'</li>').join('')+'</ul>';
- const official=panel=>panel.kind==='wall'&&data.material==='steel'&&data.basis==='published';
+ const official=panel=>panel.kind==='wall'&&data.material==='steel'&&data.basis==='elu';
  const imported=(panel=chosen())=>data.tables[tableKey(panel)]??{};
  const rowSource=panel=>{
   const saved=imported(panel);
@@ -92,7 +93,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
    return {rows:parseMontanaRows(saved.rows,data.layout!=='single'),source:esc(source),builtIn:false};
   }
   const builtIn=official(panel);
-  return {rows:builtIn?montanaWallPressure(panel,data.layout):[],builtIn,source:href('tables')+(builtIn?' · '+tr('Pression, acier 0,63 / 0,45 mm, appuis limités 60 / 120 mm'):'')};
+  return {rows:builtIn?montanaWallPressure(panel,data.layout):[],builtIn,source:href(panel.kind==='wall'?'wall':'roof')+(builtIn?' · '+tr('Pression ELU, acier 0,63 / 0,45 mm, appuis limités 60 / 120 mm'):'')};
  };
  const importedActions=[...new Map(availableActions.filter(a=>/^(?:kn\/m2|kn[·*]m-2)$/i.test(String(a.unit??'').normalize('NFKC').replace(/[\s^]/g,'').replace(/[−⁻]/g,'-'))&&
   Number.isFinite(number(a.value))).map(a=>[a.id,a])).values()];
@@ -104,7 +105,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   ...(panel.aluminiumOnRequest?[[tr('Variante aluminium'),tr('Sur demande auprès de Montana')]]:[])]);
  const sectionBody=[
   ()=>'<div class="form-grid">'+field('zoneNumber','Numéro de zone',data.zoneNumber,'text')+
-   field('zoneName','Nom de la zone',data.zoneName,'text')+field('quantity','Nombre de panneaux',data.quantity)+
+   field('zoneName','Nom de la zone',data.zoneName,'text')+
    field('facade','Façade / niveau',data.facade,'text')+
    field('surface','Surface de la zone (m²)',data.surface)+
    compassField(data.orientation??'')+
@@ -133,9 +134,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   },
   ()=>combinationGrid(data.actions,data.cases),
   ()=>select('basis','Base de comparaison du tableau',[['published','Valeurs admissibles Montana · cas ELS rare'],['elu','Tableau de valeurs de calcul · cas ELU'],['manual','Autre base documentée · cas manuel']],data.basis)+
-   '<div class="form-grid">'+field('endSupport','Appui d’extrémité disponible EAL (mm)',data.endSupport)+
-   (data.layout==='single'?'':field('middleSupport','Appui intermédiaire disponible ZAL (mm)',data.middleSupport))+'</div>'+
-   '<p>'+tr('Comparer uniquement des charges de même nature que celles du tableau choisi. Pour la succion, vérifier aussi les fixations. EAL et ZAL sont des largeurs de contact en millimètres.')+'</p>'+
+   '<p>'+tr('EAL et ZAL sont les largeurs minimales d’appui du tableau. Comparez ces largeurs aux appuis prévus et contrôlez les fixations.')+'</p>'+
    '<div data-sandwich-result>'+resultMarkup()+'</div>'+
    '<details><summary>'+tr('Ajouter les valeurs d’un tableau Montana')+'</summary>'+
    select('panel','Profil Montana',montanaPanels.map(p=>[p.id,p.id]),data.panel)+links(chosen())+
@@ -146,7 +145,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   ()=>'<p>'+tr('Références acier recensées dans les gammes façade et toiture de Montana.')+'</p>'+
    '<label class="field">'+tr('Filtrer le catalogue')+'<input type="search" data-sandwich-filter></label>'+
    '<div data-sandwich-catalog>'+catalogue('')+'</div>',
-  ()=>plausibilityMarkup(review())+(validationFor(review())?button('print','Imprimer le rapport technique'):''),
+  ()=>plausibilityMarkup(review())+(validationFor(review())?reportButtons('data-s-action="print"',{archive:Boolean(project?.id)}):''),
  ];
  function catalogue(query){
   return montanaPanels.filter(p=>p.id.toLowerCase().includes(query.toLowerCase())).map(p=>
@@ -177,21 +176,19 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
     source=imported.source;
     tableRows=imported.rows;
     results=defined.map(c=>imported.builtIn&&!c.windOnly?{status:'wrongLoad'}:evaluatePanel(tableRows,{span,load:c.load,multiple,
-     end:number(data.endSupport),middle:number(data.middleSupport)}));
+     checkSupports:false}));
    }catch(error){source=esc(error.message);}
    const thermalFail=positive(limit)&&positive(u)&&u>limit;
    const failure=results.find(r=>r.status==='fail');
-   const status=thermalFail?'Non conforme · valeur U dépassée':failure?
-    (results.some((r,i)=>r.capacity<Math.abs(defined[i].load))?'Non conforme · charge supérieure à la limite':'Non conforme · appui insuffisant'):
+   const status=thermalFail?'Non conforme · valeur U dépassée':failure?'Non conforme · charge supérieure à la limite':
     !positive(span)?'À vérifier · portée à renseigner':!defined.length?'À vérifier · aucun cas chargé compatible':
     !tableRows.length?'À vérifier · tableau adapté à importer':
     results.some(r=>r.status==='wrongLoad')?'À vérifier · tableau intégré réservé au vent':
     results.some(r=>r.status==='untabled')?'À vérifier · portée ou sens de charge absent du tableau':
-    results.some(r=>r.status==='missing')?'À vérifier · largeur d’appui à renseigner':
     !complete?'À vérifier · cas incomplet':
     positive(limit)&&!positive(u)?'À vérifier · valeur U du parement inconnue':
-    defined.some(c=>c.load<0)?'Panneau et appuis conformes · fixation à vérifier':'Conforme au tableau · fixations à vérifier';
-   const ok=status.startsWith('Conforme')||status.startsWith('Panneau');
+    'Utilisable selon le tableau · appuis et fixations à contrôler';
+   const ok=status.startsWith('Utilisable');
    const utilization=max(results.map((r,i)=>positive(r.capacity)?Math.abs(defined[i].load)/r.capacity*100:null).filter(positive));
    const detail=results.some(r=>positive(r.capacity))?'<details><summary>'+tr('Comparer les charges')+'</summary><ul>'+
     results.map((r,i)=>positive(r.capacity)?'<li>'+esc(defined[i].name)+' · '+fmt(Math.abs(defined[i].load))+' / '+fmt(r.capacity)+' kN/m²</li>':'').join('')+'</ul></details>':'';
@@ -212,10 +209,18 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
     '<button type="button" class="primary" data-s-action="new-zone">'+tr('Nouvelle zone en panneaux sandwich')+'</button></div>'+
     (records.length?'<ul>'+records.map(r=>'<li><button type="button" data-s-open="'+esc(r.id)+'">'+
      esc([r.zoneNumber,r.zoneName||r.name].filter(Boolean).join(' · ')||'Zone sans nom')+'</button> <span class="muted">'+
-     esc([r.facade,r.surface?fmt(number(r.surface))+' m²':'',r.orientation,r.studyDate].filter(Boolean).join(' · '))+'</span></li>').join('')+'</ul>':'<p>Aucune zone enregistrée.</p>')+'</section>';
+     esc([r.facade,r.surface?fmt(number(r.surface))+' m²':'',r.orientation,r.studyDate].filter(Boolean).join(' · '))+'</span><div data-calculation-versions="'+esc(r.id)+'"></div></li>').join('')+'</ul>':'<p>Aucune zone enregistrée.</p>')+'</section>';
+   for(const container of host.querySelectorAll('[data-calculation-versions]')){
+    bindCalculationVersions(host,{container,read:()=>records.find(item=>item.id===container.dataset.calculationVersions),
+     refresh:render,write:next=>{
+      const index=records.findIndex(item=>item.id===next.id);
+      const previous=records[index];records[index]=next;
+      try{save();}catch(error){records[index]=previous;throw error;}
+     }});
+   }
    return;
   }
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><button type="button" class="facade-sidebar-title" data-s-action="zones">Panneaux sandwich<span>Toutes les zones</span></button><nav aria-label="'+tr('Étapes du panneau sandwich')+'">'+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><button type="button" class="facade-sidebar-title sandwich-sidebar-title" data-s-action="zones">Panneaux sandwich<span>Toutes les zones</span></button><nav aria-label="'+tr('Étapes du panneau sandwich')+'">'+
    steps.map((name,i)=>'<button type="button" data-s-tab="'+i+'"'+(tab===i?' aria-current="step"':'')+'>'+tr(name)+'</button>').join('')+
    '</nav></aside><div class="facade-content"><section class="panel sandwich-panel"><h2>'+tr(steps[tab])+'</h2>'+sectionBody[tab]()+'</section></div></div>';
  }
@@ -277,7 +282,6 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   const target=action?data.actions.find(a=>a.id===action.dataset.action):data;
   target[key]=input.value;
   save();
-  if(key==='endSupport'||key==='middleSupport')host.querySelector('[data-sandwich-result]').innerHTML=resultMarkup();
   if(['panel','layout','material','basis'].includes(key))render();
  };
  host.onclick=event=>{
@@ -290,7 +294,7 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   if(control.dataset.sTab!=null){tab=Number(control.dataset.sTab);render();return;}
   if(control.dataset.wind){toggleAction(importedActions.find(a=>a.id===control.dataset.wind));return;}
   if(control.hasAttribute('data-add-case')){
-   data.cases.push({id:id(),name:'ELU '+(data.cases.length+1),state:'ELU',siaMode:'elu2',leading:'',terms:{}});save();render();return;
+   data.cases.push(newLoadCase(data.cases,control.dataset.addCase,id()));save();render();return;
   }
   if(control.dataset.deleteCase){data.cases=data.cases.filter(c=>c.id!==control.dataset.deleteCase);save();render();return;}
   if(control.dataset.factorPreset){
@@ -302,11 +306,11 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
   switch(control.dataset.sAction){
    case 'add-action':data.actions.push({id:id(),manual:true,name:'Action '+(data.actions.length+1),family:'Vent',value:''});break;
    case 'remove-action':removeAction(control.closest('[data-action]').dataset.action);break;
-   case 'print':if(!validationFor(review()))return;printReport(project??{},data.name||'Panneaux sandwich',
-    '<h2>'+tr('Informations générales')+'</h2>'+table(['Champ','Valeur'],[['Numéro de zone',data.zoneNumber],['Nom de la zone',data.zoneName],['Nombre de panneaux',data.quantity],['Surface de la zone (m²)',fmt(number(data.surface))],['Façade / niveau',data.facade],['Orientations',data.orientation],['Date de l’étude',data.studyDate]].map(([label,value])=>[tr(label),esc(value)]))+
+   case 'print':{const context=review(),validation=validationFor(context);if(!validation)return;printReport(project??{},data.name||'Panneaux sandwich',
+    '<h2>'+tr('Informations générales')+'</h2>'+table(['Champ','Valeur'],[['Numéro de zone',data.zoneNumber],['Nom de la zone',data.zoneName],['Surface de la zone (m²)',fmt(number(data.surface))],['Façade / niveau',data.facade],['Orientations',data.orientation],['Date de l’étude',data.studyDate]].map(([label,value])=>[tr(label),esc(value)]))+
     '<h2>'+tr('Charges selon SIA')+'</h2>'+table(['Action','Famille SIA','Charge caractéristique signée (kN/m²)'],data.actions.map(a=>[esc(a.name),tr(a.family),fmt(number(a.value))]))+
     '<h2>'+tr('Cas de charge selon SIA')+'</h2>'+table(['Cas de charge','Combinaison SIA','Charge (kN/m²)'],data.cases.map(c=>[esc(c.name),tr(modes[c.siaMode]),fmt(caseValue(c))]))+
-    '<h2>'+tr('Résistance des panneaux')+'</h2>'+resultMarkup());return;
+    '<h2>'+tr('Résistance des panneaux')+'</h2>'+resultMarkup(),{record:data,archive:control.hasAttribute('data-archive-report')?{button:control,context,validation}:null});return;}
    default:return;
   }
   save();render();

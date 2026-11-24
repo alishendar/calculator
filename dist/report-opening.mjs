@@ -1,7 +1,9 @@
+import {calculationRevisionRows} from './calculation-versions.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=value=>/^\d{4}-\d{2}-\d{2}$/.test(value??'')?value.split('-').reverse().join('.'):value;
 const fields=[['name','Repère'],['elementName','Désignation'],['width','Largeur'],['height','Hauteur'],['orientation','Orientation'],['profile','Profilé'],['secondary','Profilé secondaire'],['fill','Remplissage'],['grid','Trame'],['facade','Géométrie de façade et attaches'],['corner','Géométrie de l’angle'],['notes','Hypothèses et remarques']];
 export function revisionRows(project={},record){
+ if(record?.calculationVersion)return calculationRevisionRows(record).map(([version,day,notes])=>[version,date(day),notes]);
  if(!record){
   const history=project.reportRevisionHistory??[];
   return [...history,project].map((p,i)=>[p.revision||String(i).padStart(2,'0'),date(p.revisionDate||p.date),p.revisionNotes||(i?'':'Émission initiale')]);

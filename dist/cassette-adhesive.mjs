@@ -44,15 +44,23 @@ export function solveReinforcement({length,tributary,sheetThickness,sheetE,ribE,
  const U=K.solve(F,fixed);
  const rows=[];
  let transferredShear=0,transferredNormal=0;
+ const fibres=[Math.min(...boundary.map(p=>p[1]))-rib.cz,Math.max(...boundary.map(p=>p[1]))-rib.cz];
  for(let e=0;e<elements;e++){
   const u=U.subarray(6*e,6*e+12);
+  const integralNormal=s=>gauss.reduce((sum,[a,w])=>
+   sum+w*bondWidth*E/t*dot(basis((1+a)*s/2).opening,u)*s*step/2,0);
+  const normalAtStart=transferredNormal;
   for(const [s,weight] of [[0,0],...gauss.map(([a,w])=>[(a+1)/2,w]),[1,0]]){
    const {slip,opening,vectors}=basis(s),tau=G/t*dot(slip,u),sigma=E/t*dot(opening,u);
    transferredShear+=Math.abs(tau)*bondWidth*weight*step/2;
    transferredNormal+=sigma*bondWidth*weight*step/2;
    const ribBasis=vectors[1];
+   const ribMoment=bending[1]*dot(ribBasis.curvature,u),ribAxial=axial[1]*dot(ribBasis.gradient,u);
+   // M = EI w″, hence V = M′ and V′ = -qNormal, starting at the free end.
+   const ribShear=-(normalAtStart+integralNormal(s));
+   const ribStress=Math.max(...fibres.map(z=>Math.abs(ribAxial/rib.A-ribMoment*z/rib.Iy)));
    rows.push({x:(e+s)*step,tau,sigma,qShear:tau*bondWidth,qNormal:sigma*bondWidth,
-    ribMoment:bending[1]*dot(ribBasis.curvature,u),ribAxial:axial[1]*dot(ribBasis.gradient,u),deflection:dot(vectors[0].normal,u)});
+    ribMoment,ribAxial,ribShear,ribStress,deflection:dot(vectors[0].normal,u)});
   }
  }
  const internal=K.multiply(U);

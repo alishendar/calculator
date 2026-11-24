@@ -27,8 +27,11 @@ export function validateCases(s){
 }
 export function effectiveModel(s){
  if(s.actionMode==='per-load'){
-  const limitState=s.limitState==='ELS'?'ELS':'ELU',scale=l=>{const factor=actionFactor(l,limitState);return {...l,m:l.m*factor,characteristic:l.m,factor};},axialFactor=s.C?actionFactor(s.axialAction,limitState):1,weightFactor=actionFactor(s.selfAction,limitState);
-  return {...s,C:s.C*axialFactor,points:s.points.map(scale),distributed:s.distributed.map(scale),torques:(s.torques??[]).map(scale),torqueDistributed:(s.torqueDistributed??[]).map(scale),gammaG:weightFactor,selfWeight:s.selfWeight&&weightFactor!==0,axialFactor,loadLevel:limitState,loadFactors:actionList(s).map(a=>({...a,gamma:a.gammaU,psi:a.psiS,factor:actionFactor(a,limitState)}))};
+  const limitState=s.limitState==='ELS'?'ELS':'ELU';
+  const weight=(a,id)=>s.beamCaseFactors?(s.beamCaseFactors[id]??0):actionFactor(a,limitState);
+  const scale=type=>(l,i)=>{const factor=weight(l,l.combinationId??type+'-'+i);return {...l,m:l.m*factor,characteristic:l.m,factor};};
+  const axialFactor=s.C?weight(s.axialAction,'axial'):1,weightFactor=weight(s.selfAction,'G');
+  return {...s,C:s.C*axialFactor,points:s.points.map(scale('points')),distributed:s.distributed.map(scale('distributed')),torques:(s.torques??[]).map(scale('torques')),torqueDistributed:(s.torqueDistributed??[]).map(scale('torqueDistributed')),gammaG:weightFactor,selfWeight:s.selfWeight&&weightFactor!==0,axialFactor,loadLevel:limitState,loadFactors:actionList(s).map(a=>({...a,gamma:a.gammaU,psi:a.psiS,factor:weight(a,a.combinationId??(a.id==='self'?'G':a.id))}))};
  }
  if(!s.loadCases)return {...s,loadFactors:baseCases(s.gammaG).map(c=>({...c,factor:c.gamma*c.psi})),loadLevel:'legacy'};
  const scale=l=>{const factor=caseFactor(s,l.caseId??'base');return {...l,m:l.m*factor,characteristic:l.m,factor,caseId:l.caseId??'base'};};

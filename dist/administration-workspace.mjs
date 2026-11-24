@@ -1,4 +1,4 @@
-import {esc,printReport} from './facade-report.mjs';
+import {esc,printReport,table} from './facade-report.mjs';
 
 const labels={approbations:'Suivi des approbations','pv-seances':'PV de séance',taches:'Mes tâches'};
 const textField=(key,label,type='text',required=false)=>({key,label,type,required});
@@ -23,7 +23,7 @@ const definitions={
  ],
  taches:[
   textField('title','Tâche','text',true),textField('owner','Responsable'),textField('due','Échéance','date'),
-  textField('source','Demande reçue de'),textField('notes','Travail à faire','textarea'),
+  textField('source','Demande reçue de'),textField('notes','Détail de la tâche','textarea'),
   textField('received','Informations reçues','textarea'),textField('calculation','Lien vers le calcul')
  ]
 };
@@ -71,30 +71,37 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
  function openMeeting(record){
   const roster=new Map();
   const remember=person=>{
-   if(person.name.trim())roster.set(nameKey(person.name),person.name);
+   if(!person.name.trim())return;
+   const key=nameKey(person.name),saved=roster.get(key)??{};
+   roster.set(key,{name:person.name,company:person.company??saved.company??'',trade:person.trade??saved.trade??''});
   };
-  for(const name of project.administration?.meetingParticipants??[])remember({name});
   for(const meeting of list)participantsOf(meeting).forEach(remember);
+  for(const person of project.administration?.meetingParticipants??[])remember(typeof person==='string'?{name:person}:person);
   const attendance=new Map(participantsOf(record).map(person=>[nameKey(person.name),person]));
-  for(const [key,person] of attendance)roster.set(key,person.name);
+  for(const person of attendance.values())remember(person);
   const points=record.points??(record.notes?.trim()?[{id:uid(),title:'Échanges et décisions',notes:record.notes}]:[]);
-  const people=[...roster].map(([key,name])=>({name,present:attendance.get(key)?.present??false}));
+  const people=[...roster].map(([key,person])=>({...person,present:attendance.get(key)?.present??false}));
   return {...record,attendance:people.length?people:[{name:'',present:true}],
    points:points.length?points:[{id:uid(),title:'',notes:'',task:false}]};
  }
  function meetingFields(){
   return '<fieldset class="admin-wide admin-meeting"><legend>Participants du projet</legend>'+
-   '<p class="muted">Coche les personnes présentes. Les noms sont réutilisables dans le prochain PV du projet.</p>'+
+   '<p class="muted">Coche les personnes présentes. Les coordonnées des participants sont réutilisables dans le prochain PV du projet.</p>'+
    selected.attendance.map((person,index)=>'<div class="admin-participant">'+
-    '<label class="field">Participant '+(index+1)+'<input name="participant-'+index+'" value="'+esc(person.name)+'"></label>'+
-    '<label class="row"><input type="checkbox" name="present-'+index+'"'+
+    '<label class="field">Participant '+(index+1)+'<input name="participant-'+index+'" value="' +esc(person.name)+'"></label>'+
+    '<label class="field">Entreprise<input name="company-'+index+'" value="'+esc(person.company)+'"></label>'+
+    '<label class="field">Métier / fonction<input name="trade-'+index+'" value="'+esc(person.trade)+'"></label>'+
+    '<label class="row admin-presence"><input type="checkbox" name="present-'+index+'"'+
     (person.present?' checked':'')+'> Présent</label></div>').join('')+
    '<button type="button" data-add-participant>Ajouter un participant</button></fieldset>'+
    '<fieldset class="admin-wide admin-meeting"><legend>Échanges et décisions</legend>'+
    selected.points.map((point,index)=>'<section class="admin-meeting-point"><div class="row between">'+
-    '<label class="row"><input type="checkbox" name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter à Mes tâches</label>'+
+    '<label class="row"><input type="checkbox" data-point-task name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter aux tâches</label>'+
     '<button type="button" data-remove-point="'+index+'">Retirer le point</button></div>'+
     '<label class="field">Titre du point '+(index+1)+'<input name="point-title-'+index+'" value="'+esc(point.title)+'"></label>'+
+    '<div class="admin-task-parameters form-grid" data-point-task-fields'+(point.task?'':' hidden')+'>'+
+    '<label class="field">Échéance<input type="date" name="point-due-'+index+'" value="'+esc(point.due)+'"></label>'+
+    '<label class="field">Responsable<input name="point-owner-'+index+'" value="'+esc(point.owner)+'"></label></div>'+
     '<label class="field">Explication, discussion ou décision<textarea name="point-notes-'+index+'">'+esc(point.notes)+'</textarea></label></section>').join('')+
    '<button type="button" data-add-point>Ajouter un point</button>'+
    '<p class="muted">Les points cochés sont ajoutés à Mes tâches à l’enregistrement. Les tâches déjà créées restent accessibles depuis Mes tâches.</p></fieldset>';
@@ -103,9 +110,9 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   const trim=key=>String(fields.get(key)??'').trim();
   return {...selected,title:trim('title'),date:trim('date'),
    attendance:selected.attendance.map((_,index)=>({
-    name:trim('participant-'+index).replace(/\s+/g,' '),present:fields.has('present-'+index)
+    name:trim('participant-'+index).replace(/\s+/g,' '),company:trim('company-'+index),trade:trim('trade-'+index),present:fields.has('present-'+index)
    })),
-   points:selected.points.map((item,index)=>({...item,title:trim('point-title-'+index),notes:trim('point-notes-'+index),task:fields.has('point-task-'+index)}))};
+   points:selected.points.map((item,index)=>({...item,title:trim('point-title-'+index),notes:trim('point-notes-'+index),due:trim('point-due-'+index),owner:trim('point-owner-'+index),task:fields.has('point-task-'+index)}))};
  }
  function meetingPatch(record){
   const tasks=[...readTasks()];
@@ -114,20 +121,27 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    if(!point.task)continue;
    const index=tasks.findIndex(task=>task.pvId===record.id&&task.pvPointId===point.id);
    if(index<0){
-    tasks.push({id:uid(),title:point.title,notes:point.notes,source:'PV · '+record.title,pvId:record.id,pvPointId:point.id,done:false});
+    tasks.push({id:uid(),title:point.title,notes:'',pvComment:point.notes,due:point.due,owner:point.owner,source:'PV · '+record.title,pvId:record.id,pvPointId:point.id,done:false});
    }else{
     const old=previous?.points?.find(item=>item.id===point.id);
-    tasks[index]={...tasks[index],...(old?.title!==point.title?{title:point.title}:{}),
-     ...(old?.notes!==point.notes?{notes:point.notes}:{}),source:'PV · '+record.title};
+    const task=tasks[index];
+    const copiedNotes=task.pvComment==null&&task.notes===(old?.notes??point.notes);
+    tasks[index]={...task,notes:copiedNotes?'':task.notes,pvComment:point.notes,
+     ...((old?.due??'')!==point.due?{due:point.due}:{}),...((old?.owner??'')!==point.owner?{owner:point.owner}:{}),source:'PV · '+record.title};
    }
   }
-  return {taches:tasks,meetingParticipants:record.attendance.map(person=>person.name)};
+  return {taches:tasks,meetingParticipants:record.attendance.map(({name,company,trade})=>({name,company,trade}))};
  }
  function editor(){
   if(!selected)return '';
+  const sourcePoint=page==='taches'&&selected.pvPointId
+   ?project.administration?.['pv-seances']?.find(pv=>pv.id===selected.pvId)?.points?.find(point=>point.id===selected.pvPointId)
+   :null;
+  const pvComment=selected.pvComment??sourcePoint?.notes;
+  const copiedNotes=sourcePoint&&selected.pvComment==null&&selected.notes===pvComment;
   return '<section class="panel"><h2>'+esc(selected.id?'Modifier la fiche':'Nouvelle fiche')+'</h2><form data-admin-editor>'+
-   '<div class="form-grid">'+definitions[page].map(({key,label,type,required,choices})=>{
-    const value=esc(selected[key]??'');
+   '<div class="form-grid">'+(pvComment?'<div class="admin-wide admin-pv-comment"><strong>Commentaire du PV</strong><p>'+esc(pvComment)+'</p></div>':'')+definitions[page].map(({key,label,type,required,choices})=>{
+    const value=esc(key==='notes'&&copiedNotes?'':selected[key]??'');
     const input=type==='select'?'<select name="'+key+'">'+options([['','Sélectionner'],...choices.map(choice=>[choice,choice])],selected[key])+'</select>':
      type==='textarea'?'<textarea name="'+key+'">'+value+'</textarea>':
      '<input name="'+key+'" type="'+type+'" value="'+value+'" '+(required?'required':'')+'>';
@@ -139,7 +153,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     '<p class="admin-wide muted">2 Mo au total par demande.</p></div>'+
     (selected.siaReport?'<div class="admin-wide row"><span class="admin-status admin-done">Plausibilité validée</span>'+
      '<button type="button" data-sia-download>Télécharger le rapport archivé</button>'+
-     '<a href="#actions/plausibilite">Ouvrir la validation SIA</a></div>':''):'')+
+     '<a href="'+esc(selected.siaReport.href??'#actions/plausibilite')+'">Ouvrir le calcul source</a></div>':''):'')+
    (page==='pv-seances'?meetingFields():'')+
    (page==='taches'?'<label class="row"><input type="checkbox" name="done" '+(selected.done?'checked':'')+'> Terminée</label>'+
     '<div class="admin-wide"><label class="field">Joindre des fichiers à la demande<input type="file" multiple name="taskAttachments"></label>'+
@@ -147,7 +161,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    '</div><div class="row"><button class="primary">Enregistrer</button><button type="button" data-close-admin>Fermer</button>'+
    (selected.id?'<button type="button" data-delete-admin>Supprimer</button>':'')+'</div></form>'+
    (page==='pv-seances'&&selected.id?'<h3>Actions du PV</h3>'+
-    readTasks().filter(task=>task.pvId===selected.id).map(task=>'<p>'+esc(task.title)+' · '+esc(status('taches',task))+'</p>').join('')+
+    readTasks().filter(task=>task.pvId===selected.id).map(task=>'<p>'+esc(task.title)+' · '+esc(status('taches',task))+' · <a href="#taches/'+encodeURIComponent(task.id)+'">Ouvrir la tâche</a></p>').join('')+
     '<form data-pv-task><div class="form-grid"><label class="field">Action à suivre<input name="title" required></label>'+
     '<label class="field">Responsable<input name="owner"></label><label class="field">Échéance<input type="date" name="due"></label></div>'+
     '<div class="row"><button>Ajouter à la liste de tâches</button><button type="button" data-print-pv>Imprimer le PV</button></div></form>':'')+
@@ -299,6 +313,10 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
  };
  host.onchange=event=>{
   const el=event.target;
+  if(el.hasAttribute('data-point-task')){
+   el.closest('.admin-meeting-point').querySelector('[data-point-task-fields]').hidden=!el.checked;
+   return;
+  }
   if(el.dataset.filter){
    filters[el.dataset.filter]=el.value;
    if(el.dataset.filter==='projectId')delete filters.task;
@@ -365,15 +383,15 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    const url=URL.createObjectURL(new Blob([selected.siaReport.html],{type:'text/html;charset=utf-8'}));
    const link=document.createElement('a');
    link.href=url;
-   link.download='Note-de-calcul-SIA-261-'+selected.siaReport.validatedAt.slice(0,10)+'.html';
+   link.download='Note-de-calcul-'+selected.siaReport.validatedAt.slice(0,10)+'.html';
    link.click();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   if(el.hasAttribute('data-print-pv')){
    const tasks=readTasks().filter(task=>task.pvId===selected.id);
    const attendance=participantsOf(selected);
-   const people=attendance.length?table(['Participant','Présence'],attendance.map(person=>[person.name,person.present?'Présent':'Absent'])):'<p>Aucun participant renseigné.</p>';
-   const points=(selected.points??[]).map(point=>'<h3>'+esc(point.title)+'</h3><p>'+esc(point.notes)+'</p>').join('');
+   const people=attendance.length?table(['Participant','Entreprise','Métier / fonction','Présence'],attendance.map(person=>[person.name,person.company,person.trade,person.present?'Présent':'Absent'])):'<p>Aucun participant renseigné.</p>';
+   const points=(selected.points??[]).map(point=>'<h3>'+esc(point.title)+'</h3><p>'+esc(point.notes)+'</p>'+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
    printReport(project,'PV · '+selected.title,'<p>'+esc(selected.date)+'</p><h2>Participants</h2>'+people+
     '<h2>Échanges et décisions</h2>'+points+'<h2>Actions</h2><ul>'+
     tasks.map(task=>'<li>'+esc([task.title,task.owner,task.due,status('taches',task)].filter(Boolean).join(' · '))+'</li>').join('')+'</ul>');

@@ -88,8 +88,22 @@ export function printReportDocument(title,html){
  document.body.append(frame);
 }
 
-export function printReport(project,title,markup,options){
- printReportDocument(title,reportDocument(project,title,markup,options));
+export function reportButtons(attributes,{archive=true}={}){
+ const button=(text,extra='')=>'<button type="button" class="attestation-print" '+attributes+extra+'>'+text+'</button>';
+ return '<div class="attestation-actions">'+button('Imprimer / PDF')+(archive?button('Enregistrer le rapport dans les approbations',' data-archive-report'):'')+'<p role="status" data-approval-status></p></div>';
+}
+export function printReport(project,title,markup,options={}){
+ const html=reportDocument(project,title,markup,options);
+ if(!options.archive)return printReportDocument(title,html);
+ return archiveReport(project,title,html,options.archive);
+}
+export function archiveReport(project,title,html,{validation,context,button}){
+ if(!validation||!context||!button?.isConnected)return false;
+ const signature=JSON.stringify([context.tool,context.id,validation.signature,validation.context]);
+ const saved=(window.sottasActions??window.parent.sottasActions)?.saveSiaReport({projectId:project.id,title,signature,validation,html,theme:context.tool,href:context.href});
+ const status=button.closest('.attestation-actions')?.querySelector('[data-approval-status]');
+ if(status)status.textContent=saved?'Rapport enregistré dans le suivi des approbations.':'Impossible d’enregistrer le rapport dans les approbations.';
+ return Boolean(saved);
 }
 
 export function printGeometry(project,element){

@@ -3,24 +3,21 @@ import {geometricSection} from './statics.js';
 
 export function connectProjectLibrary({api,getBank,replace,blank,sync}){
  const parentOrigin=location.origin;
- const button=document.createElement('button');
- button.className='primary';
- button.textContent='Enregistrer dans le projet';
- button.disabled=true;
  const status=document.createElement('p');
  status.className='muted';
  status.setAttribute('role','status');
  const saveRow=document.createElement('div');
  saveRow.className='sottas-profile-save';
- saveRow.append(button,status);
+ saveRow.append(status);
  document.querySelector('.canvas-head').after(saveRow);
- let ready=false;
+ let ready=false,saving=false,pending=false;
  window.addEventListener('message',event=>{
   if(event.source!==window.parent||event.origin!==parentOrigin)return;
   const message=event.data;
   if(message?.type==='sottas-profiles-saved'){
    status.textContent=message.error||'Profilé enregistré dans le projet.';
-   button.disabled=false;
+   saving=false;
+   if(pending)saveProfile();
    return;
   }
   if(message?.type!=='sottas-profiles-load'||ready)return;
@@ -29,10 +26,12 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
   try{
    replace({...getBank(),profiles,activeId});
    ready=true;
-   button.disabled=false;
   }catch(error){status.textContent=error.message;}
  });
- button.onclick=()=>{
+ function saveProfile(){
+  if(!ready)return;
+  if(saving){pending=true;return;}
+  pending=false;
   sync();
   try{
    const profiles=getBank().profiles.map(({id,section})=>{
@@ -50,11 +49,12 @@ export function connectProjectLibrary({api,getBank,replace,blank,sync}){
     }
     return {id,section,geometry:geometry?{area:geometry.A,mass:geometry.mass}:null,properties};
    });
-   button.disabled=true;
+   saving=true;
    status.textContent='Enregistrement…';
    window.parent.postMessage({type:'sottas-profiles-save',profiles},parentOrigin);
-  }catch(error){status.textContent=error.message;}
- };
+  }catch(error){status.textContent='Modification à corriger · '+error.message;}
+ }
+ document.addEventListener('atelier:save',saveProfile);
  window.parent.postMessage({type:'sottas-profiles-ready'},parentOrigin);
  const main=document.querySelector('main');
  const resize=()=>window.parent.postMessage({type:'sottas-profiles-height',height:Math.ceil(main.getBoundingClientRect().bottom+window.scrollY)+8},parentOrigin);

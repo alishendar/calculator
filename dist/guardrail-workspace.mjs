@@ -1,6 +1,14 @@
-import {esc} from './facade-report.mjs';
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {reportOpening,reportOpeningStyle,commonCoverStyle} from './report-opening.mjs';
+import {esc,reportButtons,printReport} from './facade-report.mjs';
 
-const steps=[['general','Informations générales'],['situation','Situation']];
+import {plausibilityMarkup,savePlausibility,validationFor,fingerprint,attestationText} from './plausibility.mjs';
+import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
+
+const steps=[['general','Informations générales'],['situation','Situation'],['loads','Charges'],
+ ['welds','Soudures'],['base','Platines'],['results','Contrôle statique et résultats'],
+ ['annexes','Plans et annexes'],['review','Contrôle de plausibilité']];
+const calculatorSteps={situation:'situation',loads:4,welds:5,base:6,results:'results'};
 
 export function mountGuardrail(host,project,compassField){
  const key='sottas-garde-corps:'+(project?.id??'local');
@@ -11,10 +19,37 @@ export function mountGuardrail(host,project,compassField){
   '<nav aria-label="Étapes du garde-corps">'+steps.map(([id,label])=>'<button type="button" data-guardrail-step="'+id+'">'+label+'</button>').join('')+
   '</nav></aside><div class="facade-content"><section class="panel" data-guardrail-panel></section>'+
   '<div class="atelier-embed" data-guardrail-atelier hidden><iframe title="Calcul du garde-corps" src="./garde-corps/?'+
-  esc(new URLSearchParams({embedded:'1',storage:key}))+'" style="width:100%;height:80vh;min-height:650px;border:0"></iframe></div></div></div>';
+  esc(new URLSearchParams({embedded:'1',storage:key,v:'controle-statique'}))+'" style="width:100%;height:80vh;min-height:650px;border:0"></iframe></div></div></div>';
  const panel=host.querySelector('[data-guardrail-panel]'), atelier=host.querySelector('[data-guardrail-atelier]'),frame=atelier.querySelector('iframe');
  const calculator=()=>frame.contentWindow?.SottasGuardrail;
  let active='general';
+ const annexId='garde-corps';
+ let versionRecord,versionStateKey;
+ function versionState(){
+  const {calculationVersion,...data}=general;
+  const model=calculator()?.snapshot()??null;
+  const value=JSON.stringify([data,model,calculationVersion]);
+  if(versionStateKey!==value){versionStateKey=value;versionRecord={model,general:data,calculationVersion};}
+  return versionRecord;
+ }
+ function setupVersions(){
+  bindCalculationVersions(host,{read:versionState,refresh:()=>show('general'),write:next=>{
+   if(!next.model)throw Error('Attends le chargement du calcul.');
+   const before=localStorage.getItem(key);
+   localStorage.setItem(key,JSON.stringify(next.model));
+   const savedGeneral={...next.general,calculationVersion:next.calculationVersion};
+   try{localStorage.setItem(key+':general',JSON.stringify(savedGeneral));}
+   catch(error){if(before==null)localStorage.removeItem(key);else localStorage.setItem(key,before);throw error;}
+   general=savedGeneral;
+   calculator()?.restoreSnapshot(next.model);
+   return true;
+  }});
+ }
+ function context(){
+  const model=calculator()?.signature();
+  return model?{project:project?.id??'local',tool:'Garde-corps',id:annexId,label:general.name||'Garde-corps',
+   href:'#garde-corps',signature:fingerprint([model,general])}:null;
+ }
  const field=(name,label,type='text')=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(general[name]??'')+'"></label>';
  function show(step){
   active=step;
@@ -22,18 +57,42 @@ export function mountGuardrail(host,project,compassField){
    if(button.dataset.guardrailStep===step)button.setAttribute('aria-current','step');
    else button.removeAttribute('aria-current');
   }
-  const embedded=step==='situation';
+  const embedded=Object.hasOwn(calculatorSteps,step);
   panel.hidden=embedded;
   atelier.hidden=!embedded;
-  if(embedded){calculator()?.select('situation');return;}
-  if(step==='general')panel.innerHTML='<h2>Informations générales</h2>'+
+  if(embedded){calculator()?.select(calculatorSteps[step]);return;}
+  if(step==='review'){
+   const review=context();
+   panel.innerHTML=plausibilityMarkup(review)+(validationFor(review)?reportButtons('data-guardrail-report',{archive:Boolean(project?.id)}):'');
+   return;
+  }
+  if(step==='annexes'){
+   panel.innerHTML='<h2>Plans et annexes</h2><div data-guardrail-annexes></div>';
+   if(project)mountAnnexes(panel.querySelector('[data-guardrail-annexes]'),project.id,annexId,{paste:true}).catch(error=>{
+    const target=panel.querySelector('[data-guardrail-annexes]');
+    if(target)target.textContent=error.message;
+   });
+   else panel.querySelector('[data-guardrail-annexes]').textContent='Sélectionne un projet pour joindre des plans.';
+   return;
+  }
+  if(step==='general')panel.innerHTML='<h2>Informations générales</h2><div data-calculation-versions></div>'+
    (project?'<p>Affaire '+esc([project.number,project.name].filter(Boolean).join(' · '))+'</p>':'')+
    '<form data-guardrail-general><div class="form-grid">'+field('number','Numéro de l’étude')+field('name','Nom de l’étude')+
    field('facade','Façade / niveau')+field('date','Date de l’étude','date')+compassField(general.orientation??'')+
    '<label class="field wide">Commentaires<textarea name="notes">'+esc(general.notes)+'</textarea></label></div><p role="status"></p></form>';
+  if(step==='general')setupVersions();
  }
  frame.addEventListener('load',()=>{if(active!=='general')show(active);});
- host.onsubmit=event=>{if(event.target.matches('[data-guardrail-general]'))event.preventDefault();};
+ host.onsubmit=event=>{
+  if(event.target.matches('[data-guardrail-general]'))event.preventDefault();
+  if(!event.target.matches('[data-plausibility]'))return;
+  event.preventDefault();
+  const review=context();
+  if(!review)return;
+  const error=savePlausibility(review,event.target);
+  if(error)event.target.querySelector('[role=status]').textContent=error;
+  else show('review');
+ };
  host.oninput=event=>{
   const form=event.target.closest('[data-guardrail-general]');
   if(!form)return;
@@ -42,9 +101,29 @@ export function mountGuardrail(host,project,compassField){
   try{write();form.querySelector('[role=status]').textContent='Enregistré automatiquement.';}
   catch{form.querySelector('[role=status]').textContent='Enregistrement impossible.';}
  };
- host.onclick=event=>{
+ host.onclick=async event=>{
   const button=event.target.closest('[data-guardrail-step]');
   if(button)show(button.dataset.guardrailStep);
+  const report=event.target.closest('[data-guardrail-report]');
+  if(!report)return;
+  const review=context(),validation=validationFor(review),model=calculator()?.signature();
+  if(!validation||!model)return;
+  report.disabled=true;
+  try{
+   const annexes=project?await annexMarkup(project.id,annexId):'';
+   if(!report.isConnected||validationFor(context())?.date!==validation.date)return;
+   const intro='<h2>Informations générales</h2><p>'+esc([general.number,general.name,general.facade,general.date].filter(Boolean).join(' · '))+
+    '</p><p>'+esc(general.notes??'')+'</p><h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>';
+   if(report.hasAttribute('data-archive-report')){
+    const results=calculator().reportMarkup(model);
+    if(results)printReport(project,'Rapport statique · '+review.label,intro+results+annexes,{record:versionState(),archive:{button:report,context:review,validation}});
+   }else{
+    const record=versionState();
+    const opening=record.calculationVersion?reportOpeningStyle+commonCoverStyle+reportOpening(project??{},'Rapport statique · '+review.label,record).front:'';
+    await calculator().print(model,opening+intro,annexes);
+   }
+  }catch(error){panel.querySelector('[data-approval-status]').textContent=error.message;}
+  finally{report.disabled=false;}
  };
  show(active);
 }

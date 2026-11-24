@@ -146,7 +146,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   if(!member)return '';
   if(post){
    if(externalDimensions)return '';
-   return '<h4>Appuis aux extrémités du montant</h4><p>Case cochée = mouvement bloqué par rapport au bâtiment, dans le repère global. Laisse les cases décochées à une extrémité libre. Les liaisons avec les traverses se règlent dans chaque traverse.</p>'+
+   return '<h4>Appuis aux extrémités du montant</h4><p>Case cochée = mouvement bloqué par rapport au bâtiment, dans le repère global. Laisse les cases décochées à une extrémité libre. Une attache au même nœud définit à elle seule les blocages de cette extrémité. Les liaisons avec les traverses se règlent dans chaque traverse.</p>'+
     [['start','En bas · début (pied)'],['end','En haut · fin (tête)']].map(([end,label])=>'<fieldset class="geometry-junction"><legend>'+label+' du montant</legend><div class="row">'+
      supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-post-end="'+end+'" data-post-id="'+esc(member.id)+'" value="'+d+'"'+(member.endLocks?.[end]?.includes(d)?' checked':'')+'>'+['UX','UY','UZ','θX','θY','θZ'][i]+'</label>').join('')+'</div></fieldset>').join('');
   }
@@ -194,7 +194,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   if(!(f.width>0&&f.height>0)){show('pending','Stabilité à vérifier','Renseignez les dimensions.');return;}
   if(roof&&slope!==90){show('pending','Stabilité à vérifier','Ce contrôle 3D est disponible pour les éléments verticaux.');return;}
   try{
-   const {facadeStability}=await import('./facade-analysis.mjs?v=articulations-locales');
+   const {facadeStability}=await import('./facade-analysis.mjs?v=rotules-sans-torsion');
    if(!status.isConnected)return;
    const result=facadeStability(f,project.profiles);
    show(result.state,({stable:'Modèle stable',unstable:'Modèle instable',pending:'Stabilité à vérifier'})[result.state],result.message);

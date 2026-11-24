@@ -38,6 +38,22 @@ function factorReference(){
    '<p>Les situations accidentelles, sismiques et de fatigue nécessitent des coefficients définis pour l’étude.</p>'+
    '<p><a href="https://shop.sia.ch/collection%20des%20normes/architecte/260_2013_f/F/Product" target="_blank" rel="noopener">Consulter la référence SIA 260:2013</a></p></section>';
  }
+export function loadCaseName(cases,state){
+ const used=new Set(cases.map(item=>item.name?.trim().toUpperCase()));
+ let n=1;
+ while(used.has(state+' '+n))n++;
+ return state+' '+n;
+}
+
+export function newLoadCase(cases,state,id){
+ return {id,name:loadCaseName(cases,state),state,siaMode:state==='ELU'?'elu2':'rare',leading:'',terms:{}};
+}
+
+export function addLoadCaseButtons(attribute='data-add-case'){
+ return '<div class="row">'+['ELU','ELS'].map(state=>
+  '<button type="button" '+attribute+'="'+state+'">+ Cas de charge '+state+'</button>').join('')+'</div>';
+}
+
 export function combinationGrid(rows,cases,{other=false,elsLimit}={}){
   const families=['Poids propre','Vent','Garde-corps','Ponctuelles','Température','Séisme','Neige','Exploitation','Autres'];
   const family=a=>a.id==='G'||a.family==='Permanente'?'Poids propre':families.includes(a.family)?a.family:
@@ -53,7 +69,7 @@ export function combinationGrid(rows,cases,{other=false,elsLimit}={}){
     ? '<small style="display:block" title="Coefficient de combinaison à justifier selon le projet">ψ à justifier</small>':'';
   };
   return '<p>Coefficients signés appliqués aux actions caractéristiques. Sélectionne les actions dans Actions SIA pour activer leurs coefficients.</p>'+
-   button('+ Cas de charge','data-add-case="ELU"')+(elsLimit?button('+ Cas ELS','data-add-els'):'')+
+   addLoadCaseButtons()+
    '<div class="report-table facade-case-grid" tabindex="0" aria-label="Grille des cas de charge"><table><thead><tr><th scope="col">Nom</th><th scope="col">État</th>'+(elsLimit?'<th scope="col">Déplacement maximal admissible</th>':'')+'<th scope="col">Action dominante</th>'+
    columns.map(({name,action})=>'<th scope="col">'+esc(name)+(action&&action.id!=='G'?'<small>'+esc(action.name)+'</small>':'')+'</th>').join('')+'<th scope="col"></th></tr></thead><tbody>'+
    cases.map(c=>'<tr data-case="'+esc(c.id)+'"><td><input aria-label="Nom du cas" data-case-name value="'+esc(c.name)+'"></td>'+

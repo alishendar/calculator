@@ -269,15 +269,19 @@ export function analyseFacade(f,basis,profiles,terms){
   const candidates=members.filter(m=>supportOn(m,a)&&endpoints(m,a)>=m.start-tolerance&&endpoints(m,a)<=m.end+tolerance);
   if(!candidates.length)throw Error('Attache hors axe de profilé · '+a.name);
   const post=candidates.find(m=>m.post),rail=candidates.find(m=>!m.post);
+  if(post&&(close(a.y,post.start)||close(a.y,post.end)||close(a.y,0)||close(a.y,f.height)))
+   return {...a,member:post,yModel:post.at,zModel:endpoints(post,a)};
   if(post&&rail&&intersects(post,rail))return {...a,yModel:post.at,zModel:rail.at,member:post};
   if(candidates.length!==1)throw Error('Position d’attache ambiguë · '+a.name);
   const [m]=candidates;
   return {...a,member:m,yModel:m.post?m.at:endpoints(m,a),zModel:m.post?endpoints(m,a):m.at};
  });
+ const explicitAnchors=anchors.slice();
  for(const m of members.filter(member=>member.post)){
   for(const [end,label] of [['start','Pied'],['end','Tête']]){
    const blocked=m.endLocks?.[end];
-   if(blocked?.length)anchors.push({name:label+' · '+m.name,locks:blocked,member:m,yModel:m.at,zModel:m[end]});
+   const overridden=explicitAnchors.some(a=>close(a.yModel,m.at)&&close(a.zModel,m[end]));
+   if(blocked?.length&&!overridden)anchors.push({name:label+' · '+m.name,locks:blocked,member:m,yModel:m.at,zModel:m[end]});
   }
  }
  for(const [i,m] of members.entries()){
@@ -354,44 +358,56 @@ export function analyseFacade(f,basis,profiles,terms){
  const releasedRotations=new Set([...released].filter(([key])=>Number(key.split('|').at(-1))>=3)
   .map(([,index])=>base+index));
  const freeSpins=new Set();
- for(const rail of members.filter(member=>!member.post)){
-  const spin=localAxes(rail.post,Number(rail.rotation)||0)[0];
-  const coefficients=new Map();
-  const railNodes=new Set(pieces.filter(piece=>piece.member===rail.id).flatMap(piece=>piece.ends));
-  let independent=true;
-  for(const n of railNodes){
-   const termsByAxis=[3,4,5].map(axis=>junctionTerms(rail,n,axis));
-   const joint=termsByAxis.some(terms=>terms.length>1)||
-    members.some(post=>intersects(rail,post)&&close(post.at,nodes[n][1]));
-   if(!joint){
-    for(const [axis,value] of spin.entries())if(Math.abs(value)>1e-12)coefficients.set(n*6+3+axis,value);
-    continue;
+ const memberNodes=new Map(members.map(member=>[member.id,new Set()]));
+ for(const piece of pieces)for(const n of piece.ends)memberNodes.get(piece.member).add(n);
+ function relativeSpin(rail,n,spin){
+  const directions=new Map();
+  for(const [axis,i] of [3,4,5].entries()){
+   const terms=pieces.find(piece=>piece.member===rail.id&&piece.ends.includes(n));
+   const at=terms.ends.indexOf(n)*6+i;
+   for(const [id,value] of terms.dofs[at].slice(1)){
+    if(!directions.has(id))directions.set(id,[0,0,0]);
+    directions.get(id)[axis]=value;
    }
-   const independentDofs=new Map();
-   for(const [axis,terms] of termsByAxis.entries())for(const [id,value] of terms.slice(1)){
-    if(!independentDofs.has(id))independentDofs.set(id,[0,0,0]);
-    independentDofs.get(id)[axis]=value;
-   }
-   const remaining=spin.slice();
-   for(const [id,axis] of independentDofs){
-    const value=dot(axis,spin);
-    if(Math.abs(value)>1e-12)coefficients.set(resolveDof(id),value);
-    axis.forEach((component,i)=>{remaining[i]-=component*value;});
-   }
-   if(Math.hypot(...remaining)>1e-10){independent=false;break;}
   }
-  // Fix only the arbitrary twist reference of a rail with zero energy and zero load work.
-  const entries=[...coefficients];
-  if(!independent||!entries.length||entries.some(([i])=>restrained.has(i)||freeSpins.has(i)))continue;
-  if(K.some((row,i)=>{
+  const remainder=spin.slice(),entries=[];
+  for(const [id,axis] of directions){
+   const value=dot(axis,spin);
+   if(Math.abs(value)>1e-12)entries.push([id,value]);
+   axis.forEach((component,j)=>{remainder[j]-=component*value;});
+  }
+  return Math.hypot(...remainder)<1e-10?entries:null;
+ }
+ const baseSpin=(n,spin)=>spin.flatMap((value,i)=>Math.abs(value)>1e-12?[[n*6+3+i,value]]:[]);
+ function useSpin(entries){
+  if(!entries?.length||entries.some(([i])=>restrained.has(i)||freeSpins.has(i)))return;
+  // Remove a numerical reference only for a torsional mode with no stiffness or load work.
+  if(K.some(row=>{
    const terms=entries.map(([j,v])=>row[j]*v);
-   const magnitude=terms.reduce((sum,v)=>sum+Math.abs(v),0);
-   return Math.abs(terms.reduce((sum,v)=>sum+v,0))>1e-9*Math.max(1,magnitude,Math.abs(K[i][i]));
-  }))continue;
-  if(Math.abs(entries.reduce((sum,[i,v])=>sum+F[i]*v,0))>1e-10)continue;
-  if(!torsion)continue;
+   return Math.abs(terms.reduce((sum,v)=>sum+v,0))>1e-9*Math.max(1,terms.reduce((sum,v)=>sum+Math.abs(v),0));
+  }))return;
+  const work=entries.reduce((sum,[i,v])=>sum+F[i]*v,0);
+  if(Math.abs(work)>1e-10)return;
   const datum=entries.reduce((best,item)=>Math.abs(item[1])>Math.abs(best[1])?item:best);
   freeSpins.add(datum[0]);
+ }
+ for(const rail of members.filter(member=>!member.post)){
+  const spin=localAxes(false,Number(rail.rotation)||0)[0];
+  const rotations=[...memberNodes.get(rail.id)].map(n=>
+   members.some(post=>post.post&&memberNodes.get(post.id).has(n))?relativeSpin(rail,n,spin):baseSpin(n,spin));
+  if(torsion){
+   if(rotations.every(Boolean))useSpin(rotations.flat());
+  }else rotations.forEach(useSpin);
+ }
+ if(!torsion){
+  for(const post of members.filter(member=>member.post)){
+   const spin=localAxes(true,Number(post.rotation)||0)[0];
+   for(const n of memberNodes.get(post.id)){
+    const adjustments=members.filter(rail=>!rail.post&&memberNodes.get(rail.id).has(n))
+     .map(rail=>relativeSpin(rail,n,spin.map(value=>-value)));
+    if(adjustments.every(Boolean))useSpin([...baseSpin(n,spin),...adjustments.flat()]);
+   }
+  }
  }
  const free=F.map((_,i)=>i).filter(i=>!restrained.has(i)&&!freeSpins.has(i)&&
   (torsion||F[i]!==0||!(i<base?i%6>=3:releasedRotations.has(i))||K[i].some(value=>value!==0)));

@@ -1,10 +1,10 @@
-import {connectProjectLibrary} from './sottas-bridge.js';
+import {connectProjectLibrary} from './sottas-bridge.js?v=autosave';
 import {profileThumbnail} from './connection-models.js';
 import {validateFacadeSnapshot,validateWindSnapshot,validateStructureSnapshot,validateProjectExtras} from './project-schema.js';
 import {readDXF,importDXF} from './dxf.js';
 import {profileStatics} from './statics.js';
 import {memberLength,validateElement,cutList} from './facade.js';
-import {initStudioWorkflow} from './workflow.js';
+import {initStudioWorkflow} from './workflow.js?v=elu-els';
 
 export function initAtelierV2(api){
 const embedded=window.parent!==window&&new URLSearchParams(location.search).has('sottas');

@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Statique"><title>SOTTAS – Statique</title>
 <style>
 :root{--red:#bc1327;--dark:#1c1e21;--paper:#f3f3f2;--line:#dcdcdf;--muted:#555961}*{box-sizing:border-box}body{margin:0;background:var(--paper);font:15px/1.55 "Inter",Arial,sans-serif;color:var(--dark)}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button{cursor:pointer}a{color:inherit}header{background:var(--dark);color:white;border-bottom:4px solid var(--red)}.wrap{width:min(1180px,calc(100% - 48px));margin:auto}.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:12px}.brand{display:flex;align-items:center;gap:14px;text-decoration:none;font-weight:800;letter-spacing:.07em}.brand strong{font-size:24px;letter-spacing:-.035em}.brand strong span{color:#ff6a78;font-size:.54em}.brand small{border-left:1px solid #666;padding-left:14px}.top select{background:#2c2e33;color:white;border-color:#64666b;max-width:250px}.top label{display:flex;gap:12px;align-items:center}.nav{background:white;border-bottom:1px solid var(--line)}nav{display:flex;gap:24px;overflow-x:auto}nav a{text-decoration:none;white-space:nowrap;padding:14px 1px;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--red);font-weight:750;color:var(--red)}main{padding:35px 0 60px}.hero{position:relative;background:var(--dark);color:#fff;padding:42px 38px;overflow:hidden;border-left:6px solid var(--red)}.hero:after{content:"";position:absolute;inset:-80px -50px -80px auto;width:42%;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px 29px),linear-gradient(90deg,transparent,#bd172c45);pointer-events:none}.hero>*{position:relative;z-index:1}.eyebrow{font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:var(--red)}.hero .eyebrow{color:#ff7a86}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,49px);line-height:1.08;letter-spacing:-.035em;text-transform:uppercase;margin:.22em 0}h2{font-size:21px;line-height:1.2}h3{font-size:17px}.hero p:last-child{color:#e5e5e5}.section-title{margin:28px 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);padding:22px}.card{text-decoration:none;display:grid;gap:9px;border-top:3px solid var(--red)}.card:hover{border-color:var(--red)}.card .symbol{color:var(--red);font-size:27px;font-weight:700;line-height:1}.card p,.muted{color:var(--muted)}.panel{margin-top:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.button,button{border:1px solid #a9a9af;padding:8px 13px;border-radius:3px;background:white;color:var(--dark);font-weight:650;text-decoration:none}.primary{background:var(--red);color:white;border-color:var(--red)}.compact{font-size:13px;padding:5px 10px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:16px 0}.field{display:grid;gap:5px;align-content:start;font-weight:650}.wide{grid-column:1/-1}input,select,textarea{border:1px solid #a9a9af;border-radius:3px;background:white;color:inherit;padding:8px 10px;width:100%;min-width:0}textarea{min-height:72px;resize:vertical}.list{list-style:none;padding:0;margin:12px 0 0}.list li{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.list strong{display:block}.note{padding:12px 14px;background:#f6f1f2;border-left:3px solid var(--red);margin:14px 0}.status{min-height:24px;margin-top:10px;color:var(--muted)}.foot{border-top:1px solid var(--line);color:var(--muted);padding:16px 0;font-size:13px}dialog{width:min(650px,calc(100% - 32px));max-height:90vh;padding:22px;border:1px solid var(--line)}dialog::backdrop{background:#17181b99}.factor{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin:8px 0}.error{color:#a50f20}.measure{max-width:720px}@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.wrap{width:calc(100% - 28px)}.grid,.form-grid{grid-template-columns:1fr}.hero{padding:24px 18px}.panel{padding:15px}.top label{width:100%}}
-#main.ventile-page{width:100%;max-width:none;margin:0;padding:0}.ventile-page>.ventile-heading,.ventile-page>.atelier-record{margin:14px clamp(12px,2vw,28px)}.ventile-page>.atelier-embed{border-inline:0}.ventile-page iframe{min-height:500px}.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}.library-layout{display:grid;grid-template-columns:minmax(190px,248px) minmax(0,1fr);align-items:start;gap:18px;margin-top:18px}.library-layout .panel{margin-top:0;margin-bottom:12px}.library-nav{display:flex;flex-direction:column;gap:0;background:var(--dark);color:white;padding:8px;overflow:visible}.library-nav a{padding:10px 12px;white-space:normal;border:0;border-left:3px solid transparent}.library-nav a[aria-current]{color:white;border-color:var(--red);background:#3c262a}@media(max-width:650px){.library-layout{grid-template-columns:1fr}}#editor:has(.profile-designer){width:min(920px,calc(100% - 32px))}.profile-designer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.profile-designer fieldset{min-width:0;border:1px solid var(--line);padding:12px}.profile-designer legend{font-weight:700}.profile-properties,.section-preview{display:grid;gap:4px}.profile-warning{color:#9d1725;margin-top:10px}@media(max-width:650px){.profile-designer{grid-template-columns:1fr}}.profile-sketch{margin:10px 0 0}.profile-sketch svg{display:block;max-width:100%;height:auto}.section-outline{fill:#e9ecef;stroke:#22282c;stroke-width:.7;stroke-linejoin:round}.section-outline>*{vector-effect:non-scaling-stroke}.section-hole{fill:white}.section-dimensions line{stroke:#565f65;stroke-width:.7;vector-effect:non-scaling-stroke}.section-dimensions text{fill:#22282c}.profile-sketch figcaption{font-size:12px;color:var(--muted)}.dxf-library{overflow-x:auto}.dxf-library table{width:100%;border-collapse:collapse;text-align:left}.dxf-library :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line)}.dxf-thumbnail{width:90px;height:65px;display:block}#editor:has(#sheet-fill){width:min(1050px,calc(100% - 32px))}#sheet-fill{min-width:0;border:1px solid var(--line)}#sheet-fill [data-layers]>.form-grid{border-bottom:1px solid var(--line);padding:12px 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end}.panel-cut{display:flex;height:40px;border:1px solid #555;margin-top:8px}.panel-key{display:flex;gap:8px 20px;flex-wrap:wrap;padding:0;list-style:none}.panel-key i{display:inline-block;width:12px;height:12px;margin-right:5px}.panel-results-table{overflow:auto}.panel-results-table table{width:100%;border-collapse:collapse}.panel-results-table th,.panel-results-table td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.panel-u{background:#173942;color:white;padding:10px;margin:12px 0}.humidity-plot{width:100%;max-width:640px;display:block}.panel-results-table+h3{margin-top:12px}#editor:has(#sheet-fill){width:min(1580px,calc(100% - 40px))}#sheet-fill [data-composition]:not([hidden]){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;margin-top:12px;align-items:start}.sheet-results{min-width:0;background:#f6f7f7;border:1px solid var(--line);padding:16px;border-radius:4px}.sheet-inputs{min-width:0}#sheet-fill [data-climate]{margin-top:16px}@media(max-width:1000px){#sheet-fill [data-composition]:not([hidden]){grid-template-columns:1fr}#editor:has(#sheet-fill){width:calc(100% - 24px)}}.list .profile-list-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px;align-items:center}.profile-list-row>button{grid-column:3}.profile-list-row [data-section-sketch]{min-width:0;max-width:min(32vw,160px)}.profile-list-row .profile-sketch{margin:0}.profile-list-row .profile-sketch svg{max-height:105px}.profile-list-row .profile-sketch figcaption{font-size:11px;line-height:1.3}#editor:has(#glass-builder){width:min(1150px,calc(100% - 32px))}.glass-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;margin-top:12px;align-items:start}.glass-layout fieldset{margin:0 0 12px;min-width:0;border:1px solid var(--line)}.glass-preview{background:#f3f5f5;padding:14px;border:1px solid var(--line)}.glass-glass{background:#6da7ba}.glass-film{background:#be8560}.glass-gas{background:#e1f0f4}@media(max-width:720px){.glass-layout{grid-template-columns:1fr}}#sheet-fill .sheet-layer-editor{grid-column:1/-1;min-width:0}#sheet-fill [data-layers]{overflow-x:auto;padding:2px 3px}#sheet-fill [data-layers]>.form-grid{grid-template-columns:minmax(140px,1.3fr) minmax(130px,1.3fr) repeat(5,minmax(76px,1fr)) minmax(105px,1fr) minmax(92px,1fr) 42px;min-width:940px;gap:8px;margin:0 0 10px}#sheet-fill [data-remove-layer]{padding:8px;font-size:17px}#sheet-fill [data-climate]{margin-top:0}.glazing-thumb{margin:0;width:min(200px,32vw);min-width:0}.glazing-thumb .panel-cut{height:22px;margin:0}.glazing-thumb figcaption{font-size:11px;color:var(--muted)}#editor:has([data-facade-grid]:not([hidden])){width:min(1100px,calc(100% - 32px))}.facade-editor{display:grid;grid-template-columns:1fr 1fr;gap:16px}.facade-editor fieldset{min-width:0;margin:8px 0;border:1px solid var(--line)}.facade-editor svg{display:block;width:100%;max-height:270px}.facade-editor fieldset .field{margin-bottom:6px}@media(max-width:700px){.facade-editor{grid-template-columns:1fr}}.geometry-card{border:1px solid var(--line);border-radius:6px;margin:8px 0 16px;background:white;overflow:hidden}.geometry-card h3{padding:12px 16px;border-bottom:1px solid var(--line)}.geometry-card h3 span{color:var(--red);background:#faeeee;padding:3px 6px;margin-right:5px}.geometry-card>div{padding:12px 16px}.geometry-card fieldset{border:0!important;padding:0}.geometry-card fieldset legend{display:none}.geometry-card fieldset.geometry-junction legend{display:block;margin-bottom:.35rem;font-weight:700}#geometry-page{width:100%;padding:24px clamp(14px,3vw,48px) 40px}#geometry-page[hidden]{display:none}#geometry-page .facade-editor{gap:22px}#geometry-page .facade-editor svg{max-height:540px}#geometry-page .facade-editor>div:nth-child(2){top:16px}@media(max-width:700px){#geometry-page .facade-editor>div:nth-child(2){position:static}}.compass-field{border:1px solid var(--line);padding:8px 12px;min-width:0}.compass-field>div{display:flex;gap:12px;flex-wrap:wrap}.compass-field label{display:inline-flex;gap:5px;align-items:center}.compass-field input{width:1rem;padding:0;accent-color:var(--red)}.element-comparison{overflow:auto;margin:12px 0}.element-comparison table{width:100%}.element-comparison td,.element-comparison th{vertical-align:top;text-align:left;padding:6px}.element-comparison pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}#geometry-page .facade-editor .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#geometry-page .member-editor{margin:8px 0;border:1px solid var(--line);border-radius:4px}#geometry-page .member-editor summary{padding:10px;background:#eef2ed;cursor:pointer}#geometry-page .member-editor summary span{float:right;color:var(--muted)}#geometry-page .pad{padding:12px}#geometry-page .check{display:flex;gap:8px;align-items:center}#geometry-page .check input{width:auto}#geometry-page table{width:100%;border-collapse:collapse;font-size:13px}#geometry-page th,#geometry-page td{padding:6px;text-align:left;border-bottom:1px solid var(--line)}.geometry-mass{background:#173942;color:white;padding:12px;margin-bottom:12px}#geometry-page .unit{font-size:11px;color:var(--muted)}#geometry-page .facade-positions{padding:12px}.project-uses{border:1px solid var(--line);padding:12px}.project-uses label{display:flex;gap:8px;align-items:center}.project-uses input{width:auto}.project-uses>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}</style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css?v=zones-cisaillement-dxf">
+#main.ventile-page{width:100%;max-width:none;margin:0;padding:0}.ventile-page>.ventile-heading,.ventile-page>.atelier-record{margin:14px clamp(12px,2vw,28px)}.ventile-page>.atelier-embed{border-inline:0}.ventile-page iframe{min-height:500px}.charge-nav{background:white;border:1px solid var(--line);margin-top:18px;padding:0 14px;gap:18px}.charge-nav a{padding:10px 0}.atelier-embed{margin-top:14px;border:1px solid var(--line);background:#fff}.atelier-embed iframe{display:block;border:0;width:100%;height:max(650px,calc(100dvh - 215px))}.atelier-embed p{padding:10px 14px;text-align:right}.overview{margin:0 0 20px}.project-banner{background:#fff;border-left:5px solid var(--red);padding:20px 24px}.home-card{display:flex;align-items:center;gap:15px;border-top:1px solid var(--line);min-height:95px}.home-card svg{width:34px;height:34px;color:var(--red);flex:none}.card-arrow{margin-left:auto;color:var(--red);font-size:23px}.upcoming:hover{border-color:var(--line)}.tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tools-grid>:last-child{grid-column:1/-1}@media(max-width:780px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.tools-grid{grid-template-columns:1fr}}.library-layout{display:grid;grid-template-columns:minmax(190px,248px) minmax(0,1fr);align-items:start;gap:18px;margin-top:18px}.library-layout .panel{margin-top:0;margin-bottom:12px}.library-nav{display:flex;flex-direction:column;gap:0;background:var(--dark);color:white;padding:8px;overflow:visible}.library-nav a{padding:10px 12px;white-space:normal;border:0;border-left:3px solid transparent}.library-nav a[aria-current]{color:white;border-color:var(--red);background:#3c262a}@media(max-width:650px){.library-layout{grid-template-columns:1fr}}#editor:has(.profile-designer){width:min(920px,calc(100% - 32px))}.profile-designer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.profile-designer fieldset{min-width:0;border:1px solid var(--line);padding:12px}.profile-designer legend{font-weight:700}.profile-properties,.section-preview{display:grid;gap:4px}.profile-warning{color:#9d1725;margin-top:10px}@media(max-width:650px){.profile-designer{grid-template-columns:1fr}}.profile-sketch{margin:10px 0 0}.profile-sketch svg{display:block;max-width:100%;height:auto}.section-outline{fill:#e9ecef;stroke:#22282c;stroke-width:.7;stroke-linejoin:round}.section-outline>*{vector-effect:non-scaling-stroke}.section-hole{fill:white}.section-dimensions line{stroke:#565f65;stroke-width:.7;vector-effect:non-scaling-stroke}.section-dimensions text{fill:#22282c}.profile-sketch figcaption{font-size:12px;color:var(--muted)}.dxf-library{overflow-x:auto}.dxf-library table{width:100%;border-collapse:collapse;text-align:left}.dxf-library :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line)}.dxf-thumbnail{width:90px;height:65px;display:block}#editor:has(#sheet-fill){width:min(1050px,calc(100% - 32px))}#sheet-fill{min-width:0;border:1px solid var(--line)}#sheet-fill [data-layers]>.form-grid{border-bottom:1px solid var(--line);padding:12px 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end}.panel-cut{display:flex;height:40px;border:1px solid #555;margin-top:8px}.panel-key{display:flex;gap:8px 20px;flex-wrap:wrap;padding:0;list-style:none}.panel-key i{display:inline-block;width:12px;height:12px;margin-right:5px}.panel-results-table{overflow:auto}.panel-results-table table{width:100%;border-collapse:collapse}.panel-results-table th,.panel-results-table td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.panel-u{background:#173942;color:white;padding:10px;margin:12px 0}.humidity-plot{width:100%;max-width:640px;display:block}.panel-results-table+h3{margin-top:12px}#editor:has(#sheet-fill){width:min(1580px,calc(100% - 40px))}#sheet-fill [data-composition]:not([hidden]){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;margin-top:12px;align-items:start}.sheet-results{min-width:0;background:#f6f7f7;border:1px solid var(--line);padding:16px;border-radius:4px}.sheet-inputs{min-width:0}#sheet-fill [data-climate]{margin-top:16px}@media(max-width:1000px){#sheet-fill [data-composition]:not([hidden]){grid-template-columns:1fr}#editor:has(#sheet-fill){width:calc(100% - 24px)}}.list .profile-list-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px;align-items:center}.profile-list-row>button{grid-column:3}.profile-list-row [data-section-sketch]{min-width:0;max-width:min(32vw,160px)}.profile-list-row .profile-sketch{margin:0}.profile-list-row .profile-sketch svg{max-height:105px}.profile-list-row .profile-sketch figcaption{font-size:11px;line-height:1.3}#editor:has(#glass-builder){width:min(1150px,calc(100% - 32px))}.glass-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;margin-top:12px;align-items:start}.glass-layout fieldset{margin:0 0 12px;min-width:0;border:1px solid var(--line)}.glass-preview{background:#f3f5f5;padding:14px;border:1px solid var(--line)}.glass-glass{background:#6da7ba}.glass-film{background:#be8560}.glass-gas{background:#e1f0f4}@media(max-width:720px){.glass-layout{grid-template-columns:1fr}}#sheet-fill .sheet-layer-editor{grid-column:1/-1;min-width:0}#sheet-fill [data-layers]{overflow-x:auto;padding:2px 3px}#sheet-fill [data-layers]>.form-grid{grid-template-columns:minmax(140px,1.3fr) minmax(130px,1.3fr) repeat(5,minmax(76px,1fr)) minmax(105px,1fr) minmax(92px,1fr) 42px;min-width:940px;gap:8px;margin:0 0 10px}#sheet-fill [data-remove-layer]{padding:8px;font-size:17px}#sheet-fill [data-climate]{margin-top:0}.glazing-thumb{margin:0;width:min(200px,32vw);min-width:0}.glazing-thumb .panel-cut{height:22px;margin:0}.glazing-thumb figcaption{font-size:11px;color:var(--muted)}#editor:has([data-facade-grid]:not([hidden])){width:min(1100px,calc(100% - 32px))}.facade-editor{display:grid;grid-template-columns:1fr 1fr;gap:16px}.facade-editor fieldset{min-width:0;margin:8px 0;border:1px solid var(--line)}.facade-editor svg{display:block;width:100%;max-height:270px}.facade-editor fieldset .field{margin-bottom:6px}@media(max-width:700px){.facade-editor{grid-template-columns:1fr}}.geometry-card{border:1px solid var(--line);border-radius:6px;margin:8px 0 16px;background:white;overflow:hidden}.geometry-card h3{padding:12px 16px;border-bottom:1px solid var(--line)}.geometry-card h3 span{color:var(--red);background:#faeeee;padding:3px 6px;margin-right:5px}.geometry-card>div{padding:12px 16px}.geometry-card fieldset{border:0!important;padding:0}.geometry-card fieldset legend{display:none}.geometry-card fieldset.geometry-junction legend{display:block;margin-bottom:.35rem;font-weight:700}#geometry-page{width:100%;padding:24px clamp(14px,3vw,48px) 40px}#geometry-page[hidden]{display:none}#geometry-page .facade-editor{gap:22px}#geometry-page .facade-editor svg{max-height:540px}#geometry-page .facade-editor>div:nth-child(2){top:16px}@media(max-width:700px){#geometry-page .facade-editor>div:nth-child(2){position:static}}.compass-field{border:1px solid var(--line);padding:8px 12px;min-width:0}.compass-field>div{display:flex;gap:12px;flex-wrap:wrap}.compass-field label{display:inline-flex;gap:5px;align-items:center}.compass-field input{width:1rem;padding:0;accent-color:var(--red)}.element-comparison{overflow:auto;margin:12px 0}.element-comparison table{width:100%}.element-comparison td,.element-comparison th{vertical-align:top;text-align:left;padding:6px}.element-comparison pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}#geometry-page .facade-editor .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#geometry-page .member-editor{margin:8px 0;border:1px solid var(--line);border-radius:4px}#geometry-page .member-editor summary{padding:10px;background:#eef2ed;cursor:pointer}#geometry-page .member-editor summary span{float:right;color:var(--muted)}#geometry-page .pad{padding:12px}#geometry-page .check{display:flex;gap:8px;align-items:center}#geometry-page .check input{width:auto}#geometry-page table{width:100%;border-collapse:collapse;font-size:13px}#geometry-page th,#geometry-page td{padding:6px;text-align:left;border-bottom:1px solid var(--line)}.geometry-mass{background:#173942;color:white;padding:12px;margin-bottom:12px}#geometry-page .unit{font-size:11px;color:var(--muted)}#geometry-page .facade-positions{padding:12px}.project-uses{border:1px solid var(--line);padding:12px}.project-uses label{display:flex;gap:8px;align-items:center}.project-uses input{width:auto}.project-uses>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}</style><link rel="stylesheet" href="atelier/style.css" id="sia-style" disabled><link rel="stylesheet" href="atelier/workspace.css" id="sia-extra-style" disabled><link rel="stylesheet" href="sia-theme.css"><link rel="stylesheet" href="facade-workspace.css?v=sandwich-sidebar">
 <style>
  #sheet-fill .sheet-boundary{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:10px 0}
  .sheet-boundary strong{min-width:80px;align-self:center}
@@ -65,7 +65,7 @@
 .project-cover-field [hidden] { display:none; }
 .project-home-image { display:block; width:100%; max-height:280px; object-fit:contain; object-position:left; margin-top:12px; }
 .chassis-placement-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,280px);gap:1rem;align-items:start}.chassis-placement-views{min-width:0}.chassis-placement-mass{padding:1rem;background:#f4f7fa;border:1px solid #cdd8e3;border-radius:.65rem}.chassis-placement-mass h3{margin:0 0 .45rem}.chassis-placement-mass dl{margin:.55rem 0}.chassis-placement-mass dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;padding:.35rem 0;border-bottom:1px solid #dce4eb}.chassis-placement-mass dd{margin:0;font-weight:650}.chassis-total-value{margin:.25rem 0;font-size:1.35rem;font-weight:750}.chassis-transport-count{margin-top:1rem}.chassis-required-count{background:#e2edf4;padding-inline:.35rem!important}.chassis-required-count dd{font-size:1.1rem}@media(max-width:800px){.chassis-placement-layout{grid-template-columns:minmax(0,1fr)}}
-</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=stockage-4"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=site-settings"></script><style>
+</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=pv-participants-assignation"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=site-settings"></script><style>
 .geometry-stability { padding:9px 12px; margin:9px 0; border-left:4px solid #777; background:#f3f4f5; }
 .geometry-stability[data-state=stable] { border-color:#24734d; background:#eaf5ee; color:#184c35; }
 .geometry-stability[data-state=unstable] { border-color:#bc1327; background:#fceef0; color:#801a2b; }
@@ -81,7 +81,7 @@
 .geometry-record-nav button{color:inherit;background:transparent;border:0;border-left:3px solid transparent;text-align:left;padding:11px 9px}
 .geometry-record-nav button[aria-pressed="true"]{background:#382429;border-left-color:#c8102e}
 @media(max-width:800px){.geometry-record{grid-template-columns:minmax(0,1fr)}.geometry-record-nav{flex-flow:row wrap}}
-</style></head>
+</style><style>@media screen{main#main.wrap:not(.home-page){width:calc(100% - clamp(28px,4vw,64px))}}</style></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><button id="site-settings-button" class="secondary">Réglages du site</button><div id="task-reminders" aria-label="Rappels des tâches"></div></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -166,7 +166,7 @@ const current=()=>state.projects.find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','normes','controle-metre','pilotage-taches','ged'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','normes','controle-metre','pilotage-taches','ged'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';window.dispatchEvent(new Event('sottas-tasks-changed'));return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -427,7 +427,7 @@ function libraryView(p,heading){
   if(target==='new')return '<div class="profile-studio-bar"><a href="#profils/isolants-specifiques">Tous les profilés isolants spécifiques</a></div>'+
    '<section class="panel profile-input-choice"><h1>Nouveau profilé isolant spécifique</h1><p>Comment veux-tu définir le profilé ?</p><div class="row">'+
    '<a class="profile-calc-link" href="#profils/isolants-specifiques/calcul">Dessiner et calculer</a><button type="button" data-profile-manual>Saisir des valeurs connues</button></div></section>';
-  if(target==='calcul'||profile)return '<div class="profile-studio-bar"><a href="#profils/isolants-specifiques">Tous les profilés isolants spécifiques</a>'+(profile?'<button type="button" data-profile-studio-remove>Supprimer le profilé</button>':'')+'</div><section id="dxf-shear-review" class="panel" hidden></section><iframe id="sottas-profile-studio" title="Atelier Profilés · section à rupture thermique" data-profile="'+esc(profile?.id??'new')+'" src="./profile-studio/index.html?sottas"></iframe>';
+  if(target==='calcul'||profile)return '<div class="profile-studio-bar"><a href="#profils/isolants-specifiques">Tous les profilés isolants spécifiques</a>'+(profile?'<button type="button" data-profile-studio-remove>Supprimer le profilé</button>':'')+'</div><section id="dxf-shear-review" class="panel" hidden></section><iframe id="sottas-profile-studio" title="Atelier Profilés · section à rupture thermique" data-profile="'+esc(profile?.id??'new')+'" src="./profile-studio/index.html?sottas&v=autosave-elu-els"></iframe>';
  }
  const nav='<nav class="library-nav" aria-label="Profilés et remplissages">'+libraryTabs.map(([k,label])=>'<a href="#profils/'+k+'"'+(k===id?' aria-current="page"':'')+'>'+esc(label)+'</a>').join('')+'</nav>';
  let content;
@@ -445,7 +445,7 @@ function libraryView(p,heading){
 async function refreshShearReview(project,id){
  const host=$('dxf-shear-review');
  if(!host||!project)return;
- const mod=await import('./profile-dxf/shear-areas.mjs');
+ const mod=await import('./profile-dxf/shear-areas.mjs?v=parois');
  if(!host.isConnected||current()?.id!==project.id||$('sottas-profile-studio')?.dataset.profile!==id)return;
  const profile=current().profiles.find(item=>item.id===id);
  const areas=mod.dxfShearAreas(profile);
@@ -541,15 +541,15 @@ window.sottasActions={
   });
  },
  reportProject:()=>current(),
- saveSiaReport({projectId,title,signature,validation,html}){
+ saveSiaReport({projectId,title,signature,validation,html,theme='Actions SIA',href='#actions/plausibilite'}){
   if(current()?.id!==projectId)return false;
   return changeProject(project=>{
    const administration=project.administration??={};
    const approvals=administration.approbations??=[];
    const existing=approvals.find(item=>item.siaReport?.signature===signature);
-   const snapshot={signature,html,validatedAt:validation.date};
+   const snapshot={signature,html,validatedAt:validation.date,href};
    if(existing){existing.siaReport=snapshot;return;}
-   approvals.push({id:uid(),title,document:'Note de calcul',theme:'Actions SIA',
+   approvals.push({id:uid(),title,document:'Note de calcul',theme,
     revision:project.revision??'',owner:project.author??'',reviewDate:validation.date.slice(0,10),
     siaReport:snapshot});
   });
@@ -611,7 +611,7 @@ const homeTools=[
  ['Garde-corps',6,'#garde-corps'],['Tolérances et mouvements',8,'#tolerances-mouvements']
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
-const developingHomeTools=new Set(['#atelier-bois','#concept-montage','#garde-corps','#marquises','#toles-baionnettes','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#normes','#ged']);
+const developingHomeTools=new Set(['#atelier-bois','#concept-montage','#garde-corps','#marquises','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#normes','#ged']);
 function homeCard(name,i,url,editor=false){
  const key=toolKey(name,url),attributes=' data-home-tool="'+esc(key)+'"'+(hiddenHomeTools.has(key)?' hidden':'');
  const svg=toolSchemes[url??name]??'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[i]+'"/></svg>';
@@ -628,7 +628,7 @@ function facadeCalculationMarkup(project){
   const host=$('facade-calculation');
   if(!host)return;
   try{
-   const [{mountCalculation}]=await Promise.all([import('./facade-workspace.mjs?v=geometrie-onglets'),loadAtelier()]);
+   const [{mountCalculation}]=await Promise.all([import('./facade-workspace.mjs?v=versions'),loadAtelier()]);
    if(!host.isConnected)return;
    const actions=[...project.actions.map(a=>({...a,group:'Valeurs du projet'})),...(window.facadeSiaActions?.()??[])];
    mountCalculation(host,project,actions,(studies,id)=>current()?.id===project.id&&changeProject(p=>{
@@ -654,13 +654,32 @@ function embeddedTool(page,p){
  const tool=embeddedTools[page],records=p?.elements.filter(e=>e.kind===tool.kind)??[];
  const selected=records.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1]);
  if(page==='atelier-poutres'){
-  const query=new URLSearchParams(p?{sottasElement:p.id+':'+(selected?.id??'__atelier_direct__'),
-   ...(selected?.height?{lengthMm:selected.height}:{})}:{}).toString();
-  return '<div class="row between ventile-heading"><h1>Atelier poutres</h1></div>'+
-   (p?'<section class="panel row atelier-record"><label class="field">Élément prédéfini du projet<select data-tool-element>'+
-    opt('','Calcul libre',selected?.id??'')+records.map(e=>opt(e.id,[e.name,e.elementName].filter(Boolean).join(' · '),selected?.id)).join('')+
-    '</select></label>'+(selected?'<button data-group="elements" data-id="'+esc(selected.id)+'">Modifier la fiche</button>':'')+
-    '<button data-group="elements" data-category="Poutre">Nouvel élément prédéfini</button></section>':'')+
+  const heading='<h1>Atelier poutres</h1>';
+  if(!p)return heading+'<p>Choisis un projet pour créer un calcul.</p>';
+  const key=location.hash.split('/')[1];
+  const readInfo=id=>{
+   try{return JSON.parse(localStorage.getItem('atelier-poutres-v2:'+p.id+':'+id+':general'))??{};}catch{return {};}
+  };
+  const legacy=[{id:'__atelier_direct__',name:'Calcul libre'},...records.map(element=>({id:element.id,name:element.name,element:element.id}))];
+  const studies=p.beamStudies??[];
+  const displayed=[...studies,...legacy.filter(item=>!studies.some(study=>study.id===item.id)&&
+   (Object.keys(readInfo(item.id)).length>0||localStorage.getItem('atelier-poutres-v2:'+p.id+':'+item.id)))];
+  const study=[...studies,...legacy].find(item=>encodeURIComponent(item.id)===key);
+  if(!study){
+   return heading+'<section class="panel"><div class="row between"><h2>Calculs du projet</h2><button type="button" class="primary" data-beam-new>Nouveau calcul</button></div>'+
+    (displayed.length?'<div class="report-table"><table><thead><tr><th>Calcul</th><th>Élément associé</th><th>Emplacement</th><th></th></tr></thead><tbody>'+
+     displayed.map(item=>{
+      const info=readInfo(item.id),element=records.find(record=>record.id===item.element);
+      return '<tr><td>'+esc(info.title||item.name)+'</td><td>'+esc(element?.name??'Calcul libre')+'</td><td>'+esc(info.location??'')+'</td><td><a href="#atelier-poutres/'+encodeURIComponent(item.id)+'">Ouvrir</a></td></tr>';
+     }).join('')+'</tbody></table></div>':'<p>Aucun calcul enregistré dans ce projet.</p>')+'</section>';
+  }
+  const linked=records.find(record=>record.id===study.element);
+  const query=new URLSearchParams({sottasElement:p.id+':'+study.id,linkedElement:linked?.id??'',studyName:study.name,
+   ...(linked?.height?{lengthMm:linked.height}:{})});
+  return '<div class="row between ventile-heading">'+heading+'<a href="#atelier-poutres">Tous les calculs</a></div>'+
+   '<section class="panel row atelier-record"><label class="field">Élément associé<select data-beam-link="'+esc(study.id)+'">'+
+   opt('','Calcul libre',linked?.id??'')+records.map(item=>opt(item.id,[item.name,item.elementName].filter(Boolean).join(' · '),linked?.id)).join('')+
+   '</select></label><button data-group="elements" data-category="Poutre">Nouvel élément prédéfini</button></section>'+
    '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="Atelier poutres" src="'+esc(tool.url+'?'+query)+'"></iframe></div>';
  }
  const heading='<h1>'+tool.title+'</h1>';
@@ -719,11 +738,12 @@ const toolSchemes={
  "#vis-tole":"<svg class=\"technical-card-icon\" viewBox=\"0 0 54 56\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 18 22-8 19 9-23 8z\"/><path d=\"M5 18v4l18 9 23-8v-4M23 27v4\"/><path d=\"m5 31 22-8 19 9-23 8z\"/><path d=\"M5 31v4l18 9 23-8v-4M23 40v4\"/><path d=\"M14 7h8v5h-8zm15-4h8v5h-8z\"/><path d=\"M18 12v27l2 3m13-34v27l2 3m-20-21 6-3m-6 9 6-3m-6 9 6-3m-6 9 6-3m9-19 6-3m-6 9 6-3m-6 9 6-3m-6 9 6-3\"/></svg>"
 };
 const adminTools=[
- ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['taches','Mes tâches',1],['pilotage-taches','Pilotage des tâches',1]
+ ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['taches','Mes tâches',1],['pilotage-taches','Gestion de projet',1]
 ];
 function render(){
  const p=current(), page=route();
  const adminTool=adminTools.find(tool=>tool[0]===page);
+ $('main').classList.toggle('home-page',page==='accueil');
  $('main').classList.toggle('bolt-page',['assemblages-visses','assemblages-rives','vis-tole'].includes(page));
  $('main').classList.toggle('technical-page',['sous-constructions','acroteres'].includes(page));
  const generalTasks=page==='taches'&&location.hash.endsWith('/tous');
@@ -744,12 +764,14 @@ function render(){
    }).join('');
 
  }else if(page==='pilotage-taches'){
-  body+='<h1>Pilotage des tâches</h1>'+(p?'<div id="task-planning"></div>':'<p>Choisis un projet pour piloter ses tâches.</p>');
+  body+='<h1>Gestion de projet</h1>'+(p?'<div id="task-planning"></div>':'<p>Choisis un projet pour piloter ses tâches.</p>');
  }else if(adminTool){
   body='<h1>'+adminTool[1]+'</h1>'+(p||generalTasks?'<div id="administration-workspace"></div>':
    '<p>Sélectionner un projet pour accéder à cet outil.</p><button class="primary" data-new>Nouveau projet</button>');
+ }else if(page==='tole-acrotere'){
+  body='<h1>Tôle d’acrotère</h1><div id="parapet-sheet"></div>';
  }else if(['sous-constructions','acroteres'].includes(page)){
-  body='<h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1>'+
+  body='<div class="row"><h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1><div data-technical-page-actions></div></div>'+
    (p?'<div id="technical-workspace"><p>Chargement des fiches…</p></div>':'<button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='compatibilite-materiaux'){
   body='<section class="panel" id="material-compatibility"></section>';
@@ -850,7 +872,7 @@ function render(){
   if(planningHost.isConnected)mountTaskPlanning(planningHost,p,data=>current()?.id===p.id&&changeProject(project=>{project.taskPlanning=data;}),uid);
  }).catch(error=>{if(planningHost.isConnected)planningHost.textContent='Impossible de charger le pilotage des tâches. '+error.message;});
  const adminHost=$('administration-workspace');
- if(adminHost)import('./administration-workspace.mjs').then(({mountAdministration})=>{
+ if(adminHost)import('./administration-workspace.mjs?v=pv-ajouter-aux-taches').then(({mountAdministration})=>{
   if(adminHost.isConnected)mountAdministration(adminHost,p,page,data=>
    !!p&&current()?.id===p.id&&changeProject(project=>{project.administration=data;}),uid,{
     projects:()=>state.projects,
@@ -868,7 +890,7 @@ function render(){
  });
  const sandwichHost=$('sandwich-workspace');
  const guardrailHost=$('guardrail-workspace');
- if(guardrailHost)import('./guardrail-workspace.mjs?v=situation-garde-corps').then(({mountGuardrail})=>{
+ if(guardrailHost)import('./guardrail-workspace.mjs?v=versions').then(({mountGuardrail})=>{
   if(guardrailHost.isConnected)mountGuardrail(guardrailHost,p,compassField);
  }).catch(error=>{if(guardrailHost.isConnected)guardrailHost.textContent=error.message;});
  const newVentile=$('new-ventile-zone');
@@ -877,7 +899,7 @@ function render(){
   if(changeProject(project=>project.elements.push({id,kind:'Façade ventilée',name:'',elementName:'',geometryDraft:true})))location.hash='#atelier-ventile/'+encodeURIComponent(id);
  };
  const ventileHost=$('ventile-workspace');
- if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs'),loadAtelier()]).then(([{mountVentile}])=>{
+ if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs?v=versions'),loadAtelier()]).then(([{mountVentile}])=>{
   if(!ventileHost.isConnected||current()?.id!==p.id)return;
   const zone=p.elements.find(e=>e.id===ventileHost.dataset.zoneId);
   const actions=[...new Map([...(window.facadeSiaActions?.()??[]),...p.actions].map(action=>[action.id,action])).values()];
@@ -889,14 +911,14 @@ function render(){
     record.geometryDraft=!record.name||project.elements.some(e=>e.id!==record.id&&!e.geometryDraft&&e.name?.toLowerCase()===record.name.toLowerCase());
    })});
  }).catch(error=>{if(ventileHost.isConnected)ventileHost.textContent=error.message;});
- if(sandwichHost)Promise.all([import('./sandwich-workspace.mjs?v=mise-en-page-1'),loadAtelier()]).then(([{mountSandwich}])=>{
+ if(sandwichHost)Promise.all([import('./sandwich-workspace.mjs?v=versions'),loadAtelier()]).then(([{mountSandwich}])=>{
   if(sandwichHost.isConnected)mountSandwich(sandwichHost,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[]).map(a=>({...a,group:'Valeurs du projet'}))],siteText,compassField);
  }).catch(error=>{if(sandwichHost.isConnected)sandwichHost.textContent=error.message;});
  const normesHost=$('normes-workspace');
  if(normesHost)import('./normes-workspace.mjs').then(({mountNormes})=>mountNormes(normesHost,siteText))
   .catch(error=>{if(normesHost.isConnected)normesHost.textContent=error.message;});
  const cornerHost=$('corner-calculation');
- if(cornerHost&&p)import('./corner-workspace.mjs').then(({mountCornerCalculation})=>{
+ if(cornerHost&&p)import('./corner-workspace.mjs?v=versions').then(({mountCornerCalculation})=>{
   if(cornerHost.isConnected)mountCornerCalculation(cornerHost,p,studies=>current()?.id===p.id&&changeProject(project=>{project.cornerStudies=structuredClone(studies);}));
  }).catch(error=>{if(cornerHost.isConnected)cornerHost.textContent=error.message;});
 
@@ -917,20 +939,24 @@ function render(){
   });
  }).catch(error=>{if(compatibilityHost.isConnected)compatibilityHost.textContent=error.message;});
  const thermalHost=$('thermal-workspace');
- if(thermalHost&&p)import('./thermal-workspace.mjs?v=plausibilite-rapport').then(({mountThermal})=>{
+ if(thermalHost&&p)import('./thermal-workspace.mjs?v=versions').then(({mountThermal})=>{
   if(thermalHost.isConnected)mountThermal(thermalHost,p);
  }).catch(error=>{if(thermalHost.isConnected)thermalHost.textContent='Impossible d’ouvrir l’étude thermique. '+error.message;});
+ const sheetHost=$('parapet-sheet');
+ if(sheetHost)Promise.all([import('./parapet-sheet.mjs?v=fiche-acrotere'),loadAtelier()]).then(([{mountParapetSheet}])=>{
+  if(sheetHost.isConnected)mountParapetSheet(sheetHost,p,window.facadeSiaActions?.()??[]);
+ }).catch(error=>{if(sheetHost.isConnected)sheetHost.textContent=error.message;});
  const technicalHost=$('technical-workspace');
- if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
+ if(technicalHost&&p)Promise.all([import('./technical-workspace.mjs?v=acrotere-versions'),loadAtelier()]).then(([{mountTechnicalWorkspace}])=>{
   if(technicalHost.isConnected)return mountTechnicalWorkspace(technicalHost,p,page,[...(window.facadeSiaActions?.()??[]),...p.actions.map(a=>({...a,group:'Valeurs du projet'}))]);
  }).catch(()=>{if(technicalHost.isConnected)technicalHost.textContent='Impossible de charger les fiches dans ce navigateur.';});
  const boltHost=$('bolt-workspace');
- if(boltHost)import('./bolt-workspace.mjs?v=diagnostic').then(async ({mountBolts})=>{
+ if(boltHost)import('./bolt-workspace.mjs?v=versions').then(async ({mountBolts})=>{
   if(p)await loadAtelier().catch(()=>{});
   if(boltHost.isConnected)mountBolts(boltHost,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])],page);
  }).catch(error=>{if(boltHost.isConnected)boltHost.textContent='Impossible de charger l’assemblage. '+error.message;});
  const metalHost=$('metal-study-workspace');
- if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=controle-collage'),loadAtelier()]).then(([{mountMetalStudy}])=>{
+ if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=versions'),loadAtelier()]).then(([{mountMetalStudy}])=>{
   if(metalHost.isConnected)mountMetalStudy(metalHost,p,page,data=>current()?.id===p.id&&
    changeProject(project=>{project.metalStudies=data;}),uid,window.facadeSiaActions?.()??[]);
  }).catch(error=>{if(metalHost.isConnected)metalHost.textContent='Impossible de charger cet outil. '+error.message;});
@@ -940,7 +966,7 @@ function render(){
    changeProject(project=>{project.chassisStorageRecords=records;}),siteText);
  }).catch(error=>{if(chassisHost.isConnected)chassisHost.textContent='Impossible de charger le stockage. '+error.message;});
  const movementHost=$('movement-workspace');
- if(movementHost&&p)import('./movement-workspace.mjs').then(({mountMovement})=>{
+ if(movementHost&&p)import('./movement-workspace.mjs?v=versions').then(({mountMovement})=>{
   if(movementHost.isConnected)mountMovement(movementHost,p,studies=>current()?.id===p.id&&
    changeProject(project=>{project.movementStudies=studies;}),uid);
  }).catch(error=>{if(movementHost.isConnected)movementHost.textContent=error.message;});
@@ -1396,8 +1422,8 @@ async function openEditor(group,id,category,mode){
  const fullPage=group==='elements'||group==='fills';
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
  const ventileZone=elementType==='Façade ventilée';
- const cornerEditor=elementType===cornerKind?await import('./corner-workspace.mjs'):null;
- const facadeEditor=['Panneau de façade','Verrière'].includes(elementType)?await import('./facade-editor.mjs?v=geometrie-onglets'):null;
+ const cornerEditor=elementType===cornerKind?await import('./corner-workspace.mjs?v=versions'):null;
+ const facadeEditor=['Panneau de façade','Verrière'].includes(elementType)?await import('./facade-editor.mjs?v=rotules-sans-torsion'):null;
  const zoneFields=ventileZone?ventileZoneFields():null;
  const editorFields=zoneFields??(group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))&&
    (elementType!==cornerKind||!['width','height','profile','secondary','fill'].includes(f.key))):s.fields);
@@ -1599,6 +1625,17 @@ $('main').addEventListener('click',e=>{
  }
  const button=e.target.closest('button');
  if(!button)return;
+ if(button.hasAttribute('data-beam-new')){
+  const project=current();
+  if(!project)return;
+  const id=uid(),used=new Set((project.beamStudies??[]).map(study=>study.name));
+  let number=1;
+  while(used.has('Calcul '+number))number++;
+  if(changeProject(p=>{(p.beamStudies??=[]).push({id,name:'Calcul '+number,element:''});}))
+   location.hash='#atelier-poutres/'+encodeURIComponent(id);
+  else alert(storageError);
+  return;
+ }
  if(button.hasAttribute('data-profile-studio-remove')){
   const p=current(),id=$('sottas-profile-studio')?.dataset.profile,profile=p?.profiles.find(r=>r.id===id);
   if(!profile)return;
@@ -1625,6 +1662,17 @@ $('main').addEventListener('click',e=>{
  else if(button.dataset.group)openEditor(button.dataset.group,button.dataset.id,button.dataset.category);
 });
 $('main').addEventListener('change',e=>{
+ if(e.target.matches('[data-beam-link]')){
+  const id=e.target.dataset.beamLink,element=e.target.value;
+  if(changeProject(p=>{
+   const studies=p.beamStudies??=[];
+   const current=studies.find(study=>study.id===id);
+   if(current)current.element=element;
+   else studies.push({id,element,name:p.elements.find(item=>item.id===id)?.name??'Calcul libre'});
+  }))render();
+  else{alert(storageError);render();}
+  return;
+ }
  if(e.target.matches('[data-tool-element]'))location.hash=route()+(e.target.value?'/'+encodeURIComponent(e.target.value):'');
  if(e.target.matches('#sottas-50-add input[name=reference]'))e.target.form.querySelector('button').disabled=!e.target.form.querySelector('input[name=reference]:checked:not(:disabled)');
 });

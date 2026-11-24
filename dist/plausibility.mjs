@@ -206,7 +206,19 @@ export function cornerSignature(project,element,cases){
  const refs=cornerReferences(element.corner);
  const parts=[element.corner,cases,refs.profiles.map(id=>project.profiles.find(p=>p.id===id))];
  if(element.corner.faces)parts.push(refs.fills.map(id=>project.fills.find(f=>f.id===id)));
+ const version=project.cornerStudies?.$versions?.[element.id];
+ if(version)cases=[...cases,{calculationRevision:version.previous?.length??0,revisionDate:version.date}];
  return fingerprint(parts);
+}
+export function inheritedFacadeLoads(project,elementId,availableActions){
+ const element=project.elements.find(e=>e.id===elementId&&e.kind==='Panneau de façade'&&!e.geometryDraft);
+ const source=project.facadeStudies?.[elementId];
+ if(!element||!source?.cases?.length)return null;
+ const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',family:'Permanente',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
+ const actions=candidates.filter(a=>source.actions.includes(a.id));
+ if(source.actions.some(id=>!actions.some(a=>a.id===id)))return null;
+ const cases=source.cases.map(({terms,...c})=>({...c,factors:{...terms},notes:c.notes??''}));
+ return {actions,cases};
 }
 export function technicalSignature(study){
  return JSON.stringify(study,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value);
@@ -222,6 +234,7 @@ export function currentValidations(project,availableActions,studies=[],siaSignat
   if(['Acrotères','Sous-constructions'].includes(record.tool)){
    const study=studies.find(s=>s.id===record.id);
    if(!study)return false;
+   if(study.inheritedElement&&fingerprint(inheritedFacadeLoads(project,study.inheritedElement,availableActions))!==study.inheritedSignature)return false;
    const signature=technicalSignature(study);
    return record.signature===signature||record.signature===fingerprint(signature);
   }

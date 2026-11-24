@@ -1,4 +1,4 @@
-import {solveNotch} from './cassette-notch-solver.mjs';
+import {solveNotch} from './cassette-notch-solver.mjs?v=pas-local-05';
 import {bayonet,bayonetAxes} from './cassette-drawing.mjs';
 
 const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
@@ -20,10 +20,20 @@ function notchOutline(axisDepth,axisHeight,height,retention){
 }
 const outlinePath=points=>'M'+points.map(p=>p.slice(0,2).map(v=>v.toFixed(4)).join(',')).join('L')+'Z';
 
-function fieldFigure(result,kind,{rotation=-27,tilt=15,amplification=1}={}){
+function peakMarker(x,y,value,label){
+ const text=label+' · '+fmt.format(value);
+ const width=12+text.length*6.55;
+ return '<g data-shell-peak transform="translate('+x+' '+y+')"><title>'+text+'</title><g data-shell-peak-label>'+
+  '<path d="M0 0L15 -22H25" fill="none" stroke="white" stroke-width="4"/><path d="M0 0L15 -22H25" fill="none" stroke="#193342" stroke-width="1.5"/>'+
+  '<circle r="5" fill="#193342" stroke="white" stroke-width="2"/>'+
+  '<rect x="22" y="-31" width="'+width+'" height="18" rx="4" fill="white" stroke="#193342"/>'+
+  '<text x="27" y="-18" fill="#193342" font-weight="650">'+text+'</text></g></g>';
+}
+
+function fieldFigure(result,kind,{rotation=-27,tilt=15,amplification=1,component='total',showLoads=false}={}){
  const shell=result.shell,displacement=kind==='displacement';
  const a=rotation*Math.PI/180,b=tilt*Math.PI/180;
- const scale=Math.min(270/shell.height,320/shell.width);
+ const scale=result.plainShell?270/shell.extent:Math.min(270/shell.height,320/shell.width);
  const project=node=>{
   const factor=displacement?amplification:0;
   const x=node.x-shell.width/2+factor*node.ux,y=node.y+factor*node.w,z=node.z-shell.height/2+factor*node.uz;
@@ -31,9 +41,17 @@ function fieldFigure(result,kind,{rotation=-27,tilt=15,amplification=1}={}){
   return [190+scale*(x*Math.cos(a)-y*Math.sin(a)),172-scale*(z*Math.cos(b)-depth*Math.sin(b)),depth*Math.cos(b)+z*Math.sin(b)];
  };
  const points=shell.surfaceNodes.map(project);
- const peak=displacement?result.deflection:shell.sigma;
+ const componentIndex=['X','Y','Z'].indexOf(component);
+ const signed=displacement&&result.plainShell&&componentIndex>=0;
+ const range=signed?result.ranges[componentIndex]:null;
+ const nodalValue=node=>signed?node[['ux','w','uz'][componentIndex]]:result.plainShell?Math.hypot(node.ux,node.w,node.uz):node.w;
+ const extremum=displacement?shell.surfaceNodes.reduce((best,node)=>
+  !best||Math.abs(nodalValue(node))>Math.abs(nodalValue(best))?node:best,null):null;
+ let critical=extremum?{point:project(extremum),value:nodalValue(extremum)}:null;
+ const peak=range?Math.max(-range.min,range.max):extremum?Math.abs(critical.value):shell.sigma;
+ const palette=signed?['#2447a8','#337bb9','#71acd0','#b3d0e0','#edf0ed','#ead8a1','#f5a326','#ec5a29','#b72137']:colors;
  const id='cassette-view-'+(++figureId);
- const masks=['left','right'].map(side=>{
+ const masks=(result.plainShell?[]:['left','right']).map(side=>{
   const x=side==='left'?0:shell.width;
   const cutouts=shell.reactions.filter(r=>r.side===side).map(r=>outlinePath(notchOutline(r.y,r.z,result.notchHeight,result.retention)
    .map(([y,z])=>project({x,y,z,ux:0,w:0,uz:0})))).join('');
@@ -41,22 +59,33 @@ function fieldFigure(result,kind,{rotation=-27,tilt=15,amplification=1}={}){
  }).join('');
  const patches=shell.surfaceElements.map((element,i)=>{
   const field=shell.shellFields[i],vertices=element.nodes.map(id=>points[id]);
-  const value=Math.abs(displacement?field.w:field.equivalent);
-  const near=!displacement&&shell.reactions.some(r=>Math.hypot(field.x-(r.side==='left'?0:shell.width),field.y-r.y,field.z-r.z)<shell.excludeRadius);
-  const index=peak?Math.min(colors.length-1,Math.floor(value/peak*colors.length)):0;
+  const value=signed?field.components[componentIndex]:Math.abs(displacement?(field.displacement??field.w):field.equivalent);
+  const near=!result.plainShell&&!displacement&&shell.reactions.some(r=>Math.hypot(field.x-(r.side==='left'?0:shell.width),field.y-r.y,field.z-r.z)<shell.excludeRadius);
+  if(!displacement&&!near&&Number.isFinite(value)&&(!critical||value>critical.value)){
+   critical={point:[0,1].map(k=>vertices.reduce((sum,p)=>sum+p[k]/vertices.length,0)),value};
+  }
+  const ratio=peak?(signed?(value/peak+1)/2:value/peak):(signed ? .5 : 0);
+  const index=Math.max(0,Math.min(palette.length-1,Math.floor(ratio*palette.length)));
   const clip=element.name==='left'||element.name==='right'?' clip-path="url(#'+id+'-'+element.name+')"':'';
-  return {depth:vertices.reduce((sum,p)=>sum+p[2],0),markup:polygon(vertices.map(p=>p.slice(0,2).map(value=>value.toFixed(3))),near?'#aeb7be':colors[index]).replace('stroke-width=".6"','stroke-width=".12"'+clip)};
+  return {depth:vertices.reduce((sum,p)=>sum+p[2],0),markup:polygon(vertices.map(p=>p.slice(0,2).map(value=>value.toFixed(3))),near?'#aeb7be':palette[index]).replace('stroke-width=".6"','stroke-width=".12"'+clip)};
  });
- const legend=colors.map((_,i)=>'<rect x="392" y="'+(64+24*i)+'" width="18" height="24" fill="'+colors[colors.length-1-i]+'"/>').join('');
- const ticks=Array.from({length:5},(_,i)=>'<text x="417" y="'+(68+48*i)+'">'+fmt.format(peak*(1-i/4))+'</text>').join('');
+ const height=192/palette.length;
+ const legend=palette.map((_,i)=>'<rect x="392" y="'+(64+height*i)+'" width="18" height="'+height+'" fill="'+palette[palette.length-1-i]+'"/>').join('');
+ const ticks=Array.from({length:5},(_,i)=>'<text x="417" y="'+(68+48*i)+'">'+fmt.format(peak*(1-i/(signed?2:4)))+'</text>').join('');
+ const triad=result.plainShell?'<g aria-label="Repère global X Y Z">'+
+  [[Math.cos(a),Math.sin(a)*Math.sin(b),'X','#bc283d'],[-Math.sin(a),Math.cos(a)*Math.sin(b),'Y','#248451'],[0,-Math.cos(b),'Z','#185d9b']].map(([x,y,label,color])=>{
+   const px=42+x*27,py=297+y*27;
+   return '<path d="M42 297L'+px+' '+py+'" stroke="'+color+'" stroke-width="2"/><circle cx="'+px+'" cy="'+py+'" r="2" fill="'+color+'"/>'+
+    '<text x="'+(px+x*9+2)+'" y="'+(py+y*9-4)+'" fill="'+color+'" font-weight="650">'+label+'</text>';
+  }).join('')+'<circle cx="42" cy="297" r="2" fill="#173942"/></g>':'';
  const supports=shell.reactions.map((r,i)=>{
   const [x,y]=points[r.node];
-  return '<circle data-shell-axis="'+i+'" cx="'+x+'" cy="'+y+'" r=".38" fill="#fff" stroke="#193f55" stroke-width=".12"><title>Axe à '+fmt.format(r.z)+' mm</title></circle>';
+  return '<circle data-shell-axis="'+i+'" cx="'+x+'" cy="'+y+'" r="'+(result.plainShell?2.2:.38)+'" fill="#fff" stroke="#193f55" stroke-width=".12"><title>Axe à '+fmt.format(r.z)+' mm</title></circle>';
  }).join('');
- const foldEdges=[
+ const foldEdges=(result.plainShell?[]:[
   [node=>node.x===0,'z'],[node=>node.x===shell.width,'z'],
   [node=>node.z===0,'x'],[node=>node.z===shell.height,'x']
- ].map(([edge,axis])=>{
+ ]).map(([edge,axis])=>{
   const line=shell.surfaceNodes.map((node,i)=>({node,i})).filter(({node})=>node.y===0&&edge(node)).sort((a,b)=>a.node[axis]-b.node[axis]);
   const screen=line.map(({i})=>points[i].slice(0,2));
   return path(screen,'#183647','stroke-width="2.2" vector-effect="non-scaling-stroke"')+
@@ -76,12 +105,31 @@ function fieldFigure(result,kind,{rotation=-27,tilt=15,amplification=1}={}){
   return '<g data-result-rib="'+(i+1)+'"><title>Renfort '+(i+1)+' · Axe à '+fmt.format(level)+' mm</title>'+sides+
    outer.map(point=>path([at(0,point),at(shell.width,point)],'#782774','stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"')).join('')+'</g>';
  }).join(''):'';
- return figure(displacement?'Déplacement transversal en mm':'Contrainte équivalente en MPa',
-  '<defs>'+masks+'</defs><g data-shell-model>'+patches.sort((a,b)=>b.depth-a.depth).map(p=>p.markup).join('')+foldEdges+ribs+supports+'</g>'+'<g data-shell-legend><rect x="383" y="49" width="115" height="218" fill="#f2f5f7" fill-opacity=".94"/>'+legend+ticks+'</g>');
+ if(!displacement&&shell.stressPeak){
+  const sample=shell.stressPeak;
+  critical={point:project({...sample,ux:0,w:0,uz:0}),value:sample.equivalent};
+ }
+ const pin=critical?peakMarker(critical.point[0],critical.point[1],critical.value,displacement?'Pic '+(signed?component+' ':'')+'(mm)':'Pic (MPa)'):'';
+ const arrows=showLoads?(result.surfaceLoads??[]).map(({point,direction,kind})=>{
+  const length=shell.extent*.11;
+  const from=project(point),to=project({...point,x:point.x+direction[0]*length,y:point.y+direction[1]*length,z:point.z+direction[2]*length});
+  const dx=to[0]-from[0],dy=to[1]-from[1],size=Math.hypot(dx,dy);
+  if(size<2)return '';
+  const x=dx/size,y=dy/size;
+  const head=[[to[0]-x*6-y*3,to[1]-y*6+x*3],[to[0]-x*6+y*3,to[1]-y*6-x*3]];
+  const color=kind==='wind'?'#a12815':'#68379a';
+  return '<g data-shell-load="'+kind+'"><path d="M'+from.slice(0,2).join(' ')+'L'+to.slice(0,2).join(' ')+
+   '" stroke="white" stroke-width="4"/><path d="M'+from.slice(0,2).join(' ')+'L'+to.slice(0,2).join(' ')+
+   '" stroke="'+color+'" stroke-width="2"/>'+polygon([to.slice(0,2),...head],color)+'</g>';
+ }).join(''):'';
+ return figure(displacement?'Déplacement en mm':'Contrainte équivalente en MPa',
+  '<defs>'+masks+'</defs><g data-shell-model>'+patches.sort((a,b)=>b.depth-a.depth).map(p=>p.markup).join('')+foldEdges+ribs+supports+arrows+pin+'</g>'+triad+'<g data-shell-legend><rect x="383" y="49" width="115" height="218" fill="#f2f5f7" fill-opacity=".94"/>'+legend+ticks+'</g>');
 }
 
 export function bindCassetteField(panel,result){
  const viewport=panel.querySelector('[data-shell-plot]');
+ const loads=panel.querySelector('[data-shell-loads]');
+ const component=panel.querySelector('[data-shell-component]');
  const controls=Object.fromEntries([...panel.querySelectorAll('[data-shell-camera]')].map(input=>[input.dataset.shellCamera,input]));
  let panX=0,panY=0,zoom=1,drag,frame,project=false,focusAxis=null;
  const viewportPoint=event=>{
@@ -96,7 +144,7 @@ export function bindCassetteField(panel,result){
    if(!panel.isConnected)return;
    if(project){
     const camera=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,Number(input.value)]));
-    viewport.innerHTML=fieldFigure(result,panel.dataset.shellField,camera).replace('max-width:36rem','height:clamp(390px,72vh,850px)');
+    viewport.innerHTML=fieldFigure(result,panel.dataset.shellField,{...camera,component:component?.value,showLoads:loads?.checked}).replace('max-width:36rem','height:clamp(390px,72vh,850px)');
     project=false;
    }
    if(focusAxis!==null){
@@ -106,6 +154,7 @@ export function bindCassetteField(panel,result){
     focusAxis=null;
    }
    viewport.querySelector('[data-shell-model]').setAttribute('transform','translate('+panX+' '+panY+') scale('+zoom+')');
+   viewport.querySelector('[data-shell-peak-label]')?.setAttribute('transform','scale('+1/zoom+')');
    Object.values(controls).forEach(input=>input.nextElementSibling.textContent=input.value);
   });
  }
@@ -142,7 +191,7 @@ export function bindCassetteField(panel,result){
  viewport.addEventListener('lostpointercapture',()=>{drag=null;});
  panel.addEventListener('input',event=>{
   if(event.target===controls.zoom)zoomAt(Number(controls.zoom.value)/100);
-  else if(event.target.matches('[data-shell-camera]'))paint(true);
+  else if(event.target===component||event.target===loads||event.target.matches('[data-shell-camera]'))paint(true);
  });
  panel.querySelector('[data-shell-focus]').onchange=event=>{
   if(event.target.value==='')return;
@@ -165,16 +214,21 @@ export function bindCassetteField(panel,result){
 export function cassetteFieldMarkup(result,{interactive,reinforcementCount,kind}){
  const slider=(key,label,min,max,value)=>'<label>'+label+' <input type="range" data-shell-camera="'+key+'" min="'+min+'" max="'+max+'" value="'+value+'"> <output>'+value+'</output></label>';
  const panel=(kind,title)=>'<figure data-shell-field="'+kind+'" style="margin:.6rem 0"><figcaption><strong>'+title+'</strong></figcaption>'+
+  (interactive&&result.surfaceLoads?.length?'<label class="row"><input type="checkbox" style="width:auto" data-shell-loads> Afficher les charges</label><p>'+
+   [...new Map(result.surfaceLoads.map(load=>[load.kind,load.value])).entries()].map(([kind,value])=>
+    '<span style="color:'+(kind==='wind'?'#a12815':'#68379a')+'">'+(kind==='wind'?'Vent':'Poids propre')+' '+fmt.format(value)+' kN/m²</span>').join(' · ')+'</p>':'')+
   '<div data-shell-plot'+(interactive?' style="width:100%;touch-action:none;cursor:grab;background:#f2f5f7;overflow:hidden"':'')+'>'+(interactive?fieldFigure(result,kind).replace('max-width:36rem','height:clamp(390px,72vh,850px)'):fieldFigure(result,kind))+'</div>'+
-  (interactive?'<label class="field">Zoom sur une entaille<select data-shell-focus><option value="">Choisir un axe</option>'+
-   result.shell.reactions.map((r,i)=>'<option value="'+i+'">'+(r.side==='left'?'Gauche':'Droite')+' · '+fmt.format(r.z)+' mm</option>').join('')+
+  (interactive&&result.plainShell&&kind==='displacement'?'<label class="field">Déplacement affiché<select data-shell-component>'+
+   '<option value="total">Total · norme (mm)</option><option value="X">X · largeur (mm)</option><option value="Y">Y · profondeur (mm)</option><option value="Z">Z · vertical (mm)</option></select></label>':'')+
+  (interactive?'<label class="field">'+(result.plainShell?'Zoom sur une fixation':'Zoom sur une entaille')+'<select data-shell-focus><option value="">Choisir un axe</option>'+
+   result.shell.reactions.map((r,i)=>'<option value="'+i+'">'+(r.label??((r.side==='left'?'Gauche':'Droite')+' · '+fmt.format(r.z)+' mm'))+'</option>').join('')+
    '</select></label><div class="form-grid">'+slider('rotation','Rotation (°)',-180,180,-27)+slider('tilt','Inclinaison (°)',-89,89,15)+
    slider('zoom','Zoom (%)',50,2500,100)+(kind==='displacement'?slider('amplification','Amplification (×)',0,30,1):'')+'</div><button type="button" class="compact" data-shell-reset>Recentrer la vue</button><p>Glisser pour pivoter. Maj + glisser ou clic droit maintenu pour déplacer. Molette pour zoomer.</p>':'')+'</figure>';
- const title=kind==='displacement'?'Déplacement transversal (mm)':'Contrainte équivalente (MPa)';
+ const title=kind==='displacement'?(result.plainShell?'Déplacement total (mm)':'Déplacement transversal (mm)'):'Contrainte équivalente (MPa)';
  return '<section><h3>Vue 3D</h3>'+panel(kind,title)+
-  '<p>Coque élastique linéaire. Les découpes sont représentées à partir des cotes saisies. Les traits contrastés repèrent les plis. Les points blancs repèrent les axes.'+
+  (result.plainShell?'<p>Repère global. X va de gauche à droite dans la coupe, Y suit la profondeur depuis le premier bord et Z pointe vers le haut. Les points blancs repèrent les fixations.</p>':'<p>Coque élastique linéaire. Les découpes sont représentées à partir des cotes saisies. Les traits contrastés repèrent les plis. Les points blancs repèrent les axes.'+
   (kind==='stress'?' La zone grise du modèle global est traitée séparément dans le détail de l’entaille.':'')+
-  (reinforcementCount>0?' Les traits violets montrent les renforts dans leur position initiale. Le contrôle du collage est disponible dans son onglet.':'')+'</p></section>';
+  (reinforcementCount>0?' Les traits violets montrent les renforts dans leur position initiale. Le contrôle du collage est disponible dans son onglet.':'')+'</p>')+'</section>';
 }
 
 export function cassetteAxleForces({height,count,bottomAxis,topAxis,seatHeight,width,pressure}){
@@ -220,7 +274,7 @@ function localStressMap(result,reaction,geometry,compact=false){
   '<circle cx="'+x+'" cy="'+y+'" r="2.2" fill="white" stroke="#294d62"><title>Axe Ø 12 mm</title></circle>'+
   '<text x="184" y="29">MPa</text>'+legend+ticks+'</svg>'+
   '<p>Traction max. : '+fmt.format(maximum)+' MPa · Von Mises max. : '+fmt.format(equivalent)+' MPa</p>'+
-  (compact?'':'<p>Modèle local élastique en contraintes planes, '+fmt.format(local.step)+' mm de taille cible ('+local.cells.length+' triangles). Effort de la douille réparti sur le siège arrondi. La ligne de pli et les extrémités du sous-modèle sont maintenues. Le frottement, le jeu et le contact réel restent à justifier.</p>')+'</div>';
+  (compact?'':'<p>Modèle local élastique en contraintes planes, '+fmt.format(local.step)+' mm de pas cible près de l’entaille ('+local.cells.length+' triangles). Effort de la douille réparti sur le siège arrondi. La ligne de pli et les extrémités du sous-modèle sont maintenues. Le frottement, le jeu et le contact réel restent à justifier.</p>')+'</div>';
 }
 
 export function cassetteAxleDetail(wind,thickness,notchHeight,retention,nearby,stressMap,compact=false){
