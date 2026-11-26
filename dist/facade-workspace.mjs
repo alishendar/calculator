@@ -1,3 +1,4 @@
+import {supportReactions} from './support-reactions.mjs';
 import {addLoadCaseButtons,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext,calculationDependencies} from './plausibility.mjs';
@@ -10,7 +11,7 @@ import {aluminiumSectionResistance,elasticSteelResistance} from './sections/resi
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs?v=rotules-sans-torsion';
 import {esc,fmt,table,geometryView,geometryReport,printReport,reportButtons,label,length,unit} from './facade-report.mjs?v=junction-2';
 
-const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Plans et annexes','Contrôle de plausibilité'];
+const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Plans et annexes','Contrôle de plausibilité','ELU · Réactions d’appui'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
 const globalEffortNames=['FX','FY','FZ','MX','MY','MZ'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
@@ -202,7 +203,8 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
   '<p>Repère global · X normal à la façade, représenté en biais · Y vers la droite · Z vers le haut. Les flèches indiquent le sens.</p>';
 }
 
-function memberSituation(member,members,project){
+const checkColor={passed:'#19723e',failed:'#bc1327',pending:'#687b83'};
+function memberSituation(member,members,project,status){
  const width=Math.max(...members.map(m=>m.post?m.at:m.end),1e-9);
  const height=Math.max(...members.map(m=>m.post?m.end:m.at),1e-9);
  const scale=Math.min(240/width,105/height);
@@ -210,13 +212,13 @@ function memberSituation(member,members,project){
  const frame=members.map(m=>{
   const [x1,y1]=coordinate(m,m.start),[x2,y2]=coordinate(m,m.end);
   const highlight=m.id===member.id;
-  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(highlight?'#bc1327':'#83959a')+'" stroke-width="'+(highlight?3:1.3)+'"/>';
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(highlight?checkColor[status]:'#83959a')+'" stroke-width="'+(highlight?3:1.3)+'"/>';
  }).join('');
  return '<svg class="facade-member-position" viewBox="0 0 290 145" role="img" aria-label="Position de '+esc(member.name)+' dans l’élévation">'+frame+'<text x="30" y="139" font-size="10">Y → · Z ↑</text></svg>'+
   '<p>'+ (member.post?'Y':'Z')+' = '+length(project,member.at)+' '+unit(project)+' · '+(member.post?'Z':'Y')+' de '+length(project,member.start)+' à '+length(project,member.end)+' '+unit(project)+'</p>';
 }
 
-function memberStaticScheme(member,{basis,f},result,terms,project){
+function memberStaticScheme(member,{basis,f},result,terms,project,status){
  const L=member.end-member.start,tolerance=1e-7,inside=position=>position>=member.start-tolerance&&position<=member.end+tolerance;
  const stations=result.reactions.flatMap(reaction=>{
   const [,y,z]=result.nodes[reaction.n],at=member.post?y:z,pos=member.post?z:y;
@@ -237,7 +239,7 @@ function memberStaticScheme(member,{basis,f},result,terms,project){
   return {position:line.start-member.start,end:line.point?null:line.end-member.start,sign:Math.sign(value),axis:line.axis,
    label:(value<0?'−':'+')+['X','Y','Z'][line.axis]+' · '+fmt(Math.abs(value))+(line.point?' kN':' kN/m')};
  });
- return staticScheme({length:L,stations,loads,loadsOnMember:true,formatLength:value=>length(project,value)+' '+unit(project)});
+ return staticScheme({length:L,stations,loads,memberColor:checkColor[status],loadsOnMember:true,formatLength:value=>length(project,value)+' '+unit(project)});
 }
 function memberPlots(member,result,project){
  const spans=result.pieces.filter(p=>p.member===member.id).sort((a,b)=>a.start-b.start);
@@ -444,6 +446,7 @@ export function mountCalculation(host,project,availableActions,save){
  }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
+  if(step===9&&!printing){const {nodes,pieces,reactions}=r.value;return supportReactions(pieces.map(p=>p.ends.map(i=>nodes[i])),reactions.map(a=>({point:nodes[a.n],name:a.name,values:a.values})));}
   const {value}=r,els=c.state==='ELS',u=unit(project);
   const globalEfforts=viewOptions.effortFrame==='global';
   const names=globalEfforts?globalEffortNames:effortNames;
@@ -488,15 +491,15 @@ export function mountCalculation(host,project,availableActions,save){
     const rigidity=error?'<p>'+esc(error)+'</p>':connection?'<p>'+esc(connection.method)+' · L = '+fmt(connection.lengthMm,1)+' mm · Iy = '+fmt(p.iy,0)+' mm⁴ · Iz = '+fmt(p.iz,0)+' mm⁴</p>'+connection.warnings.map(w=>'<p>'+esc(w)+'</p>').join(''):'';
     const title=status=>'<article class="facade-member-recap"><h3>'+esc(m.name)+' <span class="facade-check-status '+status+'">'+
      {passed:'✓ OK',failed:'✕ Non conforme',pending:'! À vérifier'}[status]+'</span></h3><h4>Situation de la barre</h4>'+
-     memberSituation(m,members,project)+
+     memberSituation(m,members,project,status)+
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
      rigidity;
 
-    const profilePlots=cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
+    const profilePlots=status=>cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project,status)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const steel=elasticSteelResistance(p),aluminium=aluminiumSectionResistance(p);
     const capacity=steel??aluminium;
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));
-    if(!capacity)return title('pending')+profilePlots+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
+    if(!capacity)return title('pending')+profilePlots('pending')+'<h4>Contrôle statique</h4><p>Résistances automatiques disponibles pour les profilés acier S235 et S355 dont la limite d’élasticité est renseignée. Matériau déclaré '+esc(p?.material||'non renseigné')+'.</p></article>';
     const rows=resistanceNames.map((n,i)=>{
      const demands=available.map(({c,e})=>({c,d:i===0?Math.max(0,e[0]):i===1?Math.max(0,-e[0]):Math.abs(e[i-1])}));
      const critical=demands.reduce((a,v)=>!a||v.d>a.d?v:a,null);
@@ -512,7 +515,7 @@ export function mountCalculation(host,project,availableActions,save){
     });
     const status=rows.some(row=>row[5]==='Dépassé')?'failed':
      aluminium?.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
-    return title(status)+profilePlots+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
+    return title(status)+profilePlots(status)+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
      '<p>Efforts à l’axe neutre. W<sub>y</sub> = I<sub>y</sub> / c<sub>z</sub> et W<sub>z</sub> = I<sub>z</sub> / c<sub>y</sub>, avec c mesuré du centre de gravité à la fibre extérieure.</p>' +
      table(['Axe','Inertie (mm⁴)','Distance équivalente I/W (mm)','Module utilisé (mm³)'],['y','z'].map(axis=>{
       const inertia=Number(p?.['i'+axis]),modulus=Number(p?.['w'+axis]);
@@ -574,13 +577,13 @@ export function mountCalculation(host,project,availableActions,save){
     case 1:return actions();
     case 2:return cases();
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
-    case 4:case 6:return runSection(resultState());
+    case 9:case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 7:return '<div data-facade-annexes></div>';
     case 8:return plausibilityMarkup(plausibility())+(validationFor(plausibility())?reportButtons('data-print-calculation'):'');
    }
   };
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+[0,1,2,3,4,5,9,6,7,8].map(i=>button(tabs[i],'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
    '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span></div>'+
    '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
 

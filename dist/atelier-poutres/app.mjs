@@ -24,6 +24,7 @@ const numeric=el=>el.value.trim()===''?NaN:Number(el.value),stateKeys=['L','E','
 let projectProfiles=[],libraryReceived=false;
 const projectFamily=record=>record.category==='sottas-50'?projectFamilies[1]:projectFamilies[0];
 const params=new URLSearchParams(location.search),elementKey=params.get('sottasElement');
+if(elementKey&&window.parent!==window)document.querySelector('.topbar').hidden=true;
 const saveKey=elementKey?'atelier-poutres-v2:'+elementKey:'atelier-poutres-v2';let state=defaultModel(),calculation,kit,x=3,side='right',plane='3D',charts=[],selected={y:0,z:0},camera=null,combinedProjection,toastTimer,rafPending=false;
 installStability(()=>recalculate(),(pos,sd)=>{$('cut-choice').value='manual';x=pos;side=sd;$('side').value=sd;inspect();$('section-combined').scrollIntoView({behavior:'smooth',block:'center'});},()=>state);
 installExtensions(()=>recalculate(),p=>{invalidateStability();state.section=p;state.profile='custom';$('family').value='Tôle pliée';fillProfiles();$('profile').value='custom';sectionKeys.forEach(k=>$(k).value=p[k]??0);$('shape').value='FOLD';applyMaterial(false);recalculate();});

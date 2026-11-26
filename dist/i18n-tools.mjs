@@ -1,4 +1,51 @@
 export const toolTranslations = `
+Points annexés|Beigefügte Protokollpunkte|Puntos anexos|Attached minutes items
+Point annexé|Beigefügter Protokollpunkt|Punto anexo|Attached minutes item
+Point d’un autre PV|Punkt aus einem anderen Protokoll|Punto de otra acta|Item from another meeting
+Choisir un point|Protokollpunkt auswählen|Seleccionar un punto|Select an item
+Annexer le point|Protokollpunkt beifügen|Anexar el punto|Attach item
+Ouvrir le point source|Ursprünglichen Protokollpunkt öffnen|Abrir el punto original|Open original item
+Retirer cette référence|Diesen Verweis entfernen|Quitar esta referencia|Remove this reference
+Contrôle de chantier|Baustellenkontrolle|Control de obra|Site inspection
+Participants de la visite|Teilnehmende der Begehung|Participantes de la visita|Visit participants
+Créer une tâche pour cette photo|Aufgabe zu diesem Foto erstellen|Crear una tarea para esta foto|Create a task for this photo
+Ouvrir la photo de la visite|Foto der Begehung öffnen|Abrir la foto de la visita|Open the visit photo
+Visites du projet|Projektbegehungen|Visitas del proyecto|Project visits
+Nouvelle visite|Neue Begehung|Nueva visita|New visit
+Aucune visite enregistrée.|Noch keine Begehungen gespeichert.|No hay visitas guardadas.|No visits recorded.
+Visite de chantier|Baustellenbegehung|Visita de obra|Site visit
+Objet de la visite|Anlass der Begehung|Motivo de la visita|Purpose of visit
+Date de la visite|Datum der Begehung|Fecha de la visita|Visit date
+Personnes présentes (une par ligne)|Anwesende Personen (eine pro Zeile)|Asistentes (uno por línea)|Attendees (one per line)
+Photos de la visite|Fotos der Begehung|Fotos de la visita|Visit photos
+Ajouter des photos|Fotos hinzufügen|Añadir fotos|Add photos
+Commentaire de la photo|Bildkommentar|Comentario de la foto|Photo comment
+Dicter le commentaire|Kommentar diktieren|Dictar el comentario|Dictate comment
+Arrêter la dictée|Diktat beenden|Detener el dictado|Stop dictation
+Écoute en cours…|Mikrofon aktiv…|Escuchando…|Listening…
+Dictée interrompue. Tu peux réessayer.|Diktat unterbrochen. Bitte erneut versuchen.|Dictado interrumpido. Puedes volver a intentarlo.|Dictation interrupted. You can try again.
+Autorise le microphone pour dicter le commentaire.|Erlaube den Mikrofonzugriff, um den Kommentar zu diktieren.|Permite el acceso al micrófono para dictar el comentario.|Allow microphone access to dictate the comment.
+Impossible de démarrer la dictée.|Diktat konnte nicht gestartet werden.|No se ha podido iniciar el dictado.|Could not start dictation.
+La dictée vocale est indisponible dans ce navigateur.|Dieser Browser unterstützt keine Diktierfunktion.|El dictado no está disponible en este navegador.|Dictation is unavailable in this browser.
+Retirer la photo|Foto entfernen|Quitar la foto|Remove photo
+Tâches de la visite|Aufgaben aus der Begehung|Tareas de la visita|Visit tasks
+Tâche à créer|Neue Aufgabe|Tarea nueva|New task
+Créer la tâche|Aufgabe erstellen|Crear la tarea|Create task
+Ouvrir la visite de chantier|Baustellenbegehung öffnen|Abrir la visita de obra|Open site visit
+Indique la date de la visite.|Gib das Datum der Begehung an.|Indica la fecha de la visita.|Enter the visit date.
+Tâche ajoutée à Mes tâches.|Aufgabe zu Meine Aufgaben hinzugefügt.|Tarea añadida a Mis tareas.|Task added to My tasks.
+Documents importés|Importierte Dokumente|Documentos importados|Imported documents
+Type de façade|Fassadentyp|Tipo de fachada|Façade type
+Élément composé|Mehrteiliges Element|Elemento compuesto|Multi-surface element
+Ajouter cet élément|Dieses Element hinzufügen|Añadir este elemento|Add this element
+Effacer la sélection|Auswahl aufheben|Borrar la selección|Clear selection
+Rechercher sur tous les plans|Alle Pläne durchsuchen|Buscar en todos los planos|Search all drawings
+Éléments complets|Vollständige Elemente|Elementos completos|Complete elements
+Ajouter les éléments au métré|Elemente zum Ausmass hinzufügen|Añadir los elementos a la medición|Add elements to the takeoff
+Fermer les résultats|Ergebnisse schliessen|Cerrar los resultados|Close results
+Résultats par plan · nouveaux éléments complets.|Ergebnisse je Plan · neue vollständige Elemente.|Resultados por plano · elementos completos nuevos.|Results by drawing · new complete elements.
+Clique sur un élément orange pour l’écarter ou le réinclure.|Klicke auf ein oranges Element, um es aus- oder wieder einzuschliessen.|Haz clic en un elemento naranja para excluirlo o volver a incluirlo.|Click an orange element to exclude or include it.
+Recherche terminée.|Suche abgeschlossen.|Búsqueda terminada.|Search complete.
 1er choix pour ce transport|Erste Wahl für diesen Transport|Primera opción para este transporte|First choice for this transport
 Accrocher traits et angles|Linien und Ecken fangen|Ajustar a líneas y esquinas|Snap to lines and corners
 Acrotères du projet|Attiken des Projekts|Petos del proyecto|Project parapets
@@ -131,7 +178,7 @@ Rive gauche|Linker Rand|Borde izquierdo|Left edge
 Réaction d’appui|Auflagerreaktion|Reacción de apoyo|Support reaction
 Résistance de calcul|Bemessungswiderstand|Resistencia de cálculo|Design resistance
 Résultante|Resultierende|Resultante|Resultant
-SOTTAS – Statique · Données enregistrées dans ce navigateur|SOTTAS – Statik · Daten in diesem Browser gespeichert|SOTTAS – Estática · Datos guardados en este navegador|SOTTAS – Structural engineering · Data saved in this browser
+SOTTAS Engineering · Données enregistrées dans ce navigateur|SOTTAS Engineering · Daten in diesem Browser gespeichert|SOTTAS Engineering · Datos guardados en este navegador|SOTTAS Engineering · Data saved in this browser
 Sans autorisation|Bewilligungsfrei|Sin autorización especial|No special permit required
 Sans objet|Nicht zutreffend|No procede|Not applicable
 Satellite|Satellit|Satélite|Satellite

@@ -34,7 +34,7 @@ function initBeamLoads(form,legacy){
     list.append(row);
   }
   const L=form.elements.L.valueAsNumber||5;
-  const defaults=Array.isArray(saved)?saved:[
+  const defaults=Array.isArray(saved)?saved.filter(load=>load?.type==="point"||load?.type==="line"):[
     {type:"line",kind:"G",value:Number(legacy?.g??1),start:0,end:L},
     {type:"line",kind:"Q",value:Number(legacy?.q??2),start:0,end:L},
     {type:"point",kind:"Q",value:Number(legacy?.P??3),start:Number(legacy?.a??Math.min(2,L/2))}
@@ -64,7 +64,7 @@ function initBeamLoads(form,legacy){
 }
 
 function readBeamLoads(form,raw=false){
-  return Array.from(form.querySelectorAll(".beam-load-row"),row=>{
+  return Array.from(form.querySelectorAll("#beamLoadList > .beam-load-row"),row=>{
     const load={type:row.dataset.type};
     for(const input of row.querySelectorAll("[data-load]")){
       load[input.dataset.load]=raw || input.type!=="number"?input.value:input.valueAsNumber;
@@ -75,7 +75,7 @@ function readBeamLoads(form,raw=false){
 
 function validateBeamLoads(form,L){
   if(!Number.isFinite(L))return;
-  for(const row of form.querySelectorAll(".beam-load-row")){
+  for(const row of form.querySelectorAll("#beamLoadList > .beam-load-row")){
     const start=row.querySelector('[data-load="start"]');
     const end=row.querySelector('[data-load="end"]');
     start.max=L;

@@ -26,7 +26,7 @@ export function localReportContext(projectId,elementId){
  }catch{return {project:{}};}
 }
 export const reportOpeningStyle='<style>'+
- '@page{@bottom-left{content:"SOTTAS SA · Statique";font:8pt Arial;color:#6b6769}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:#6b6769}}'+
+ '@page{@bottom-left{content:"SOTTAS Engineering";font:8pt Arial;color:#6b6769}@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Arial;color:#6b6769}}'+
  '.report-opening{color:#242126;font:10pt/1.45 Arial,sans-serif;text-align:left}'+
  '.report-opening .report-front-page{display:block;break-after:page;min-height:235mm;box-sizing:border-box;padding:5mm 0}'+
  '.report-opening .report-front-head{border-bottom:2px solid #963747;padding-bottom:4mm;margin-bottom:9mm;color:#773141;font-size:11pt;font-weight:700}'+
@@ -119,7 +119,7 @@ export function projectCoverContent(project={},title){
   '<figure class="common-cover-image"><img src="'+esc(project.coverImage)+'" alt="Image du projet"></figure>':'';
  const info=fields.map(([key,label])=>'<div><dt>'+esc(label)+'</dt><dd>'+
   esc((key==='date'?date(project[key]):project[key])||'—')+'</dd></div>').join('');
- return '<div class="report-common-cover"><b>SOTTAS SA · STATIQUE</b><h1>'+esc(project.name||title||'Projet')+'</h1>'+
+ return '<div class="report-common-cover"><b>SOTTAS Engineering</b><h1>'+esc(project.name||title||'Projet')+'</h1>'+
   image+'<dl class="common-cover-fields">'+info+'</dl>'+
   (title?'<h3>Rapport technique</h3><p>'+esc(title)+'</p>':'<h3>Hypothèses et notes</h3><p>'+esc(project.notes||'—')+'</p>')+'</div>';
 }
@@ -133,7 +133,7 @@ export const commonCoverStyle='<style>'+
 export function reportOpening(project={},title,record,entries=[]){
  const r=revisionRows(project,record);
  const rows=r.slice(-10);
- const head='<div class="report-front-head">SOTTAS SA · Statique</div>';
+ const head='<div class="report-front-head">SOTTAS Engineering</div>';
  const revisionTable=rows=>'<table><thead><tr><th>Révision / version</th><th>Date</th><th>Modifications</th></tr></thead><tbody>'+
   rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const front='<div class="report-opening report-print-only"><section class="report-front-page">'+

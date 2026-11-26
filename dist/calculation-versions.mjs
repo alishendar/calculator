@@ -2,9 +2,8 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date());
 function snapshot(record){
- const copy=structuredClone(record);
- delete copy.calculationVersion;
- return copy;
+ const {calculationVersion,...data}=record;
+ return structuredClone(data);
 }
 
 export function calculationVersionNumber(record){
@@ -37,6 +36,12 @@ export function bindCalculationVersions(host,{read,write,refresh,busy=()=>false,
  if(!container||!record)return;
  const version=calculationVersionNumber(record);
  container.innerHTML='<div class="row"><strong>Version V'+version+'</strong><button type="button" class="compact" data-new-calculation-version>Nouvelle version</button></div>';
+ if(record.calculationVersion?.previous?.length){
+  const entries=[...record.calculationVersion.previous];
+  entries.splice(version-1,0,record.calculationVersion);
+  container.insertAdjacentHTML('beforeend','<details><summary>Historique des versions</summary><ol>'+
+   entries.map((entry,i)=>'<li><strong>V'+(i+1)+'</strong>'+[entry.date,entry.notes].filter(Boolean).map(text=>' · '+esc(text)).join('')+'</li>').join('')+'</ol></details>');
+ }
  const button=container.querySelector('button');
  button.onclick=event=>{
   event.stopPropagation();
@@ -56,7 +61,8 @@ export function bindCalculationVersions(host,{read,write,refresh,busy=()=>false,
     const base=dialog.querySelector('[name=base]').value;
     const data=base==='current'?snapshot(current):snapshot(history[Number(base)].data);
     data.calculationVersion={date:today(),notes:dialog.querySelector('[name=notes]').value.trim(),previous:history};
-    if(await write(data)!==false)refresh();
+    if(await write(data)===false)throw Error('Impossible d’enregistrer la version.');
+    refresh();
    }catch(error){
     const status=host.querySelector('[role=status]');
     if(status)status.textContent=error.message||'Création de version impossible.';
@@ -64,4 +70,14 @@ export function bindCalculationVersions(host,{read,write,refresh,busy=()=>false,
   },{once:true});
   dialog.showModal();
  };
+}
+
+export const revisionSlot=id=>'<div data-record-revisions="'+esc(id)+'"></div>';
+
+export function bindRecordRevisions(host,records,save,refresh){
+ for(const container of host.querySelectorAll('[data-record-revisions]')){
+  const id=container.dataset.recordRevisions;
+  bindCalculationVersions(host,{container,read:()=>records().find(item=>String(item.id)===id),
+   write:record=>save(records().map(item=>String(item.id)===id?record:item)),refresh});
+ }
 }

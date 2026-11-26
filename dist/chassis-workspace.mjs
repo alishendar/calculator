@@ -1,3 +1,4 @@
+import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {logisticsTabs} from './logistics-tabs.mjs';
 import {chassisCatalogue} from './chassis-catalog.mjs';
 import {esc,geometryView,printReport,table} from './facade-report.mjs';
@@ -456,8 +457,9 @@ export function mountStorageList(host,project,save,translate){
   host.innerHTML='<section class="panel"><div class="row between"><h2>Stockages du projet</h2>'+
    '<button class="primary" type="button">Nouveau stockage</button></div>'+
    (records.length?'<ul class="list">'+records.map(item=>'<li class="row between"><strong>'+label(item)+
-    '</strong><a href="#stockage/'+encodeURIComponent(item.id)+'">Ouvrir</a></li>').join('')+'</ul>':
+    '</strong><a href="#stockage/'+encodeURIComponent(item.id)+'">Ouvrir</a>'+revisionSlot(item.id)+'</li>').join('')+'</ul>':
     '<p>Aucun stockage enregistré.</p>')+'<p role="status"></p></section>';
+  bindRecordRevisions(host,()=>records,save,()=>window.dispatchEvent(new Event('hashchange')));
   host.querySelector('button').onclick=()=>{
    let number=1;
    while(records.some(item=>String(item.number)===String(number)))number++;
@@ -491,6 +493,7 @@ export function mountStorageList(host,project,save,translate){
   '<p data-review-status></p><label class="row"><input type="checkbox" data-reviewed style="width:auto"> J’ai vérifié le châssis, le placement, les dimensions et les masses.</label>'+
   '<button type="button" data-print-storage hidden>Imprimer le rapport technique</button></section>';
  const check=host.querySelector('[data-reviewed]'),print=host.querySelector('[data-print-storage]');
+ check.dataset.doubleContext=JSON.stringify([project.id,"stockage",record.id]);
  function refreshReview(){
   const summary=active.summary;
   const complete=Boolean(summary&&['mass','length','width','height'].every(key=>Number.isFinite(summary[key])&&summary[key]>0));

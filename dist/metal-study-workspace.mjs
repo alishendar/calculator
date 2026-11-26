@@ -1,3 +1,5 @@
+import {supportReactions} from './support-reactions.mjs';
+import {initialFrame,changeCarrier,addMember,dimensionFields,setDimension,frameView,calculateFrame,frameResults} from './canopy-frame.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {solveReinforcement} from './cassette-adhesive.mjs?v=controle-barres';
 import {polygonProperties} from './sections/geometry.mjs';
@@ -14,7 +16,7 @@ import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestatio
 import {foldedSheetSolve} from './cassette-shell.mjs?v=solveur-disque';
 import {canopyResponse,cassetteSelfWeight,pressureCombination} from './metal-study-model.mjs';
 
-const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts'];
+const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts','ELU · Réactions d’appui'];
 const display=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
 const fmt=(value,unit='')=>Number.isFinite(value)?display.format(value)+(unit?' '+unit:''):'—';
 const adhesivePresets={
@@ -58,7 +60,12 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  const actions=[...new Map([...siaActions,...(project.actions??[])].map(action=>[action.id,action])).values()];
  const areaActions=actions.filter(item=>item.unit==='kN/m²');
  const profiles=project.profiles??[];
- const scopeNote='<p class="muted">'+scope[page]+'</p>';
+ let loadState='ELU';
+ const resultView={yaw:32,tilt:25,global:true,local:true,basis:'local',amp:''};
+ let frameSelected='',frameAngle=32;
+ const camera={elevation:25,box:[0,0,800,410]};
+ const frameScope='Ossature spatiale élastique au premier ordre. Liaisons panne–traverse selon les mouvements relatifs bloqués dans le repère choisi. Appuis selon la géométrie saisie. Pression verticale répartie selon la portance de couverture sélectionnée, poids propre des barres calculé à partir des masses linéiques. Le poids des tirants est réparti entre leurs deux extrémités. Stabilité, assemblages et résistances des ancrages à justifier séparément.';
+ const scopeNote=()=>'<p class="muted">'+(canopy&&record?.frame?frameScope:scope[page])+'</p>';
  function persist(updated){
   if(!save({...project.metalStudies,[page]:updated}))return false;
   records=updated;
@@ -119,7 +126,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     '<button class="compact" type="button" data-sheet-open="'+esc(studyUrl(item)+'/plausibilite')+'">Contrôle et rapport</button><div data-calculation-versions="'+esc(item.id)+'"></div></li>').join('')+'</ul>';
  }
  const actionIds=()=>record.actionIds??[...new Set(states.flatMap(state=>Object.keys(record.factors?.[state]??{})))];
- const deadLoad={id:'G',name:'Poids propre de la cassette',family:'Permanente'};
+ const deadLoad={id:canopy?'canopy-self-weight':'G',name:canopy?'Poids propre des barres':'Poids propre de la cassette',family:'Permanente'};
  const foldKeys=['foldLeft','foldRight','foldTop','foldBottom'];
  const foldMode=()=>record.foldMode??(new Set(foldKeys.map(key=>String(record[key]??''))).size===1?'same':'separate');
  const sharedFold=()=>record.foldCommon??(new Set(foldKeys.map(key=>String(record[key]??''))).size===1?record.foldLeft:'');
@@ -192,7 +199,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    '<p>Le développé inclut la face et les plis, avant déduction des découpes. La gravité agit verticalement dans le plan de la cassette.</p>'+
    (hasReinforcements()?'<p>Le poids affiché concerne la tôle. La masse des renforts reste à déterminer à partir de leurs sections et longueurs.</p>':'')+'</section>';
  };
- const includedActions=()=>[...(canopy?[]:[deadLoad]),...areaActions.filter(action=>actionIds().includes(action.id)&&(canopy||action.id!=='G'))];
+ const includedActions=()=>[...(canopy&&!record.frame?[]:[deadLoad]),...areaActions.filter(action=>actionIds().includes(action.id)&&(canopy||action.id!=='G'))];
  const actionPane=()=>{
   const groups=new Map();
   for(const action of areaActions){if(!canopy&&action.id==='G')continue;
@@ -201,7 +208,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    groups.get(group).push(action);
   }
   return '<p>Sélectionne les actions surfaciques à reprendre dans les cas ELU et ELS.</p><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
-   (canopy?'':deadLoadInfo())+([...groups].map(([group,rows])=>'<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+
+   (canopy?(record.frame?'<p>Le poids propre de l’ossature est repris par barre. Vérifie les charges permanentes déjà saisies pour éviter de compter deux fois les profilés.</p>':''):deadLoadInfo())+([...groups].map(([group,rows])=>'<section class="facade-action-group"><h2>'+esc(group)+'</h2>'+
     (group==='Vent'?windTable(rows,actionIds()):rows.map(action=>'<label class="facade-action"><input type="checkbox" data-select-action="'+esc(action.id)+'"'+
      (actionIds().includes(action.id)?' checked':'')+'><span><strong>'+esc(action.name)+'</strong><small>'+
      fmt(Number(action.value),action.unit)+(action.source?' · '+esc(action.source):'')+'</small></span></label>').join(''))+'</section>').join('')||
@@ -230,10 +237,10 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  const mesh=()=>cassetteMeshes[record.meshPreset]??cassetteMeshes.standard;
  const currentCase=state=>studyCases().find(c=>c.state===state&&c.id===record.activeCases?.[state])??studyCases().find(c=>c.state===state);
  const resolvedCase=c=>{
-  if(canopy||!c)return c;
+  if((canopy&&!record.frame)||!c)return c;
   const siaMode=c.siaMode??(c.state==='ELU'?'elu2':'rare');
   const factor=factorFor(deadLoad,{...c,siaMode});
-  return {...c,siaMode,terms:{...c.terms,G:c.terms?.G==null||c.terms.G===''?factor??'':c.terms.G}};
+  return {...c,siaMode,terms:{...c.terms,[deadLoad.id]:c.terms?.[deadLoad.id]==null||c.terms[deadLoad.id]===''?factor??'':c.terms[deadLoad.id]}};
  };
  function saveStudyCases(cases,refresh=true){
   const activeCases=Object.fromEntries(states.map(state=>[state,
@@ -243,7 +250,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  const casePane=()=>(canopy?'<p>Une pression positive agit vers le bas sur la marquise.</p>':'<p>Une pression positive agit vers la cassette. Un cas de succion est saisi avec un signe négatif.</p>')+
   ((project.combos??[]).length?'<label class="field">Importer un cas du projet<select data-import-case>'+
    selected([['','Choisir'],...project.combos.filter(c=>states.includes(c.state)).map(c=>[c.id,c.name])],'')+'</select></label>':'')+
-  (canopy?'':deadLoadInfo())+combinationGrid(includedActions(),studyCases().map(resolvedCase),canopy?undefined:{elsLimit});
+  (canopy?(record.frame?'<p>Le poids propre de l’ossature est repris par barre. Vérifie les charges permanentes déjà saisies pour éviter de compter deux fois les profilés.</p>':''):deadLoadInfo())+combinationGrid(includedActions(),studyCases().map(resolvedCase),canopy?undefined:{elsLimit});
  const caseResult=(state,mode)=> {
 
   const choices=studyCases().filter(c=>c.state===state);
@@ -251,7 +258,10 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    selected(choices.map(c=>[c.id,c.name]),currentCase(state)?.id)+'</select></label>'+results(state,mode,undefined,true):
    '<p>Ajoute un cas '+state+' dans Cas de charges ELU / ELS.</p>';
  };
- const canopyGeometry=()=>'<fieldset class="geometry-card"><legend>Dimensions et appuis</legend>'+group(
+ const canopyGeometry=()=>record.frame?frameView(record.frame,profiles,frameSelected,frameAngle,true,camera)+group(
+   select('substrate','Support des ancrages au mur',[['Béton','Béton'],['Acier','Structure métallique']])+field('anchorDetail','Référence / détail des ancrages')+
+   number('strength','Résistance normale de calcul commune (MPa)')+number('deflectionLimit','Flèche verticale admissible (mm)'))+'<p>'+frameScope+'</p>':
+  '<button data-start-frame type="button">Modéliser l’ossature en 3D</button>'+'<fieldset class="geometry-card"><legend>Dimensions et appuis</legend>'+group(
   select('substrate','Structure porteuse',[['Béton','Béton'],['Acier','Structure métallique']])+
   select('support','Conditions d’appui',[['fixed','Encastrement au mur · nez libre'],['tie','Rotule au mur · tirant supérieur'],['column','Rotule au mur · poteau inférieur']])+
   number('length','Saillie (mm)')+number('width','Largeur tributaire par profil (mm)'))+'</fieldset><fieldset class="geometry-card"><legend>Profilé porteur</legend>'+group(
@@ -379,16 +389,20 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   }catch{requestAnimationFrame(()=>requestAnimationFrame(finish));}
  }
  function snapshot(state,factors=resolvedCase(currentCase(state))?.terms,solve=solveCached){
-  if(canopy&&record.profile&&!profiles.some(profile=>profile.id===record.profile))return {error:'Le profilé sélectionné est introuvable dans la bibliothèque.'};
-  const transverse=Object.fromEntries(Object.entries(factors??{}).filter(([id])=>actionIds().includes(id)&&(canopy||id!=='G')));
+  if(canopy&&!record.frame&&record.profile&&!profiles.some(profile=>profile.id===record.profile))return {error:'Le profilé sélectionné est introuvable dans la bibliothèque.'};
+  const transverse=Object.fromEntries(Object.entries(factors??{}).filter(([id])=>id!==deadLoad.id&&actionIds().includes(id)&&(canopy||id!=='G')));
   const hasTransverse=Object.values(transverse).some(value=>String(value??'').trim()!==''&&Number(value)!==0);
-  const gammaG=canopy?0:Number(factors?.G||0);
-  if(!canopy&&(!Number.isFinite(gammaG)||gammaG<0))return {error:'Le coefficient du poids propre doit être positif ou nul.'};
+  const gammaG=Number(factors?.[deadLoad.id]||0);
+  if(!Number.isFinite(gammaG)||gammaG<0)return {error:'Le coefficient du poids propre doit être positif ou nul.'};
   const weight=!canopy&&gammaG?cassetteWeight():null;
   if(!canopy&&gammaG&&!weight)return {error:'Compléter les données de géométrie et de masse pour reprendre le poids propre.'};
-  const combination=!hasTransverse&&weight?{pressure:0}:pressureCombination(actions,transverse);
+  const combination=!hasTransverse&&(weight||canopy&&record.frame&&gammaG)?{pressure:0}:pressureCombination(actions,transverse);
   if(combination.error)return combination;
   const {pressure}=combination;
+  if(canopy&&record.frame){
+   try{return {frame:calculateFrame(record.frame,profiles,pressure,gammaG),pressure,contributions:Object.entries(transverse).filter(([,v])=>Number(v)).map(([id,v])=>{const a=actions.find(a=>a.id===id);return {name:a.name||a.label||id,value:Number(a.value)*Number(v)};})};}
+   catch(error){return {error:error.message};}
+  }
   const m=canopy?null:material();
   const input=canopy?{support:record.support,length:get(record,'length'),width:get(record,'width'),...sectionProperties(record,profiles),
    angle:get(record,'angle'),EA:get(record,'braceE')*get(record,'braceArea'),braceLength:get(record,'braceLength'),anchored:record.anchored}:
@@ -420,6 +434,14 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    return shell;
   }:solveCached);
   if(r.error)return '<p class="admin-open admin-status">'+esc(r.error)+'</p>';
+  if(r.frame)return '<p>Pression combinée · '+fmt(r.pressure,'kN/m²')+'</p>'+frameResults(record.frame,r.frame,state,mode,get(record,'deflectionLimit'),get(record,'strength'),{...resultView,interactive,caseName:item?.name,contributions:r.contributions});
+  if(canopy&&mode==='reactions'){
+   const L=get(record,'length'),wall=[0,0,0],tip=[-L,0,0],lines=[[wall,tip]];
+   const fixed=record.support==='fixed',tie=record.support==='tie',end=tie?[0,0,L*Math.tan(get(record,'angle')*Math.PI/180)]:[-L,0,-get(record,'braceLength')];
+   const supports=[{name:'Mur',point:wall,values:[-r.horizontal/1000,0,r.wall/1000,0,fixed?r.moment/1e6:0,0]}];
+   if(!fixed){lines.push([tip,end]);supports.push({name:tie?'Ancrage du tirant':'Pied du poteau',point:end,values:[r.horizontal/1000,0,r.vertical/1000,0,0,0]});}
+   return supportReactions(lines,supports);
+  }
   const rows=[['Pression combinée',fmt(r.pressure,'kN/m²')+(!canopy&&r.pressure?(r.pressure>0?' · pression':' · dépression'):'')]];
   if(!canopy)rows.push(['Poids propre caractéristique de la tôle Gₖ',r.weight?fmt(r.weight.weight,'kN'):'Non repris dans ce cas'],
    ['Coefficient γG',fmt(r.gammaG)],['Effort vertical dû à la tôle, à reprendre par les appuis',r.weight?fmt(r.verticalLoad,'kN'):'—']);
@@ -604,9 +626,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   const cases=studyCases();
   if(!cases.length||cases.some(item=>snapshot(item.state,resolvedCase(item).terms).error))return null;
   return {project:project.id,tool:title,id:record.id,label:record.title||title,href:location.hash,
-   signature:fingerprint([canopy?'folded-shell-v1':'douilles-contact-libre-v3',inputs,cases.map(resolvedCase),actions.filter(action=>actionIds().includes(action.id)),canopy?sectionProperties(record,profiles):material()])};
+   signature:fingerprint([canopy?(record.frame?'marquise-poids-barres-v2':'folded-shell-v1'):'douilles-contact-libre-v3',inputs,cases.map(resolvedCase),actions.filter(action=>actionIds().includes(action.id)),canopy?(record.frame?profiles.filter(p=>record.frame.rows.some(r=>r.profile===p.id)):sectionProperties(record,profiles)):material()])};
  };
- const checks=()=>scopeNote+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
+ const checks=()=>scopeNote()+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
   (canopy?'<li>Vérifier les profils et les ancrages aux appuis, la stabilité et les cas de soulèvement.</li>':
    '<li>Vérifier l’arrachement aux entailles, l’écrasement des appuis, la rigidité dans le plan et les renforts collés. Une grande flèche par rapport à l’épaisseur requiert une analyse adaptée.</li>')+'</ul>';
  function report(button){
@@ -633,11 +655,11 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    return [c.name,action?.name??id,fmt(Number(action?.value),'kN/m²'),factor];
   }));
   printReport(project,title+' · '+(record.title??''),'<h2>Données générales</h2>'+table(['Champ','Valeur'],generalRows)+
-   '<h2>Géométrie</h2>'+table(['Champ','Valeur'],geometryRows)+diagram()+(canopy?'':materialSummary()+reinforcementSketch(false))+'<h2>Actions</h2>'+table(['Cas','Action','Valeur','Coefficient signé'],actionRows)+
+   '<h2>Géométrie</h2>'+(canopy&&record.frame?frameView(record.frame,profiles,frameSelected,frameAngle,false)+table(['Ancrages au mur','Détail'],[[record.substrate,record.anchorDetail]]):table(['Champ','Valeur'],geometryRows)+diagram())+(canopy?'':materialSummary()+reinforcementSketch(false))+'<h2>Actions</h2>'+table(['Cas','Action','Valeur','Coefficient signé'],actionRows)+
    (canopy?'<h2>Répartition des charges</h2>'+states.map(state=>'<h3>'+state+'</h3>'+results(state,'loads')).join(''):'')+
    states.map(state=>'<h2>'+state+'</h2>'+results(state)+
     studyCases().filter(item=>item.state===state&&item.id!==currentCase(state)?.id).map(item=>
-     '<h3>'+esc(item.name)+'</h3>'+results(state,undefined,resolvedCase(item).terms,false,item)).join('')).join('')+(canopy||!hasReinforcements()?'':'<h2>Contrôle des renforts</h2>'+reinforcementResults(false))+'<h2>Contrôle de plausibilité</h2>'+scopeNote+checksSummary()+
+     '<h3>'+esc(item.name)+'</h3>'+results(state,undefined,resolvedCase(item).terms,false,item)).join('')).join('')+(canopy||!hasReinforcements()?'':'<h2>Contrôle des renforts</h2>'+reinforcementResults(false))+'<h2>Contrôle de plausibilité</h2>'+scopeNote()+checksSummary()+
    '<p>'+ esc(attestationText)+'</p><h2>Annexes et plans</h2>' +annexList(),{record,archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  const previewDrawing=()=>'<p class="muted">'+esc(sheetDimensions(record))+'</p>'+diagram(true);
@@ -656,16 +678,16 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    }
    return;
   }
-  const bodies=[general,actionPane,casePane,canopy?canopyGeometry:cassetteGeometry,()=>states.map(state=>'<h3>'+state+'</h3>'+caseResult(state,'loads')).join(''),
+  const bodies=[general,actionPane,casePane,canopy?canopyGeometry:cassetteGeometry,()=>canopy&&record.frame?'<label class="field">Portance de la couverture<select data-roof-distribution>'+selected([['edges','Pannes et traverses · à 45°'],['purlins','Pannes seules · par bandes']],record.frame.roofDistribution||'edges')+'</select></label><label class="field">État limite<select data-load-state>'+selected(states.map(state=>[state,state]),loadState)+'</select></label>'+caseResult(loadState,'loads'):states.map(state=>'<h3>'+state+'</h3>'+caseResult(state,'loads')).join(''),
    ()=>caseResult('ELU'),()=>caseResult('ELS'),()=>notes('plans','Références ou liens vers les plans et annexes, un par ligne')+
-    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>'];
+    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>',()=>caseResult('ELU','reactions')];
   const cassetteResults=!canopy&&(active===5||active===6||active===9);
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="#'+page+'">'+esc(title)+'<span>Toutes les études</span></a><nav aria-label="Étapes du calcul">'+
-   [0,1,2,3,10,4,5,6,9,7,8].filter(index=>index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
+   [0,1,2,3,10,4,5,11,6,9,7,8].filter(index=>index===11?canopy:index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
     '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabs[index])+'</button>').join('')+
    '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
    (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabs[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
-   (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote+'</section>')+'</div></div>';
+   (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote()+'</section>')+'</div></div>';
   const field=host.querySelector('[data-shell-field]');
   if(field)bindCassetteField(field,plottedCassette);
   host.querySelector('[data-metal-form]')?.addEventListener('submit',event=>event.preventDefault());
@@ -697,10 +719,15 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  }
  function editDimension(cote){
   if(!cote.isConnected||cote.querySelector('foreignObject'))return;
-  const {reinforcementDimension, cassetteDimension:key,value,x,y}=cote.dataset;
+  const {reinforcementDimension,frameDim,cassetteDimension:key}=cote.dataset;
+  const label=frameDim?cote.querySelector('text:last-of-type'):null;
+  const field=frameDim?host.querySelector('[data-frame-field="'+frameDim+'"]'):null;
+  const value=frameDim?cote.dataset.value:(field?.value??cote.dataset.value);
+  const x=label?Number(label.getAttribute('x')):cote.dataset.x;
+  const y=label?Number(label.getAttribute('y')):cote.dataset.y;
   const name=foldKeys.includes(key)&&foldMode()==='same'?'foldCommon':key;
   const box=document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
-  box.setAttribute('x',Number(x)-33);
+  box.setAttribute('x',frameDim&&x===8?4:Number(x)-33);
   box.setAttribute('y',Number(y)-17);
   box.setAttribute('width','66');
   box.setAttribute('height','27');
@@ -709,11 +736,11 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   editor.step='any';
   editor.min='0';
   editor.value=value;
-  editor.setAttribute('aria-label',cote.getAttribute('aria-label'));
+  editor.setAttribute('aria-label',cote.getAttribute('aria-label')||field?.closest('label')?.textContent.trim());
   editor.style.cssText='width:100%;height:25px;box-sizing:border-box;padding:1px 3px;text-align:center;font:14px system-ui;border:1px solid #125980;border-radius:3px;background:white';
   let cancelled=false;
   box.append(editor);
-  cote.replaceChildren(box);
+  if(frameDim){cote.parentNode.append(cote);cote.append(box);}else cote.replaceChildren(box);
   cote.removeAttribute('role');
   cote.removeAttribute('tabindex');
   editor.onkeydown=event=>{
@@ -725,6 +752,20 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   };
   editor.onblur=()=>{
    const number=editor.valueAsNumber;
+   if(frameDim){
+    let error='';
+    if(!cancelled&&number!==Number(value)){
+     const frame=structuredClone(record.frame);
+     const row=frame.rows.find(r=>r.id===cote.dataset.bar);
+     try{setDimension(frame,row,frameDim,number);update({frame},true);}
+     catch(e){error=e.message;}
+    }
+    if(cote.isConnected){
+     box.remove();cote.setAttribute('role','button');cote.setAttribute('tabindex','0');
+    }
+    if(error)host.querySelector('[data-study-status]').textContent=error;
+    return;
+   }
    if(reinforcementDimension){
     const config=reinforcementConfig();
     const {profile,orientation,layout}=reinforcementModel();
@@ -767,6 +808,10 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   editor.select();
  }
  host.onkeydown=event=>{
+  if(camera.remove&&event.key==='Escape'){event.preventDefault();camera.remove=false;render();host.querySelector('[data-frame-remove-mode]')?.focus();return;}
+  if(event.target.matches('[data-frame-dim],[data-frame-pick]')&&['Enter',' '].includes(event.key)){
+   event.preventDefault();event.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return;
+  }
   const face=event.target.closest('[data-glue-face]');
   if(face&&['Enter',' '].includes(event.key)){event.preventDefault();glueFace(face);return;}
 
@@ -779,7 +824,81 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   update({reinforcementFold:{...reinforcementConfig(),face:face.dataset.glueFace}});
   [...host.querySelectorAll('[data-glue-face]')].find(item=>item.dataset.glueFace===face.dataset.glueFace)?.focus();
  }
+ let orbit=null,suppressClick=false;
+ function redrawScene(){
+  const svg=host.querySelector('[data-canopy-scene]');
+  if(svg)svg.outerHTML=frameView(record.frame,profiles,frameSelected,frameAngle,true,{...camera,sceneOnly:true});
+ }
+ host.onwheel=e=>{
+  const svg=e.target.closest('[data-canopy-scene]');
+  if(!svg||e.target.closest('foreignObject'))return;
+  e.preventDefault();
+  const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const [x,y,w,h]=camera.box,delta=(e.deltaY||e.deltaX)*(e.deltaMode===1?16:e.deltaMode===2?400:1);
+  const scale=Math.max(12,Math.min(2400,w*Math.exp(Math.max(-2,Math.min(2,delta*.002)))))/w;
+  camera.box=[pos.x+(x-pos.x)*scale,pos.y+(y-pos.y)*scale,w*scale,h*scale];
+  svg.setAttribute('viewBox',camera.box.join(' '));
+ };
+ host.onpointerdown=e=>{
+  if(e.button!==0||!e.target.closest('[data-canopy-scene]')||e.target.closest('[data-frame-dim],foreignObject'))return;
+  suppressClick=false;orbit={id:e.pointerId,x:e.clientX,y:e.clientY,az:frameAngle,el:camera.elevation};
+ };
+ host.onpointermove=e=>{
+  if(!orbit||orbit.id!==e.pointerId||!(e.buttons&1))return;
+  const dx=e.clientX-orbit.x,dy=e.clientY-orbit.y;
+  if(!orbit.moved&&Math.hypot(dx,dy)<4)return;
+  if(!orbit.moved){orbit.moved=true;host.setPointerCapture(e.pointerId);}
+  frameAngle=orbit.az+dx*.45;camera.elevation=Math.max(-84,Math.min(84,orbit.el+dy*.35));
+  redrawScene();
+ };
+ host.onpointerup=e=>{
+  if(orbit?.id!==e.pointerId)return;
+  suppressClick=!!orbit.moved;orbit=null;
+  if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);
+  if(suppressClick)setTimeout(()=>{suppressClick=false;},0);
+ };
+ host.onpointercancel=()=>{orbit=null;suppressClick=false;};
  host.onclick=async event=>{
+  if(suppressClick)return;
+  if(event.target.closest('[data-show-joint]')){camera.focusJoint=event.target.closest('[data-joint]').dataset.joint;redrawScene();return;}
+  if(event.target.closest('[data-camera-fit]')){frameAngle=32;camera.elevation=25;camera.box=[0,0,800,410];redrawScene();return;}
+  if(event.target.closest('[data-start-frame]')){
+   const frame=initialFrame();
+   if(get(record,'length')>0)for(const r of frame.rows.filter(r=>r.kind==='purlin'))r.length=get(record,'length');
+   for(const r of frame.rows)r.profile=record.profile||'';
+   update({frame},true);return;
+  }
+  if(event.target.closest('[data-frame-remove-mode]')){
+   camera.remove=!camera.remove;render();host.querySelector('[data-frame-remove-mode]')?.focus();return;
+  }
+  if(event.target.closest('[data-study-tab]'))camera.remove=false;
+  const frameAction=event.target.closest('[data-frame-add],[data-frame-remove],[data-frame-pick],[data-frame-dim]');
+  if(frameAction&&record.frame){
+   const frame=structuredClone(record.frame);
+   const picked=frameAction.dataset.framePick;
+   const row=frame.rows.find(r=>r.id===(picked||frameSelected))||frame.rows[0];
+   if(picked&&!camera.remove){
+    frameSelected=frameAction.dataset.framePick;render();
+    const card=host.querySelector('[data-canopy-card]');
+    card?.querySelector('[data-frame-field="profile"]')?.focus({preventScroll:true});
+    if(card&&card.getBoundingClientRect().top>window.innerHeight)card.scrollIntoView({block:'nearest'});
+    return;
+   }
+   if(frameAction.dataset.frameDim){
+    editDimension(frameAction);return;
+   }else if(frameAction.hasAttribute('data-frame-add')){
+    camera.remove=false;const next=addMember(frame,frameAction.dataset.frameAdd);frame.rows.push(next);frameSelected=next.id;
+   }else{
+    const linked=frame.rows.filter(r=>[r.parent,r.intersection,r.from,r.to].includes(row.id));
+    if(linked.length){
+     host.querySelector('[data-removal-status]').textContent=row.id+' porte ou positionne '+linked.map(r=>r.id).join(', ')+'. Réaffecte ou retire ces éléments avant de supprimer '+row.id+'.';return;
+    }
+    camera.remove=false;
+    frame.rows=frame.rows.filter(r=>r.id!==row.id);for(const b of frame.rows)if(b.joints)delete b.joints[row.id];frameSelected=frame.rows[0]?.id||'';
+   }
+   update({frame},true);return;
+  }
+
   const face=event.target.closest('[data-glue-face]');
   if(face){glueFace(face);return;}
 
@@ -795,7 +914,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    return;
   }
   if(button.hasAttribute('data-new-study')){
-   const next={...(canopy?canopyDefaults:cassetteDefaults),id:uid(),title:title+' '+(records.length+1)};
+   const next={...(canopy?{...canopyDefaults,frame:initialFrame()}:cassetteDefaults),id:uid(),title:title+' '+(records.length+1)};
    if(persist([...records,next]))location.hash='#'+page+'/'+encodeURIComponent(next.id);
    else host.querySelector('[data-study-status]').textContent='Enregistrement impossible.';
   }
@@ -887,6 +1006,66 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  };
  host.onchange=async event=>{
   const target=event.target;
+  if(target.hasAttribute('data-roof-distribution')){update({frame:{...record.frame,roofDistribution:target.value}},true);return;}
+  if(target.hasAttribute('data-load-state')){loadState=target.value;render();return;}
+  if(target.hasAttribute('data-load-toggle')){
+   const group=target.closest('[data-load-overview]').querySelector('[data-load-layer="'+target.dataset.loadToggle+'"]');
+   if(group)group.style.display=target.checked?'':'none';
+   return;
+  }
+  if(target.hasAttribute('data-canopy-result')){
+   const key=target.dataset.canopyResult;
+   if(!target.validity.valid)return;
+   resultView[key]=target.type==='checkbox'?target.checked:target.value;
+   render();return;
+  }
+  if(target.hasAttribute('data-frame-rotation')){frameAngle=Number(target.value);render();return;}
+  const jointField=target.closest('[data-joint]');
+  if(jointField&&(target.hasAttribute('data-joint-basis')||target.hasAttribute('data-joint-dof'))){
+   const [crossId,purlinId]=jointField.dataset.joint.split('|'),frame=structuredClone(record.frame);
+   const cross=frame.rows.find(b=>b.id===crossId);
+   const joints=cross.joints??={},j=joints[purlinId]??={basis:'global',locked:Array(6).fill(true)};
+   if(target.hasAttribute('data-joint-basis')){
+    if((j.basis==='purlin')!==(target.value==='purlin'))for(const i of [0,3])[j.locked[i],j.locked[i+1]]=[j.locked[i+1],j.locked[i]];
+    j.basis=target.value;
+   }else j.locked[Number(target.dataset.jointDof)]=target.checked;
+   camera.focusJoint=jointField.dataset.joint;update({frame},true);return;
+  }
+  if(target.hasAttribute('data-brace-dof')||target.dataset.frameField==='jointBasis'){
+   const frame=structuredClone(record.frame),row=frame.rows.find(r=>r.id===frameSelected)||frame.rows[0];
+   const j=row.connection??={basis:'global',locked:Array(6).fill(true)};
+   if(target.dataset.frameField==='jointBasis'){
+    if(j.basis!==target.value&&frame.rows.find(p=>p.id===row.parent)?.kind==='purlin')
+     for(const i of [0,3])[j.locked[i],j.locked[i+1]]=[j.locked[i+1],j.locked[i]];
+    j.basis=target.value;
+   }else j.locked[Number(target.dataset.braceDof)]=target.checked;
+   update({frame},true);return;
+  }
+  if(target.dataset.frameProperty){
+   const frame=structuredClone(record.frame),row=frame.rows.find(r=>r.id===frameSelected)||frame.rows[0];
+   if(!target.validity.valid)return;
+   row.properties={...row.properties};
+   if(target.value==='')delete row.properties[target.dataset.frameProperty];
+   else row.properties[target.dataset.frameProperty]=target.type==='number'?target.valueAsNumber:target.value;
+   update({frame},true);return;
+  }
+  if(target.dataset.frameField){
+   const key=target.dataset.frameField;
+   if(key==='selected'){frameSelected=target.value;render();return;}
+   const frame=structuredClone(record.frame),row=frame.rows.find(r=>r.id===frameSelected)||frame.rows[0];
+   if(['profile','parent','face','anchor','position','from','to','intersection'].includes(key)){
+    if(key==='parent')changeCarrier(frame,row,target.value);else row[key]=target.value;
+    if(key==='profile')delete row.properties;
+    if(key==='position'&&row.position==='between'){
+     const axes=frame.rows.filter(r=>r.kind==='purlin').sort((a,b)=>a.x-b.x);
+     if(axes.length<2){host.querySelector('[data-study-status]').textContent='Ajoute deux pannes pour choisir leurs axes.';target.value=record.frame.rows.find(r=>r.id===row.id).position||'axis';return;}
+     row.from=axes[0].id;row.to=axes.at(-1).id;
+    }
+    if(key==='position'&&row.position!=='between'){delete row.from;delete row.to;}
+   }
+   else try{setDimension(frame,row,key,target.valueAsNumber);}catch(e){host.querySelector('[data-study-status]').textContent=e.message;return;}
+   update({frame},true);return;
+  }
   if(target.hasAttribute('data-study-files')){
    const files=[...target.files],existing=record.files??[];
    const bytes=[...files,...existing].reduce((sum,file)=>sum+file.size,0);

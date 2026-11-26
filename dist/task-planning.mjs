@@ -1,3 +1,4 @@
+import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {planningEntries,planningGantt,planningProgress,schedulePlanning} from './task-planning-charts.mjs';
 import {esc} from './facade-report.mjs';
 
@@ -125,7 +126,7 @@ export function mountTaskPlanning(host,project,save,uid){
   host.innerHTML='<div class="admin-dashboard task-planning"><section class="panel"><h2>Vue d’ensemble du projet</h2><div data-planning-summary>'+summary()+'</div></section>'+
    '<div class="planning-layout"><aside class="panel"><h2>Zones et sous-dossiers</h2><nav aria-label="Zones du projet">'+zones.map(item=>
     '<div class="planning-zone">'+button('select-zone',zoneLabel(item),'data-zone="'+esc(item.id)+'"'+(zoneId===item.id&&!folderId?' aria-current="true"':''))+
-    folderLinks(item,item.folders)+
+    revisionSlot(item.id)+folderLinks(item,item.folders)+
     '</div>').join('')+'</nav>'+button('add-zone','Nouvelle zone','class="primary"')+'</aside>'+
     '<section class="panel">'+(record?'<div class="row between"><h2>'+esc(folder?zoneLabel(zone)+' / '+folder.name:zoneLabel(zone))+'</h2>'+
      button(folder?'remove-folder':'remove-zone',folder?'Supprimer le sous-dossier':'Supprimer la zone')+'</div>'+
@@ -136,6 +137,7 @@ export function mountTaskPlanning(host,project,save,uid){
      '<h3>Tâches du dossier</h3><div class="row">'+button('add-task','Nouvelle ligne de tâche','class="primary"')+
      button('add-workflow','Ajouter les tâches types')+'</div><p class="muted">Dans « Après », choisis une tâche précédente. La suivante démarre à la date de fin de la tâche précédente et garde sa durée.</p>'+taskRows(record):
      '<p>Crée une zone pour commencer le suivi.</p>')+'<p data-planning-status role="status">'+esc(notice)+'</p></section></div><div class="planning-charts" data-planning-charts>'+charts()+'</div><div data-planning-gantt>'+gantt()+'</div></div>';
+  bindRecordRevisions(host,()=>zones,persist,render);
  }
  const newTask=name=>({id:uid(),name,owner:'',start:'',due:'',progress:0});
  host.onclick=event=>{

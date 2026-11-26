@@ -219,6 +219,8 @@ export function mountSandwich(host,project,availableActions=[],translate=value=>
    (rows.length?table(['Profil Montana','U (W/m²K)','Charge tabulée du cas déterminant (kN/m²)','EAL min. (mm)','ZAL min. (mm)','Charge / valeur tabulée','Résultat','Source'],rows.map(r=>r.cells),rows.map(r=>r.rowClass)):'<p>'+tr('Aucune référence de ce parement.')+'</p>');
  }
  function render(){
+  const back=host.ownerDocument.querySelector("[data-sandwich-back]");
+  if(back){back.hidden=!data;back.onclick=()=>{data=null;render();};}
   if(!data){
    host.innerHTML='<section class="panel"><div class="row between"><h2>'+tr('Zones en panneaux sandwich')+'</h2>'+
     '<button type="button" class="primary" data-s-action="new-zone">'+tr('Nouvelle zone en panneaux sandwich')+'</button></div>'+

@@ -49,9 +49,9 @@ export function mountProfileDesigner(host,folded,previous,unit='mm'){
   const reference=materialReference(grade.value,selected,product.value);
   const fy=reference?(reference.valid?reference.fy:null):Number(grade.value.slice(1));
   return {selected,reference,record:{kind:folded?'Tôle pliée':'Standard',material:material.label,grade:grade.value,productForm:product.value,E:material.E,rho:material.rho,nu:material.nu,fy,
-   area:selected.A*100,iy:selected.Iy*1e4,iz:selected.Iz*1e4,iyz:(selected.Iyz??0)*1e4,wy:selected.Wy*1e3,wz:selected.Wz*1e3,mass:selected.A*material.rho/1e4,
+   ...(selected.K>0?{j:selected.K*1e4}:{}),area:selected.A*100,iy:selected.Iy*1e4,iz:selected.Iz*1e4,iyz:(selected.Iyz??0)*1e4,wy:selected.Wy*1e3,wz:selected.Wz*1e3,mass:selected.family==='RND'&&material.rho===7850?selected.mass:selected.A*material.rho/1e4,
    sectionName:folded?selected.name:get('catalogSection').value,catalogSection:folded?null:get('catalogSection').value,fold:folded?selected.fold:null,
-   source:folded?'Atelier poutres v10 · modèle de tôle pliée':'Catalogue C5 SZS 2007 · Atelier poutres v10'}};
+   source:folded?'Atelier poutres v10 · modèle de tôle pliée':selected.family==='RND'?'SZS C5 2007 · RND · p. 48':'Catalogue C5 SZS 2007 · Atelier poutres v10'}};
  }
  function update(){
   if(folded){const ret=get('foldC');ret.parentElement.hidden=['L','U'].includes(get('foldType').value);ret.disabled=ret.parentElement.hidden;}

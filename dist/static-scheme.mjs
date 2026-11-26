@@ -3,7 +3,7 @@ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
 const path=(d,color,width=1)=>'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+width+'"/>';
 const text=(x,y,label,anchor='start')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'">'+escape(label)+'</text>';
 
-export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false}){
+export function staticScheme({length,stations,loads,formatLength,loadsOnMember=false,memberColor='#253b48'}){
  if(!(length>0))return '';
  const left=245,right=690,rowHeight=30;
  const topLoads=loadsOnMember?loads.filter(load=>load.sign<0).length:0;
@@ -21,7 +21,7 @@ export function staticScheme({length,stations,loads,formatLength,loadsOnMember=f
   return last-first<90?text((first+last)/2,y,formatLength(a)+' → '+formatLength(b),'middle'):
    text(first,y,formatLength(a),'middle')+text(last,y,formatLength(b),'middle');
  };
- let content=path('M'+left+' '+axisY+'H'+right,'#253b48',3);
+ let content=path('M'+left+' '+axisY+'H'+right,memberColor,3);
  if(loadsOnMember){
   const lanes=[0,0], palette=['#096b80','#875012','#a32d43'];
   for(const load of loads){

@@ -882,7 +882,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
  body.transport-integrated #tscroller{flex:none;max-width:100%;min-width:0;overflow-x:auto}
  body.transport-integrated #tfigcard:not(.zoom){position:relative;overflow:visible;max-height:none}
  body.transport-integrated #tfigcard:not(.zoom) svg{max-height:340px}
- [hidden]{display:none!important}#sottas-lift-radii input{width:7rem}#sottas-lift-radii .row{flex-wrap:wrap;margin:.4rem 0}html:has(body.transport-integrated),body.transport-integrated{overflow:hidden}.logistics-embedded .wrap{max-width:none;width:100%}</style><style>.logistics-embedded:not(.logistics-review) .wrap > .logistics-review-card{display:none}.logistics-review .wrap > :not(.logistics-review-card){display:none}.logistics-review-card{margin:0}</style><script type="module">if(window===window.top)import("../field-help.mjs?v=aide-contextuelle-2");</script></head>
+ [hidden]{display:none!important}#sottas-lift-radii input{width:7rem}#sottas-lift-radii .row{flex-wrap:wrap;margin:.4rem 0}html:has(body.transport-integrated),body.transport-integrated{overflow:hidden}.logistics-embedded .wrap{max-width:none;width:100%}</style><style>.logistics-embedded:not(.logistics-review) .wrap > .logistics-review-card{display:none}.logistics-review .wrap > :not(.logistics-review-card){display:none}.logistics-review-card{margin:0}</style><script type="module">if(window===window.top)import("../field-help.mjs?v=aide-contextuelle-2");</script><script type="module">if(window===window.top)import("../report-workflow.mjs").then(m=>m.installWorkflow(document.body))</script></head>
 <body>
 <div class="wrap">
 <div class="toprow"><h1 id="ptitle">Calculateur de grue</h1><nav class="tabs"><button data-t="grue" class="on">Levage · grues</button><button data-t="transport">Transport</button></nav><button id="brep" class="btn ghost sm" style="margin-left:auto" title="Rapport imprimable de l'onglet affiché">📄 Rapport</button></div>
@@ -3251,6 +3251,7 @@ implementationReview.className='card logistics-review-card';
 implementationReview.innerHTML='<h2>Contrôle de plausibilité</h2><label class="chk"><input type="checkbox"> J’ai vérifié les données, les hypothèses et les résultats par un contrôle indépendant.</label><p><button class="btn" type="button" id="sottas-print-report" hidden>Imprimer le rapport technique</button></p>';
 document.querySelector('.wrap').append(implementationReview);
 const implementationCheck=implementationReview.querySelector('input');
+implementationCheck.dataset.doubleContext=JSON.stringify([scope,location.pathname,implementationParams.get('module')]);
 function syncImplementationReview(){
  for(const id of ['sottas-print-report','rprint','rdl'])if($(id))$(id).hidden=!implementationCheck.checked;
 }

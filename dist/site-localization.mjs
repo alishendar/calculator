@@ -1,3 +1,4 @@
+import {installWorkflow} from './report-workflow.mjs';
 import {currentLanguage,preferredReportLanguage,loadInterfaceLanguage,localizeTool} from './tool-manuals.mjs';
 
 // Editors can render in the main document, a shadow tree or a same-origin frame.
@@ -6,7 +7,7 @@ const active=new Map();
 const frames=new WeakMap();
 function watch(root){
  if(!root||active.has(root))return;
- const stop=localizeTool(root);
+ const stop=localizeTool(root),stopWorkflow=installWorkflow(root);
  const discover=node=>{
   if(node.nodeType!==1&&node.nodeType!==11)return;
   for(const el of [node,...node.querySelectorAll('iframe,sottas-cut-drawing,#metre-new')]){
@@ -27,7 +28,7 @@ function watch(root){
    }
   }
  });
- active.set(root,()=>{stop();observer.disconnect();});
+ active.set(root,()=>{stopWorkflow?.();stop();observer.disconnect();});
  observer.observe(root,{childList:true,subtree:true});discover(root);
 }
 document.addEventListener('sottas-editor-mounted',event=>watch(event.target.shadowRoot));

@@ -1,3 +1,5 @@
+import {revisionSlot,bindRecordRevisions,bindCalculationVersions} from './calculation-versions.mjs';
+import {participantRows} from './meeting-participants.mjs';
 import {esc,printReport,table} from './facade-report.mjs';
 
 const labels={approbations:'Suivi des approbations','pv-seances':'PV de séance',taches:'Mes tâches','documents-manquants':'Documents manquants'};
@@ -99,13 +101,43 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   for(const person of project.administration?.meetingParticipants??[])remember(typeof person==='string'?{name:person}:person);
   const attendance=new Map(participantsOf(record).map(person=>[nameKey(person.name),person]));
   for(const person of attendance.values())remember(person);
-  const points=record.points??(record.notes?.trim()?[{id:uid(),title:'Échanges et décisions',notes:record.notes}]:[]);
+  const points=sourcePoints(record);
   const people=[...roster].map(([key,person])=>({...person,present:attendance.get(key)?.present??false}));
   return {...record,attendance:people.length?people:[{name:'',present:true}],
    points:points.length?points:[{id:uid(),title:'',notes:'',task:false}]};
  }
  const blocksOf=point=>point.blocks??[{text:point.notes??''}];
  const imageSource=file=>/^data:image\/(png|jpeg|webp|gif|bmp);base64,[a-z0-9+/=]+$/i.test(file?.data??'')?file.data:'';
+ function sourcePoints(pv){
+  return pv.points??(pv.notes?.trim()?[{id:'legacy-notes',title:'Échanges et décisions',notes:pv.notes}]:[]);
+ }
+ function referenceLabel(ref){
+  return [ref.date,ref.meeting,'Point '+ref.number+' · '+ref.title].filter(Boolean).join(' — ');
+ }
+ function referenceContent(ref){
+  return '<p style="white-space:pre-wrap">'+esc(ref.text)+'</p>'+
+   (ref.files?.length?'<ul>'+ref.files.map(name=>'<li>'+esc(name)+'</li>').join('')+'</ul>':'');
+ }
+ function pointReferences(point,index){
+  const refs=point.references??[];
+  const options=list.filter(pv=>pv.id!==selected.id).map(pv=>{
+   const choices=sourcePoints(pv).map((source,i)=>{
+    if(!source.id||refs.some(r=>r.pvId===pv.id&&r.pointId===source.id))return '';
+    return '<option value="'+esc(JSON.stringify([pv.id,source.id]))+'">'+esc('Point '+(i+1)+' · '+source.title)+'</option>';
+   }).join('');
+   return choices?'<optgroup label="'+esc([pv.date,pv.title].filter(Boolean).join(' · '))+'">'+choices+'</optgroup>':'';
+  }).join('');
+  if(!refs.length&&!options)return '';
+  return '<section class="admin-point-refs" data-point-refs="'+index+'"><h4>Points annexés</h4>'+
+   refs.map((ref,i)=>{
+    const source=list.find(pv=>pv.id===ref.pvId);
+    const exists=source&&sourcePoints(source).some(pt=>pt.id===ref.pointId);
+    const link='#pv-seances/'+encodeURIComponent(ref.pvId)+'/'+encodeURIComponent(ref.pointId);
+    return '<details><summary>'+esc(referenceLabel(ref))+'</summary>'+referenceContent(ref)+
+     (exists?'<a target="_blank" rel="noopener" href="'+esc(link)+'">Ouvrir le point source</a> ':'')+
+     '<button type="button" data-remove-reference="'+i+'">Retirer cette référence</button></details>';
+   }).join('')+(options?'<div class="row"><label class="field">Point d’un autre PV<select data-reference-choice><option value="">Choisir un point</option>'+options+'</select></label><button type="button" data-add-reference>Annexer le point</button></div>':'')+'</section>';
+ }
  function pointBlocks(point,index){
   return '<div data-point-blocks="'+index+'">'+blocksOf(point).map((block,position)=>{
    const field='point-block-'+index+'-'+position;
@@ -120,15 +152,10 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
  function meetingFields(){
   return '<fieldset class="admin-wide admin-meeting"><legend>Participants du projet</legend>'+
    '<p class="muted">Coche les personnes présentes. Les coordonnées des participants sont réutilisables dans le prochain PV du projet.</p>'+
-   selected.attendance.map((person,index)=>'<div class="admin-participant">'+
-    '<label class="field">Participant '+(index+1)+'<input name="participant-'+index+'" value="' +esc(person.name)+'"></label>'+
-    '<label class="field">Entreprise<input name="company-'+index+'" value="'+esc(person.company)+'"></label>'+
-    '<label class="field">Métier / fonction<input name="trade-'+index+'" value="'+esc(person.trade)+'"></label>'+
-    '<label class="row admin-presence"><input type="checkbox" name="present-'+index+'"'+
-    (person.present?' checked':'')+'> Présent</label></div>').join('')+
+   participantRows(selected.attendance)+
    '<button type="button" data-add-participant>Ajouter un participant</button></fieldset>'+
    '<fieldset class="admin-wide admin-meeting"><legend>Échanges et décisions</legend>'+
-   selected.points.map((point,index)=>'<section class="admin-meeting-point"><div class="row between">'+
+   selected.points.map((point,index)=>'<section class="admin-meeting-point" data-meeting-point="'+esc(point.id)+'"><div class="row between">'+
     '<label class="row"><input type="checkbox" data-point-task name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter aux tâches</label>'+
     '<label class="row"><input type="checkbox" name="point-missing-'+index+'"'+(point.missing?' checked':'')+'> Ajouter aux documents manquants</label>'+
     '<button type="button" data-remove-point="'+index+'">Retirer le point</button></div>'+
@@ -136,7 +163,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     '<div class="admin-task-parameters form-grid" data-point-task-fields'+(point.task?'':' hidden')+'>'+
     '<label class="field">Échéance<input type="date" name="point-due-'+index+'" value="'+esc(point.due)+'"></label>'+
     '<label class="field">Responsable<input name="point-owner-'+index+'" value="'+esc(point.owner)+'"></label></div>'+
-    '<p class="muted">Colle une capture dans le texte pour l’insérer à cet endroit.</p>'+pointBlocks(point,index)+'</section>').join('')+
+    '<p class="muted">Colle une capture dans le texte pour l’insérer à cet endroit.</p>'+pointBlocks(point,index)+pointReferences(point,index)+'</section>').join('')+
    '<button type="button" data-add-point>Ajouter un point</button>'+
    '<p class="muted">Les points cochés sont ajoutés à Mes tâches à l’enregistrement. Les tâches déjà créées restent accessibles depuis Mes tâches.</p></fieldset>';
  }
@@ -185,6 +212,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   const sourcePoint=page==='taches'&&selected.pvPointId
    ?project.administration?.['pv-seances']?.find(pv=>pv.id===selected.pvId)?.points?.find(point=>point.id===selected.pvPointId)
    :null;
+  const visitPhoto=selected.visitPhotoId&&project.administration?.visits?.find(v=>v.id===selected.visitId)?.photos?.find(photo=>photo.id===selected.visitPhotoId);
   const pvComment=selected.pvComment??sourcePoint?.notes;
   const copiedNotes=sourcePoint&&selected.pvComment==null&&selected.notes===pvComment;
   return '<section class="panel"><h2>'+esc(selected.id?'Modifier la fiche':'Nouvelle fiche')+'</h2><form data-admin-editor>'+
@@ -212,6 +240,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    (page==='taches'?'<label class="row"><input type="checkbox" name="done" '+(selected.done?'checked':'')+'> Terminée</label>'+
     '<div class="admin-wide"><label class="field">Joindre des fichiers à la demande<input type="file" multiple name="taskAttachments"></label>'+
     attachments(selected.attachments)+'<p class="muted">2 Mo au total par tâche.</p>'+
+    (selected.visitId?'<a href="#controle-chantier/'+encodeURIComponent(selected.visitId)+(visitPhoto?'/'+encodeURIComponent(visitPhoto.id):'')+'">'+(visitPhoto?'Ouvrir la photo de la visite':'Ouvrir la visite de chantier')+'</a>':'')+
     (selected.missingDocumentId?'<a href="#documents-manquants/'+encodeURIComponent(selected.missingDocumentId)+'">Ouvrir le document à relancer</a>':'')+'</div>':'')+
    '</div><div class="row"><button class="primary">Enregistrer</button><button type="button" data-close-admin>Fermer</button>'+
    (selected.id?'<button type="button" data-delete-admin>Supprimer</button>':'')+'</div></form>'+
@@ -220,7 +249,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     readTasks().filter(task=>task.pvId===selected.id).map(task=>'<p>'+esc(task.title)+' · '+esc(status('taches',task))+' · <a href="#taches/'+encodeURIComponent(task.id)+'">Ouvrir la tâche</a></p>').join('')+
     '<form data-pv-task><div class="form-grid"><label class="field">Action à suivre<input name="title" required></label>'+
     '<label class="field">Responsable<input name="owner"></label><label class="field">Échéance<input type="date" name="due"></label></div>'+
-    '<div class="row"><button>Ajouter à la liste de tâches</button><button type="button" data-print-pv>Imprimer le PV</button></div></form>':'')+
+    '<div class="row"><button>Ajouter à la liste de tâches</button><button type="button" class="primary" data-print-pv>Imprimer le PV</button></div></form>':'')+
    '<p role="status" data-admin-message></p></section>';
  }
  const columnSets={
@@ -265,7 +294,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
      return cell(entry);
     }).join('')+cell('<div class="row">'+
      (page==='taches'?'<label><input type="checkbox" data-complete="'+index+'" '+(row.done?'checked':'')+'> Terminée</label>':'')+
-     '<button data-edit="'+index+'">Ouvrir</button>'+
+     '<button data-edit="'+index+'">Ouvrir</button>'+(!all?revisionSlot(row.id):'<div data-project-task-revisions="'+esc(row.projectId)+'" data-task-id="'+esc(row.id)+'"></div>')+
      (link?(row.projectId===project?.id?'<a href="'+esc(link)+'">Calcul</a>':'<button data-calculation="'+index+'">Calcul</button>'):'')+'</div>')+'</tr>';
    }).join('')+'</tbody></table></div>':'<p>Aucune fiche pour cette sélection.</p>');
  }
@@ -292,6 +321,20 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    return direction*first.localeCompare(second,'fr',{numeric:true});
   });
   host.querySelector('[data-admin-list]').innerHTML=listing();
+  bindRecordRevisions(host,()=>list,next=>{
+   const revised=next.find(row=>!list.includes(row));
+   if(!persist(next))return false;
+   if(selected?.id===revised.id)selected=page==='pv-seances'?openMeeting(revised):revised;
+   return true;
+  },render);
+  for(const container of host.querySelectorAll('[data-project-task-revisions]')){
+   const projectId=container.dataset.projectTaskRevisions,id=container.dataset.taskId;
+   const tasks=()=>otherProjects().find(p=>p.id===projectId)?.administration?.taches??[];
+   bindCalculationVersions(host,{container,read:()=>tasks().find(row=>row.id===id),write:next=>{
+    const rows=tasks().map(task=>task.id===id?next:task);
+    return project?.id===projectId?persist(rows):workspace.saveTasks(projectId,rows);
+   },refresh:render});
+  }
  }
  const message=text=>{
   const target=host.querySelector('[data-admin-message]')??host.querySelector('[data-list-message]');
@@ -308,7 +351,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    for(const {key} of definitions[page])record[key]=fields.get(key).trim();
    if(!record.title)return message('Saisir un titre.');
    if(page==='pv-seances'){
-    if(record.points.some(point=>!point.title&&(point.notes||point.task||point.missing||point.blocks.some(block=>block.file))))return message('Donne un titre à chaque point renseigné.');
+    if(record.points.some(point=>!point.title&&(point.notes||point.references?.length||point.task||point.missing||point.blocks.some(block=>block.file))))return message('Donne un titre à chaque point renseigné.');
     record.points=record.points.filter(point=>point.title);
     record.attendance=record.attendance.filter(person=>person.name);
     const names=record.attendance.map(person=>nameKey(person.name));
@@ -473,6 +516,25 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    dates.lastElementChild.querySelector('input').focus();
    return;
   }
+  const refPanel=el.closest('[data-point-refs]');
+  if(refPanel){
+   const index=Number(refPanel.dataset.pointRefs);
+   selected=captureMeeting(new FormData(el.form));
+   const point=selected.points[index],refs=[...(point.references??[])];
+   if(el.hasAttribute('data-add-reference')){
+    const choice=refPanel.querySelector('[data-reference-choice]');
+    if(!choice.value){choice.focus();return;}
+    const [pvId,pointId]=JSON.parse(choice.value),pv=list.find(row=>row.id===pvId&&row.id!==selected.id);
+    const items=pv?sourcePoints(pv):[],n=items.findIndex(row=>row.id===pointId);
+    if(n<0||refs.some(ref=>ref.pvId===pvId&&ref.pointId===pointId))return;
+    const source=items[n],blocks=blocksOf(source);
+    refs.push({pvId,pointId,number:n+1,meeting:pv.title,date:pv.date,title:source.title,
+     text:blocks.filter(b=>!b.file).map(b=>b.text).join('\n\n'),
+     files:blocks.filter(b=>b.file).map(b=>[b.file.name,b.caption].filter(Boolean).join(' · '))});
+   }else if(el.hasAttribute('data-remove-reference'))refs.splice(Number(el.dataset.removeReference),1);
+   else return;
+   point.references=refs;render();return;
+  }
   const group=el.closest('[data-point-blocks]');
   if(group){
    if(el.hasAttribute('data-remove-block')){
@@ -545,7 +607,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     const src=imageSource(block.file);
     return '<figure style="break-inside:avoid">'+(src?'<img style="max-width:100%;max-height:180mm" src="'+src+'" alt="'+esc(block.file.name)+'">':'')+
      '<figcaption>Annexe · '+esc(block.file.name)+(block.caption?' · '+esc(block.caption):'')+'</figcaption></figure>';
-   }).join('')+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
+   }).join('')+(point.references??[]).map(ref=>'<aside><h4>Point annexé · '+esc(referenceLabel(ref))+'</h4>'+referenceContent(ref)+'</aside>').join('')+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
    printReport(project,'PV · '+selected.title,'<p>'+esc(selected.date)+'</p><h2>Participants</h2>'+people+
     '<h2>Échanges et décisions</h2>'+points+'<h2>Actions</h2><ul>'+
     tasks.map(task=>'<li>'+esc([task.title,task.owner,task.due,status('taches',task)].filter(Boolean).join(' · '))+'</li>').join('')+'</ul>');
@@ -554,4 +616,9 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
  if(!all)selected=list.find(row=>encodeURIComponent(row.id)===location.hash.split('/')[1])??null;
  if(page==='pv-seances'&&selected)selected=openMeeting(selected);
  render();
+ if(page==='pv-seances'&&selected){
+  const target=location.hash.split('/')[2];
+  const section=[...host.querySelectorAll('[data-meeting-point]')].find(el=>encodeURIComponent(el.dataset.meetingPoint)===target);
+  if(section){section.scrollIntoView({block:'start'});section.querySelector('input[name^="point-title-"]')?.focus({preventScroll:true});}
+ }
 }

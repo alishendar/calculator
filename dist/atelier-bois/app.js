@@ -379,6 +379,7 @@ for(const id of Object.values(pages)){
  const form=$(id),review=document.createElement("section");
  review.className="panel wood-report-review";
  review.innerHTML='<h2>Contrôle de plausibilité</h2><label class="report-review"><input type="checkbox" data-report-review> J’ai vérifié les données, les hypothèses et les résultats par un contrôle de plausibilité indépendant.</label><button type="button" hidden>Imprimer le rapport technique</button>';
+ review.querySelector("input").dataset.doubleContext=JSON.stringify([location.search,"bois",id]);
  form.closest(".layout").after(review);
  const checkbox=review.querySelector("input"),print=review.querySelector("button");
  const studyKey='sottas-wood-v1-'+id,versionKey=studyKey+':versions';

@@ -1,5 +1,5 @@
 const guides={
- accueil:['SOTTAS – Statique',
+ accueil:['SOTTAS Engineering',
   [['Préparer une affaire','Crée ou sélectionne le projet actif. Renseigne son identification et règle les unités avant de créer les éléments. Les outils reprennent le projet actif et, selon la page, l’élément sélectionné.'],
    ['Organiser une étude','Définis d’abord les actions et la géométrie. Affecte les profilés et remplissages depuis le catalogue du projet. Ouvre ensuite le calcul correspondant au type d’élément.'],
    ['Retrouver et transmettre','Retrouve les calculs attestés sur l’accueil. Ajoute les annexes dans l’outil concerné, puis ouvre la dernière étape de contrôle de plausibilité pour imprimer le rapport.']],

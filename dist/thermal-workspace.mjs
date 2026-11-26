@@ -436,7 +436,7 @@ export function mountThermal(host,project){
   if(tab===4)content=results(g);
   if(tab===6)content=plausibilityMarkup(validationContext())+(validationFor(validationContext())?reportButtons('data-thermal-print'):'');
   if(tab===5)content='<div data-thermal-annex></div>';
-  host.innerHTML='<p><a href="#physique-batiment">Tous les éléments</a> · <strong>'+esc(title(element))+'</strong></p>'+
+  host.innerHTML='<p><strong>'+esc(title(element))+'</strong></p>'+
    '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
     '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+name+'</button>').join('')+
    '</nav><section class="panel">'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';

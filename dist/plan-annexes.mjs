@@ -31,6 +31,12 @@ async function storage(mode,operation){
 }
 export const readAnnexes=(project,id)=>storage('readonly',store=>store.index('scope').getAll(scope(project,id)))
  .then(records=>records.sort((a,b)=>a.added-b.added));
+export async function copyAnnexes(project,from,to){
+ const records=await readAnnexes(project,from);
+ if(records.length)await storage('readwrite',store=>{
+  for(const record of records)store.add({...record,id:crypto.randomUUID(),scope:scope(project,to)});
+ });
+}
 const dataURL=file=>new Promise((resolve,reject)=>{
  const reader=new FileReader();
  reader.onload=()=>resolve(reader.result);
@@ -84,6 +90,21 @@ export async function annexRecordsMarkup(records,{heading='Annexe'}={}){
  return output;
 }
 
+export async function addAnnexFiles(project,id,files){
+   const batch=[];
+   for(const file of files){
+    let pages=null;
+    if(isPDF(file)){
+     const {pdf,close}=await openPDF(file);
+     try{pages=pdf.numPages;}finally{await close();}
+    }else if(types.includes(file.type)){
+     const bitmap=await createImageBitmap(file);bitmap.close();
+    }else throw Error('Format non pris en charge pour '+file.name+'.');
+    batch.push({id:crypto.randomUUID(),scope:scope(project,id),added:Date.now(),file,pages,annotation:'',comment:''});
+   }
+   await storage('readwrite',store=>{for(const record of batch)store.put(record);});
+ return batch;
+}
 export async function mountAnnexes(host,project,id,{heading='Plans et annexes',paste=false}={}){
  let records=await readAnnexes(project,id),busy=false;
  const pages=new Map();
@@ -144,18 +165,7 @@ export async function mountAnnexes(host,project,id,{heading='Plans et annexes',p
   if(busy)return;
   busy=true;message('Lecture des annexes…');
   try{
-   const batch=[];
-   for(const file of files){
-    let pages=null;
-    if(isPDF(file)){
-     const {pdf,close}=await openPDF(file);
-     try{pages=pdf.numPages;}finally{await close();}
-    }else if(types.includes(file.type)){
-     const bitmap=await createImageBitmap(file);bitmap.close();
-    }else throw Error('Format non pris en charge pour '+file.name+'.');
-    batch.push({id:crypto.randomUUID(),scope:scope(project,id),added:Date.now(),file,pages,annotation:'',comment:''});
-   }
-   await storage('readwrite',store=>{for(const record of batch)store.put(record);});
+   const batch=await addAnnexFiles(project,id,files);
    records.push(...batch);
    if(host.isConnected){render();message('Annexes enregistrées.');}
   }catch(error){if(host.isConnected){render();message('Import interrompu. '+error.message);}}

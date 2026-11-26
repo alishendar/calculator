@@ -13,7 +13,7 @@ export const materialForms={
  '6060T66':[['EP','Profilé extrudé EP'],['ET','Tube extrudé ET'],['ERB','Barre / rond extrudé ER/B']],
  '6082T6':[['T6','Tôle T6 / T651 · ≤12,5 mm'],['T651','Plaque T651 · 12,5 à 100 mm']]
 };
-export function thickness(p){return p.shape==='I'?Math.max(p.tw,p.tf):p.shape==='RECT'?Math.min(p.h,p.b):p.t;}
+export function thickness(p){return p.shape==='ROUND'?p.b:p.shape==='I'?Math.max(p.tw,p.tf):p.shape==='RECT'?Math.min(p.h,p.b):p.t;}
 export function materialReference(key,p,form){
  const t=thickness(p);let fy,fu,max=Infinity,min=0,extra='';
  if(key.startsWith('1.')){

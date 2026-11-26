@@ -83,7 +83,7 @@ const next=out.querySelector('[data-trailer="'+chosen+'"]');if(next)next.focus()
  const print=$('print'),label=document.createElement('label');
  label.innerHTML='<input type="checkbox"> Contrôle de plausibilité effectué';
  print.before(label);print.hidden=true;
- const review=label.querySelector('input');
+ const review=label.querySelector('input');review.dataset.doubleContext=JSON.stringify([location.href,print.closest('section')?.id,print.parentElement?.id]);
  review.onchange=()=>{print.hidden=!review.checked;};
  print.onclick=()=>{if(review.checked)window.print();};
 }
@@ -185,7 +185,7 @@ out.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>{active=Numbe
  const print=$('print'),label=document.createElement('label');
  label.innerHTML='<input type="checkbox"> Contrôle de plausibilité effectué';
  print.before(label);print.hidden=true;
- const review=label.querySelector('input');
+ const review=label.querySelector('input');review.dataset.doubleContext=JSON.stringify([location.href,print.closest('section')?.id,print.parentElement?.id]);
  review.onchange=()=>{print.hidden=!review.checked;};
  print.onclick=()=>{if(review.checked)window.print();};
 }

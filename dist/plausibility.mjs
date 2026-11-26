@@ -277,11 +277,12 @@ export const attestationText=attestationParagraphs.join(' ');
 export const attestationCheckbox=(checked=false)=>'<label class="attestation-check"><input required type="checkbox" name="review" '+(checked?'checked':'')+'>'+
  '<span>'+attestationParagraphs.map(text=>'<span>'+esc(text)+'</span>').join('')+'</span></label>';
 
-export function plausibilityMarkup(c){
+export function plausibilityMarkup(c,options={}){
  if(!c)return '<p>Termine le calcul avant de pouvoir l’attester.</p>';
- const saved=validationFor(c);
- return '<div class="attestation-card"><h2>Contrôle de plausibilité</h2><p class="attestation-object">'+esc(c.label)+'</p><form data-plausibility>'+
-  attestationCheckbox(Boolean(saved))+'<div class="attestation-actions"><button class="attestation-save" type="submit">Enregistrer l’attestation</button><p role="status">'+
+ const saved=options.saved??validationFor(c);
+ const requestContext=options.requestContext??JSON.stringify([c.project,c.tool,c.id,fingerprint([c.signature,c.context])]);
+ return '<div class="attestation-card"><h2>Contrôle de plausibilité</h2><p class="attestation-object">'+esc(c.label)+'</p><form data-plausibility data-double-context="'+esc(requestContext)+'">'+
+  attestationCheckbox(Boolean(saved))+'<div data-review-request data-workflow="control"><button type="button">Demander un double contrôle</button><small aria-live="polite"></small></div><div class="attestation-actions"><button class="attestation-save" type="submit">Enregistrer l’attestation</button><p role="status">'+
   (saved?'Attestation enregistrée.':'Enregistre l’attestation pour autoriser l’impression du rapport.')+'</p></div></form></div>';
 }
 const internalRecipients=['chef','rt','dessin'];

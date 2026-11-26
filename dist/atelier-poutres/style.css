@@ -96,3 +96,18 @@
 
 .beam-layout[data-active-pane=cases] [data-beam-pane]:not([data-beam-pane~=cases]){display:none}
 .beam-layout[data-active-pane=cases] .workspace{display:block}
+
+.beam-layout .heading{justify-content:flex-end;margin:0 0 .75rem}
+
+[data-beam-association]:not(:empty){display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:.75rem 0 1rem}
+[data-beam-association] label{display:grid;gap:.3rem}
+[data-beam-association] button,.beam-combinations button{border:1px solid var(--line,#b8c7cc);border-radius:4px;padding:.45rem .7rem;background:white;color:inherit}
+.beam-layout .beam-combinations{display:block;min-height:0;min-width:0;padding:clamp(14px,2vw,24px)}
+.beam-combinations .row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}
+.beam-combinations .report-table{max-width:100%;overflow:auto}
+.beam-combinations .facade-case-grid table{width:max-content;min-width:100%}
+.beam-combinations th{background:#f0f4f4}
+.beam-combinations td,.beam-combinations th{border-bottom:1px solid #d5dfe1}
+.beam-combinations .facade-sia-reference{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #d5dfe1}
+.beam-layout .two-cols.panel[data-beam-pane="cases"]{padding:1rem;min-width:0}
+@media(max-width:650px){.beam-layout .two-cols.panel[data-beam-pane="cases"]{grid-template-columns:minmax(0,1fr)}}

@@ -1,3 +1,4 @@
+import {revisionSlot,bindCalculationVersions} from './calculation-versions.mjs';
 import {logisticsTabs} from './logistics-tabs.mjs?v=camion';
 import {esc} from './facade-report.mjs';
 
@@ -16,8 +17,22 @@ export function mountImplementation(host,project,page,save){
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+ (transport?'Transports':'Levages')+' du projet</h2>'+
    '<button type="button" class="primary" data-implementation-new>Nouveau '+noun+'</button></div>'+
    (records.length?'<ul class="list">'+records.map(r=>'<li class="row between"><strong>'+esc([r.number,r.name].filter(Boolean).join(' · '))+
-    '</strong><a href="'+url+'/'+encodeURIComponent(r.id)+'">Ouvrir</a></li>').join('')+'</ul>':
-    '<p>Aucun '+noun+' enregistré.</p>')+'</section>';
+    '</strong><a href="'+url+'/'+encodeURIComponent(r.id)+'">Ouvrir</a>'+revisionSlot(r.id)+'</li>').join('')+'</ul>':
+    '<p>Aucun '+noun+' enregistré.</p>')+'<p role="status"></p></section>';
+  for(const container of host.querySelectorAll('[data-record-revisions]')){
+   const record=records.find(r=>r.id===container.dataset.recordRevisions);
+   const suffix=':'+JSON.stringify([project.id,record.id]);
+   const keys=['sottas-implementation-inputs',...(transport?['grue-transport-adresses-v1']:[])].map(key=>key+suffix);
+   const snapshot={...record,localSettings:keys.map(key=>localStorage.getItem(key))};
+   bindCalculationVersions(host,{container,read:()=>snapshot,refresh:()=>window.dispatchEvent(new Event('hashchange')),write:next=>{
+    const {localSettings,...updated}=next;
+    const writeSettings=values=>keys.forEach((key,i)=>values[i]==null?localStorage.removeItem(key):localStorage.setItem(key,values[i]));
+    try{
+     writeSettings(localSettings);
+     if(!save(records.map(r=>r.id===record.id?updated:r)))throw Error('Impossible d’enregistrer la version.');
+    }catch(error){writeSettings(snapshot.localSettings);throw error;}
+   }});
+  }
   host.querySelector('[data-implementation-new]').onclick=()=>{location.hash=url+'/nouveau';};
   return;
  }
@@ -98,7 +113,7 @@ export function mountImplementation(host,project,page,save){
 }
 
 function transportSheet(host,url){
- host.innerHTML='<a href="'+url+'">Tous les transports</a><div data-transport-sheet></div>';
+ host.innerHTML='<div data-transport-sheet></div>';
  return {content:host.querySelector('[data-transport-sheet]'),start(){}};
 }
 

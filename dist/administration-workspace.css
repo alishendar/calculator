@@ -94,13 +94,14 @@
 
 .admin-pv-comment { padding:12px; border:1px solid var(--line); background:#f4f6f8; min-width:0; }
 .admin-pv-comment p { white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0 0; }
-@media (min-width:740px) {
- .admin-meeting-point { grid-template-columns:minmax(0,1fr) minmax(145px,230px); align-items:start; }
- .admin-meeting-point > .row, .admin-meeting-point > .field:has(textarea) { grid-column:1 / -1; }
-}
+.admin-meeting-point { grid-template-columns:minmax(0,1fr); }
+.admin-meeting-point [data-point-blocks], .admin-meeting-point [data-point-text] { width:100%; min-width:0; box-sizing:border-box; }
+.admin-meeting-point input[type=checkbox], .admin-participant .admin-presence input { width:auto; }
+.admin-point-refs { border-top:1px solid var(--line); padding-top:.6rem; }
+.admin-point-refs h4 { margin:0 0 .4rem; }
+.admin-point-refs select { max-width:100%; }
+.admin-point-refs details { margin:.5rem 0; overflow-wrap:anywhere; }
 
-.admin-meeting-point > .field, .admin-task-parameters { grid-column:1 / -1; }
-.admin-meeting-point [data-point-task], .admin-participant .admin-presence input { width:auto; }
 .admin-participant { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto; }
 .admin-participant .admin-presence { flex-wrap:nowrap; align-items:center; white-space:nowrap; }
 @media(max-width:640px) { .admin-participant { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -108,3 +109,9 @@
 .admin-point-attachment { background: #f4f6f7; border: 1px solid #d7dadd; margin: 12px 0; padding: 12px; }
 .admin-point-attachment img { display: block; max-width: 100%; max-height: 420px; margin-bottom: 8px; }
 .admin-point-attachment figcaption { margin-bottom: 8px; }
+
+#site-visits [data-photos]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem}
+.visit-photo{min-width:0;margin:0 0 1rem}.visit-photo img{display:block;max-width:100%;height:auto;max-height:340px;margin-bottom:.6rem}.visit-photo textarea{width:100%}.visit-photo small{display:block;margin-top:.4rem}
+
+.visit-photo form[hidden]{display:none}
+.visit-photo:focus{outline:2px solid var(--red);outline-offset:3px}

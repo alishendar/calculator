@@ -1,3 +1,5 @@
+import {plausibilityMarkup} from './plausibility.mjs';
+import {bindDoubleReview} from './report-workflow.mjs';
 import {esc,reportButtons,archiveReport} from './facade-report.mjs';
 import {windTable} from './charge-tables.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
@@ -25,11 +27,11 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
  const attestationKey='sottas-ventile-approval:'+project.id+':'+zone.id;
  const send=message=>frame.contentWindow?.postMessage(message,location.origin);
  function review(){
-  panel.innerHTML='<h2>Contrôle de plausibilité</h2>'+
-   (signature?'<p>Vérifie les données, les hypothèses et les résultats par un contrôle indépendant.</p>'+
-    '<label class="check"><input type="checkbox" data-ventile-review'+(validated?' checked':'')+'> Je confirme avoir effectué le contrôle de plausibilité pour cette zone.</label>'+
-    (validated?reportButtons('data-ventile-print'):''):
-    '<p>Le calcul doit être disponible pour contrôler sa plausibilité.</p>');
+  if(!signature){panel.innerHTML='<h2>Contrôle de plausibilité</h2>'+plausibilityMarkup(null);return;}
+  const context={project:project.id,id:zone.id,tool:'Façade ventilée',label:zone.name||zone.number||'Façade ventilée',signature};
+  panel.innerHTML=plausibilityMarkup(context,{saved:validated,requestContext:JSON.stringify([project.id,'ventile',zone.id,signature])})+
+   (validated?reportButtons('data-ventile-print'):'');
+  bindDoubleReview(panel.querySelector('[data-plausibility]'));
  }
  function wind(){
   panel.innerHTML='<h2>Actions SIA</h2><p><a href="#actions">Ouvrir Actions SIA</a></p>'+
@@ -68,11 +70,15 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
    form.querySelector('[role=status]').textContent='Enregistré automatiquement.';
   }else form.querySelector('[role=status]').textContent='Enregistrement impossible.';
  };
- host.onsubmit=event=>event.preventDefault();
+ host.onsubmit=event=>{
+  event.preventDefault();
+  const form=event.target;
+  if(!form.matches('[data-plausibility]')||!form.elements.review.checked||!signature)return;
+  send({type:'sottas-ventile-attest',signature,checked:true});
+ };
  host.onchange=event=>{
-  if(event.target.matches('[data-ventile-review]')){
-   event.target.disabled=true;
-   send({type:'sottas-ventile-attest',signature,checked:event.target.checked});
+  if(validated&&event.target.matches('[data-plausibility] input[name=review]')&&!event.target.checked){
+   send({type:'sottas-ventile-attest',signature,checked:false});
   }
  };
  host.onclick=event=>{
@@ -100,6 +106,7 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   }else if(message?.type==='sottas-ventile-height'&&Number.isFinite(message.height)){
    frame.style.height=Math.max(500,message.height)+'px';
   }else if(message?.type==='sottas-ventile-validation'){
+   if(signature===message.signature&&validated===Boolean(message.signature&&message.validated))return;
    signature=message.signature;
    validated=Boolean(signature&&message.validated);
    if(active==='review')review();

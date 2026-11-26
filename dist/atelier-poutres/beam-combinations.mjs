@@ -30,7 +30,7 @@ export function characteristicBeamModel(s){
 export function installBeamCombinations(form,getState,recalculate){
  const panel=document.createElement('section');
  panel.dataset.beamPane='cases';
- panel.className='panel beam-combinations';
+ panel.className='panel facade-workspace beam-combinations';
  panel.style.gridColumn='1 / -1';
  form.append(panel);
  const pickers=[];

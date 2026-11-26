@@ -1,4 +1,4 @@
-import {drawingWheel,inkSnap,compass,northAt,azimuth} from './metre-calage.mjs';
+import {zoomWheelRatio,drawingWheel,inkSnap,compass,northAt,azimuth} from './metre-calage.mjs';
 const length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 const bearing=(a,b)=>Math.atan2(b[0]-a[0],a[1]-b[1])*180/Math.PI;
 const normalize=d=>(d%360+360)%360;
@@ -60,8 +60,9 @@ export function mountSituation(host,{views,save,esc,fmt,importPage,forPages,star
   svg.setAttribute('viewBox',viewport(v));host.querySelector('[data-percent]').textContent=Math.round(100*zoom)+' %';
  }
  host.addEventListener('wheel',event=>{
-  const svg=event.target.closest('[data-pick="plan"]');if(!svg||Math.abs(event.deltaX)<=Math.abs(event.deltaY))return;
-  event.preventDefault();zoomAt(svg,Math.exp(-Math.max(-240,Math.min(240,event.deltaX*(event.deltaMode===1?16:1)))*.002),event.clientX,event.clientY);
+  const svg=event.target.closest('[data-pick="plan"]');if(!svg)return;
+  const ratio=zoomWheelRatio(event,svg.clientWidth);if(ratio===1)return;
+  event.preventDefault();zoomAt(svg,ratio,event.clientX,event.clientY);
  },{passive:false});
  let drag;
  host.onpointerdown=e=>{

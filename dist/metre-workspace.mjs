@@ -1,3 +1,5 @@
+import {bindCalculationVersions,calculationVersionNumber,revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
+import {inkSnap,zoomWheelRatio} from './metre-calage.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 let pdfModule,template;
 const templateDoc=()=>template??=fetch(new URL('./controle-metre.html',import.meta.url)).then(async response=>{
@@ -33,7 +35,13 @@ async function openPDF(file){
 
 function segmentPlan(rgba,width,height,threshold,gap,barriers=[]){
  const size=width*height, ink=new Uint8Array(size);
- for(let p=0;p<size;p++)ink[p]=rgba[4*p+3]>127&&lightAt(rgba,p)<threshold;
+ const gray=new Uint8Array(size);
+ for(let p=0;p<size;p++)gray[p]=rgba[4*p+3]>127?lightAt(rgba,p):255;
+ for(let p=0;p<size;p++){
+  const v=gray[p],x=p%width;
+  const lightest=Math.max(x?gray[p-1]:v,x+1<width?gray[p+1]:v,gray[p-width]??v,gray[p+width]??v);
+  ink[p]=v<48||(lightest-v>=Math.max(3,(255-threshold)/6));
+ }
  const walls=ink.slice();
  // Bridge aligned ends of broken strokes. Read the original ink on both passes.
  function bridge(start,length,stride){
@@ -146,9 +154,8 @@ function descriptor(shape,rgba,width){
  return {mask,tone};
 }
 
-function similarRegions(plan,rgba,reference,tolerancePercent){
+function similarRegions(plan,rgba,reference,tolerancePercent,expected=descriptor(reference,rgba,plan.width),samePlan=true){
  const tolerance=tolerancePercent/100;
- const expected=descriptor(reference,rgba,plan.width);
  const delta=(a,b)=>a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0)/a.length;
  const dimension=(a,b,t)=>Math.abs(a-b)<=Math.max(1,b*t);
  const candidates=[], confirmed=[];
@@ -161,7 +168,7 @@ function similarRegions(plan,rgba,reference,tolerancePercent){
   const mask=delta(expected.mask,actual.mask),tone=delta(expected.tone,actual.tone);
   if(mask>.12||tone>.16)continue;
   const entry={shape,x:(region.left+region.right)/2,y:(region.top+region.bottom)/2};
-  if(overlaps(reference.rows,shape.rows)){
+  if(samePlan&&overlaps(reference.rows,shape.rows)){
    if(shape.pixels===reference.pixels&&mask===0)confirmed.push(entry);
    continue;
   }
@@ -187,6 +194,40 @@ function similarRegions(plan,rgba,reference,tolerancePercent){
  const recovered=inferred.filter(entry=>inferred.some(other=>
   Math.abs(entry.x-other.x)>=reference.width*.8&&Math.abs(entry.y-other.y)<=rowOffset));
  return [...candidates.filter(entry=>entry.strict),...recovered].map(entry=>entry.shape);
+}
+
+function corner(shape){
+ return [shape.rows.reduce((left,row)=>Math.min(left,row[1]),Infinity),shape.rows[0][0]];
+}
+export function assembleParts(parts){
+ if(parts.length===1)return parts[0];
+ const rows=parts.flatMap(part=>part.rows).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const [left,top]=corner({rows});
+ return {parts,rows,width:rows.reduce((r,row)=>Math.max(r,row[2]),0)-left,height:rows.at(-1)[0]-top+1,pixels:parts.reduce((sum,p)=>sum+p.pixels,0)};
+}
+export function completeGroups(parts,lists,ratio,tolerance){
+ const origins=parts.map(corner),used=new Set(),groups=[];
+ const locations=lists.map(list=>list.map(shape=>({shape,xy:corner(shape),key:shape.rows[0].join(':')})));
+ for(const anchor of locations[0]){
+  if(used.has(anchor.key))continue;
+  const found=[anchor];
+  for(let i=1;i<parts.length;i++){
+   const target=origins[i].map((v,k)=>anchor.xy[k]+(v-origins[0][k])*ratio);
+   const limit=Math.max(2,Math.min(parts[i].width,parts[i].height)*ratio*tolerance/100);
+   let nearest,dist=Infinity;
+   for(const hit of locations[i]){
+    if(used.has(hit.key)||found.some(f=>f.key===hit.key))continue;
+    const d=Math.hypot(hit.xy[0]-target[0],hit.xy[1]-target[1]);
+    if(d<=limit&&d<dist){nearest=hit;dist=d;}
+   }
+   if(!nearest)break;
+   found.push(nearest);
+  }
+  if(found.length!==parts.length)continue;
+  found.forEach(hit=>used.add(hit.key));
+  groups.push(assembleParts(found.map(hit=>hit.shape)));
+ }
+ return groups;
 }
 
 function shapeFromMask(width,height,contains) {
@@ -226,6 +267,21 @@ function shapePath(rows) {
  }
  for(const [key,rect] of active)finish(key,rect);
  return paths.join('');
+}
+
+// Only draw edges exposed to the background, including the edges of holes.
+function selectedSurface(shape){
+ const rows=new Map(),edges=[];
+ for(const [y,left,right] of shape.rows){
+  if(!rows.has(y))rows.set(y,[]);
+  rows.get(y).push(left,right);
+  edges.push('M'+left+' '+y+'v1M'+right+' '+y+'v1');
+ }
+ for(const y of new Set([...rows.keys(),...Array.from(rows.keys(),n=>n+1)])){
+  const cuts=[...(rows.get(y)||[]),...(rows.get(y-1)||[])].sort((a,b)=>a-b);
+  for(let i=0;i<cuts.length;i+=2)if(cuts[i+1]>cuts[i])edges.push('M'+cuts[i]+' '+y+'H'+cuts[i+1]);
+ }
+ return '<g pointer-events="none"><path fill="#147bca" fill-opacity=".3" d="'+shapePath(shape.rows)+'"/><path fill="none" stroke="#005d97" stroke-width="1.25" vector-effect="non-scaling-stroke" d="'+edges.join('')+'"/></g>';
 }
 
 function overlaps(a,b) {
@@ -293,7 +349,9 @@ async function raster(file,pageNumber,opened){
   try{
    if(pageNumber>pdf.numPages)throw Error('Le PDF contient '+pdf.numPages+' page(s).');
    const page=await pdf.getPage(pageNumber), base=page.getViewport({scale:1});
-   const viewport=page.getViewport({scale:maxSide/Math.max(base.width,base.height)});
+   // Preserve fine frame members while bounding the memory used for region labels.
+   const scale=Math.min(4800/Math.max(base.width,base.height),Math.sqrt(12000000/(base.width*base.height)));
+   const viewport=page.getViewport({scale});
    pdfPixelsPerPoint=viewport.scale;
    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
    await page.render({canvas,canvasContext:context,viewport,background:'#fff'}).promise;
@@ -402,6 +460,45 @@ function buildingRows(views){
  return groupPlans(views,building).flatMap(([name,items])=>[[name,'Toutes',items],...groupPlans(items,orientation).map(([direction,plans])=>[name,direction,plans])])
   .map(([name,direction,plans])=>{const {gross,deduction,missing}=summaries(plans);return [name,direction,plans.length,gross,deduction,gross-deduction,missing];});
 }
+// Version records have no project index entry, so they never appear among drawing sheets.
+export async function metreRecord(project){
+ const id='metre-record:'+project;
+ return await storage('readonly',store=>store.get(id))??{id,scope:project};
+}
+
+export async function mountMetreList(host,project){
+ const legacy=await storage('readonly',store=>store.index('project').count('elevations'));
+ const scopes=[project];
+ if(project!=='elevations'&&(legacy||await storage('readonly',store=>store.get('metre-record:elevations'))))scopes.push('elevations');
+ host.replaceChildren();
+ for(const scope of scopes){
+  let current=await metreRecord(scope);
+  const row=document.createElement('li');
+  row.className='row between';
+  row.innerHTML='<strong>'+((scope==='elevations'&&scope!==project)?'Plans et relevés antérieurs':'Plans et relevés')+'</strong><div data-calculation-versions></div><a class="button" href="#controle-metre/releves'+(scope==='elevations'?'/anterieurs':'')+'">Ouvrir</a><span role="status"></span>';
+  host.append(row);
+  const render=()=>bindCalculationVersions(row,{read:()=>current,refresh:render,write:async record=>{
+   const newScope='metre-version:'+crypto.randomUUID();
+   const base=record.scope;
+   record.scope=newScope;
+   await storage('readwrite',store=>{
+    const check=store.get(current.id);
+    check.onsuccess=()=>{
+     if(calculationVersionNumber(check.result)!==calculationVersionNumber(current)){store.transaction.abort();return;}
+     const sheets=store.index('project').getAll(base);
+     sheets.onsuccess=()=>{
+      for(const sheet of sheets.result)store.add({...sheet,id:crypto.randomUUID(),project:newScope});
+      store.put(record);
+     };
+    };
+    return check;
+   });
+   current=record;
+  }});
+  render();
+ }
+}
+
 export async function mountMetre(host,project,floorsMode=false){
  let floors;
  let views=await storage('readonly',store=>store.index('project').getAll(project));
@@ -410,6 +507,13 @@ export async function mountMetre(host,project,floorsMode=false){
  let active=views[0]?.id, selected='', mode='auto', draft=[], threshold=185, zoom=1, distance='', category=defaults[0], subtract=false;
  let gap=4, tolerance=3, preview=null, matches=[];
  let importBuilding='',importOrientation='',pdfPage='1';
+ let parts=[], search=null, allScales=false;
+ const snap=inkSnap();
+ const thumbnails=new Map();
+ function thumbnail(plan){
+  if(!thumbnails.has(plan.id))thumbnails.set(plan.id,URL.createObjectURL(plan.blob));
+  return '<img loading="lazy" alt="" style="width:100%;max-height:8rem;object-fit:contain" src="'+thumbnails.get(plan.id)+'">';
+ }
  let cached, imageURL, imageBlob, busy=false, status='';
  const view=()=>views.find(item=>item.id===active);
  const setStatus=text=>{status=text;host.querySelector('[role=status]').textContent=text;};
@@ -429,45 +533,58 @@ export async function mountMetre(host,project,floorsMode=false){
   const board=host.querySelector('.metre-board');
   const scroll=[board?.scrollLeft??0,board?.scrollTop??0];
   const categories=families();
-  const reference=preview??current?.shapes.find(s=>s.id===selected);
-  const nextPaths=matches.map((s,i)=>'<path data-match="'+i+'" d="'+shapePath(s.rows)+'" fill="'+(s.excluded?'#84929a':'#d88b08')+'" fill-opacity="'+(s.excluded?'.12':'.55')+'"/>').join('');
+  const reference=(parts.length?assembleParts(parts):preview)??current?.shapes.find(s=>s.id===selected);
+  const proposals=search?.byPlan.get(active)??matches;
+  const nextPaths=proposals.map((s,i)=>'<path data-match="'+i+'" d="'+shapePath(s.rows)+'" fill="'+(s.excluded?'#84929a':'#d88b08')+'" fill-opacity="'+(s.excluded?'.12':'.55')+'"/>').join('');
   const path=shape=>'<path data-region="'+shape.id+'" d="'+shapePath(shape.rows)+'" fill="'+(shape.subtract?'#d34447':colors[categories.indexOf(shape.category)%colors.length])+'" fill-opacity="'+(shape.id===selected?'.78':'.48')+'"/>';
   const control=(action,text,extra='')=>'<button type="button" data-act="'+action+'" '+extra+'>'+text+'</button>';
   const buildings=groupPlans(views,building);
   host.innerHTML='<div class="metre-shell"><aside class="metre-sidebar"><h2>Plans et façades</h2>'+
-   buildings.map(([name,plans])=>'<section><h3>'+esc(name)+'</h3>'+plans.map(plan=>
+   (floorsMode?buildings:[['Documents importés',views]]).map(([name,plans])=>'<section><h3>'+esc(name)+'</h3>'+plans.map(plan=>
     '<button type="button" data-act="open-view" data-view-id="'+esc(plan.id)+'"'+(plan.id===active?' aria-current="true"':'')+
-    '><strong>'+esc(orientation(plan))+'</strong><small>'+esc(plan.name)+'</small></button>').join('')+'</section>').join('')+
+    '>'+(floorsMode?'':thumbnail(plan))+'<strong>'+esc([plan.facadeType,orientation(plan)].filter(Boolean).join(' · '))+'</strong><small>'+esc(plan.name)+'</small></button>').join('')+'</section>').join('')+
    '<h3>Ajouter des plans</h3><label>Bâtiment<input data-import-building list="metre-buildings" value="'+esc(importBuilding)+'" placeholder="Bâtiment principal"></label>'+
    '<datalist id="metre-buildings">'+buildings.map(([name])=>'<option value="'+esc(name)+'">').join('')+'</datalist>'+
    '<label>Orientation à l’import<select data-import-orientation>'+options(directions,importOrientation)+'</select></label>'+
-   '<label>Page à lire par PDF<input data-page type="number" value="'+esc(pdfPage)+'" min="1" step="1"></label>'+
+   (floorsMode?'<label>Page à lire par PDF<input data-page type="number" value="'+esc(pdfPage)+'" min="1" step="1"></label>':'')+
    '<label>Fichiers PDF ou images<input type="file" multiple data-import accept=".pdf,.jpg,.jpeg,.png,.webp"></label></aside><div class="metre-main">'+
-   (current?'<section class="metre-card"><h2>'+esc(current.name)+'</h2><div class="metre-controls"><label>Bâtiment du plan<input data-view-building list="metre-buildings" value="'+esc(building(current))+'"></label>'+
+   (current?'<section class="metre-card"><h2>'+esc(current.name)+'</h2>'+(floorsMode?revisionSlot(current.id):'')+'<div class="metre-controls"><label>Bâtiment du plan<input data-view-building list="metre-buildings" value="'+esc(building(current))+'"></label>'+
+   (!floorsMode?'<label>Type de façade<input data-facade-type value="'+esc(current.facadeType)+'" list="metre-facades"></label><datalist id="metre-facades">'+[...new Set(views.map(v=>v.facadeType).filter(Boolean))].map(t=>'<option value="'+esc(t)+'">').join('')+'</datalist>':'')+
    '<label>Orientation de la façade<select data-view-orientation>'+options(directions,current.orientation??'')+'</select></label>'+
    control('remove-view','Retirer cette vue')+'</div></section>':'')+
    '<p class="metre-status" role="status" aria-live="polite">'+esc(status)+'</p>'+
    (current?'<div class="metre-controls">'+
-    '<label>Outil<select data-mode>'+options([['auto','Clique sur une surface fermée'],['manual','Trace un contour'],['barrier','Trace une ligne de séparation'],['scale','Calibre la vue']],mode)+'</select></label>'+
+    '<label>Outil<select data-mode>'+options([['auto','Clique sur une surface fermée'],...(floorsMode?[]:[['compound','Élément composé']]),['manual','Trace un contour'],['barrier','Trace une ligne de séparation'],['scale','Calibre la vue'],['dimension','Coter le plan']],mode)+'</select></label>'+
     '<label>Zoom<select data-zoom>'+options([...new Set([...zoomSteps,String(zoom)])].sort((a,b)=>a-b).map(value=>[value,value==='1'?'Ajusté':Math.round(value*100)+' %']),String(zoom))+'</select></label>'+
-    (mode==='scale'?'<label>Distance réelle (m)<input data-distance type="number" min="0" step="any" value="'+esc(distance)+'"></label>'+control('commit','Appliquer l’échelle'):
+    (mode==='scale'?'<label>Distance réelle (m)<input data-distance type="number" min="0" step="any" value="'+esc(distance)+'"></label>'+control('commit','Appliquer l’échelle')+'<label><input type="checkbox" data-all-scales '+(allScales?'checked':'')+'>Appliquer à tous les plans</label>':
+     mode==='dimension'?(current.dimensions?.length?control('undo-dimension','Retirer la dernière cote'):''):
      '<label>Famille<input data-category list="metre-categories" value="'+esc(category)+'"><datalist id="metre-categories">'+categories.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist></label>'+
      '<label>Opération<select data-subtract>'+options([['add','Ajouter'],['subtract','Déduire']],subtract?'subtract':'add')+'</select></label>'+
      (mode==='manual'?control('commit','Fermer le contour'):'<label>Seuil des traits<input data-threshold type="number" min="40" max="250" value="'+threshold+'"></label>'))+
-    (mode==='auto'?'<label>Fermeture des petites coupures<select data-gap>'+options([0,2,4,8,16,24].map(n=>[String(n),n?n+' px':'Désactivée']),String(gap))+'</select></label>':control('clear','Effacer les points'))+
+    (['auto','compound'].includes(mode)?'<label>Fermeture des petites coupures<select data-gap>'+options([0,2,4,8,16,24].map(n=>[String(n),n?n+' px':'Désactivée']),String(gap))+'</select></label>':control('clear','Effacer les points'))+
     (mode==='barrier'?control('commit','Ajouter la ligne')+(current.barriers?.length?control('remove-barrier','Retirer la dernière ligne'):''):'')+'</div>'+
-    (mode==='auto'&&reference?'<div class="metre-controls">'+
-     (preview?control('accept','Ajouter la surface')+control('cancel','Annuler la sélection'):'')+
+    (['auto','compound'].includes(mode)&&reference?'<div class="metre-controls">'+
+     (parts.length?control('accept','Ajouter cet élément')+control('cancel','Effacer la sélection'):preview?control('accept','Ajouter la surface')+control('cancel','Annuler la sélection'):'')+
      '<label>Tolérance des dimensions<select data-tolerance>'+options([['3','3 %'],['7','7 %'],['12','12 %']],String(tolerance))+'</select></label>'+
-     control('similar','Sélectionner les similaires')+(matches.length?control('accept-matches','Ajouter '+matches.filter(s=>!s.excluded).length+' similaire(s)',matches.every(s=>s.excluded)?'disabled':'')+control('cancel-matches','Effacer les similaires'):'')+'</div>':'')+
+     (floorsMode?control('similar','Sélectionner les similaires'):control('search-all','Rechercher sur tous les plans'))+(matches.length?control('accept-matches','Ajouter '+matches.filter(s=>!s.excluded).length+' similaire(s)',matches.every(s=>s.excluded)?'disabled':'')+control('cancel-matches','Effacer les similaires'):'')+'</div>':'')+
+    (mode==='compound'?'<p>Clique sur une surface ou encadre plusieurs surfaces en tirant un rectangle. Un second clic la retire. Surfaces sélectionnées : '+parts.length+'</p>':'')+
+    (search?'<section class="metre-card"><h3>Éléments complets</h3><p>'+[...search.byPlan.values()].flat().filter(s=>!s.excluded).length+' · '+esc(search.family)+'</p><div class="metre-result-list">'+views.map(v=>{
+     const count=search.byPlan.get(v.id)?.filter(s=>!s.excluded).length??0;
+     return control('review-plan','<span><strong>'+esc(v.name)+'</strong><small>'+esc(v.facadeType||orientation(v))+'</small></span><b>'+count+'</b>','data-plan="'+esc(v.id)+'" aria-current="'+(v.id===active)+'"');
+    }).join('')+'</div>'+
+    '<p>Clique sur un élément orange pour l’écarter ou le réinclure.</p>'+control('save-all','Ajouter les éléments au métré')+control('dismiss','Fermer les résultats')+'</section>':'')+
     '<p>'+(current.scale?'Échelle calibrée · '+number.format(1/current.scale)+' px/m':'Échelle à calibrer avec deux points d’une cote connue.')+
-    (mode==='manual'?' Clique les sommets dans l’ordre.':mode==='scale'?' Clique les deux extrémités de la cote.':mode==='barrier'?' Clique les deux extrémités de la séparation en rejoignant les traits de part et d’autre.':' Clique à l’intérieur d’une surface et vérifie le contour proposé. Si plusieurs éléments restent reliés, augmente la fermeture des coupures ou trace une ligne de séparation.')+'</p>'+
+    (mode==='dimension'?' Clique les deux extrémités à coter.':mode==='manual'?' Clique les sommets dans l’ordre.':mode==='scale'?' Clique les deux extrémités de la cote.':mode==='barrier'?' Clique les deux extrémités de la séparation en rejoignant les traits de part et d’autre.':' Clique à l’intérieur d’une surface et vérifie le contour proposé. Si plusieurs éléments restent reliés, augmente la fermeture des coupures ou trace une ligne de séparation.')+'</p>'+
     '<div class="metre-board" aria-label="Plan interactif. Utilise la molette latérale pour zoomer."><svg role="img" aria-label="Élévation annotée" viewBox="0 0 '+current.width+' '+current.height+'" style="width:'+(zoom*100)+'%">'+
     '<image href="'+imageURL+'" width="'+current.width+'" height="'+current.height+'"/>'+current.shapes.map(path).join('')+
     (current.barriers??[]).map(([[x0,y0],[x1,y1]])=>'<line x1="'+x0+'" y1="'+y0+'" x2="'+x1+'" y2="'+y1+'" pointer-events="none" stroke="#98287a" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" stroke-width="2"/>').join('')+
-    (preview?'<path d="'+shapePath(preview.rows)+'" fill="#147bca" fill-opacity=".58" pointer-events="none"/>':'')+nextPaths+
+    (parts.length?parts.map(selectedSurface).join(''):preview?selectedSurface(preview):'')+nextPaths+
     (draft.length?'<polyline points="'+draft.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#00539e" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>'+
      draft.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="'+Math.max(2,current.width/350)+'" fill="#00539e" pointer-events="none"/>').join(''):'')+
+    (current.dimensions??[]).map(([a,b])=>{
+     const length=Math.hypot(a[0]-b[0],a[1]-b[1])*current.scale;
+     return '<g stroke="#095a97" pointer-events="none"><line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke-width="2" vector-effect="non-scaling-stroke"/>'+[a,b].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2" fill="white"/>').join('')+'<text x="'+((a[0]+b[0])/2)+'" y="'+((a[1]+b[1])/2-3)+'" text-anchor="middle" font-size="'+Math.max(4,current.width/140/zoom)+'" fill="#095a97" stroke="white" stroke-width="2" paint-order="stroke">'+number.format(length)+' m</text></g>';
+    }).join('')+
     '</svg></div>'+
     '<h2>Surfaces de la vue</h2>'+surfaceTable(current,categories,pending):'<p>Importe une élévation PDF ou une image du plan.</p>')+
    (views.length?'<section class="metre-card"><h2>Récapitulatif des bâtiments</h2><div class="metre-table"><table><thead><tr><th>Bâtiment</th><th>Orientation</th><th>Plans</th><th>Brut (m²)</th><th>Déduit (m²)</th><th>Net (m²)</th><th>Sans échelle</th></tr></thead><tbody>'+
@@ -479,6 +596,7 @@ export async function mountMetre(host,project,floorsMode=false){
     '<div class="metre-table"><table><thead><tr><th>Famille</th><th>Ajouts (pces)</th><th>Déductions (pces)</th><th>Brut (m²)</th><th>Déduit (m²)</th><th>Net (m²)</th><th>Sans échelle</th></tr></thead><tbody>'+
     [...groups].map(([label,r])=>'<tr><td>'+esc(label)+'</td><td>'+r.added+'</td><td>'+r.removed+'</td><td>'+fmt(r.gross)+'</td><td>'+fmt(r.deduction)+'</td><td>'+fmt(r.gross-r.deduction)+'</td><td>'+r.missing+'</td></tr>').join('')+
     '</tbody></table></div>'+control('export','Exporter le métré (CSV)')+'</section>':'')+'</div></div>';
+  bindRecordRevisions(host,()=>views,async records=>{await save(records.find(v=>v.id===active));cached=null;parts=[];preview=null;draft=[];search=null;matches=[];selected='';},render);
   const nextBoard=host.querySelector('.metre-board');
   if(nextBoard){
    nextBoard.scrollLeft=scroll[0];nextBoard.scrollTop=scroll[1];
@@ -515,6 +633,7 @@ export async function mountMetre(host,project,floorsMode=false){
   if(!shape)return setStatus('La sélection ne forme pas une surface mesurable. Clique à l’intérieur des traits, ajuste le seuil ou trace le contour.');
   if(current.shapes.some(s=>s.subtract===subtract&&overlaps(s.rows,shape.rows)))
    return setStatus('Cette surface recouvre un relevé de même opération. Sélectionne une zone distincte.');
+  parts=[];search=null;
   const id=crypto.randomUUID();
   const sequence=(current.sequence??0)+1;
   await save({...current,sequence,shapes:[...current.shapes,{...shape,id,label:'E'+sequence,category:category.trim()||'Autre',subtract,method:mode}]});
@@ -541,6 +660,44 @@ export async function mountMetre(host,project,floorsMode=false){
    !current.shapes.some(s=>s.subtract===operation&&overlaps(s.rows,shape.rows)));
   status=matches.length?matches.length+' similaire(s) en orange. Clique sur une proposition pour l’écarter ou la réinclure.':'Aucun autre contour suffisamment similaire trouvé.';
   render();
+ }
+ async function searchPlans(current){
+  const model=(parts.length?assembleParts(parts):preview)??current.shapes.find(s=>s.id===selected);
+  if(!model)return;
+  const template=model.parts??[model], data=await source(current);
+  const signatures=template.map(s=>descriptor(s,data,current.width));
+  const byPlan=new Map(),operation=model.subtract??subtract,family=model.category??(category.trim()||'Autre');
+  for(const target of views){
+   setStatus('Recherche · '+target.name);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const plan=await planFor(target);
+   const ratio=current.scale&&target.scale?current.scale/target.scale:
+    target.pdfPixelsPerPoint&&current.pdfPixelsPerPoint?target.pdfPixelsPerPoint/current.pdfPixelsPerPoint:1;
+   const lists=template.map((s,i)=>similarRegions(plan,cached.data,{width:s.width*ratio,height:s.height*ratio,pixels:s.pixels*ratio**2},tolerance,signatures[i],false));
+   const groups=completeGroups(template,lists,ratio,tolerance);
+   byPlan.set(target.id,groups.filter(g=>!target.shapes.some(s=>s.subtract===operation&&overlaps(s.rows,g.rows))));
+  }
+  search={byPlan,operation,family};
+  status='Résultats par plan · nouveaux éléments complets.';render();
+ }
+ async function acceptSearch(){
+  if(!search)return;
+  const changed=[];
+  for(const v of views){
+   let sequence=v.sequence??0;
+   const shapes=[...v.shapes];
+   for(const proposal of search.byPlan.get(v.id)??[]){
+    if(proposal.excluded||shapes.some(s=>s.subtract===search.operation&&overlaps(s.rows,proposal.rows)))continue;
+    const {excluded,...geometry}=proposal;
+    shapes.push({...geometry,id:crypto.randomUUID(),label:'E'+(++sequence),category:search.family,subtract:search.operation,method:'auto'});
+   }
+   if(shapes.length>v.shapes.length)changed.push({...v,sequence,shapes});
+  }
+  if(changed.length){
+   await storage('readwrite',store=>changed.map(v=>store.put(v)).at(-1));
+   views=views.map(v=>changed.find(newView=>newView.id===v.id)??v);
+  }
+  search=null;parts=[];preview=null;selected='';status='Recherche terminée.';render();
  }
  async function saveMatches(current){
   const reference=preview??current.shapes.find(s=>s.id===selected);
@@ -570,16 +727,15 @@ export async function mountMetre(host,project,floorsMode=false){
  host.addEventListener('wheel',event=>{
   const board=event.target.closest('.metre-board');
   const svg=board?.querySelector('svg');
-  if(!svg||(!event.deltaX&&!event.deltaY))return;
+  if(!svg)return;
+  const ratio=zoomWheelRatio(event,board.clientWidth);
   event.preventDefault();
-  const horizontal=Math.abs(event.deltaX)>Math.abs(event.deltaY);
-  const unit=event.deltaMode===1?16:event.deltaMode===2?window.innerHeight:1;
-  if(!horizontal){
-   window.scrollBy({top:event.deltaY*unit,behavior:'instant'});
+  if(ratio===1){
+   const unit=event.deltaMode===1?16:event.deltaMode===2?board.clientHeight:1;
+   board.scrollTop+=event.deltaY*unit;
    return;
   }
-  const delta=Math.max(-240,Math.min(240,event.deltaX*unit));
-  const next=Math.min(8,Math.max(1,zoom*Math.exp(-delta*.0018)));
+  const next=Math.min(24,Math.max(1,zoom*ratio));
   if(next===zoom)return;
   zoomAtPointer(board,svg,next,event.clientX,event.clientY);
   zoom=next;
@@ -587,16 +743,18 @@ export async function mountMetre(host,project,floorsMode=false){
  },{passive:false});
  host.addEventListener('input',event=>{
   const el=event.target;
+  if(el.matches('[data-all-scales]'))allScales=el.checked;
   if(el.matches('[data-distance]'))distance=el.value;
   if(el.matches('[data-category]'))category=el.value;
 
  });
  host.addEventListener('change',event=>run(async()=>{
   const el=event.target,current=view();
+  if(!el.matches('[data-zoom]'))search=null;
   if(el.matches('[data-import-building],[data-import-orientation],[data-page]')){
    importBuilding=host.querySelector('[data-import-building]').value.trim();
    importOrientation=host.querySelector('[data-import-orientation]').value;
-   pdfPage=host.querySelector('[data-page]').value;
+   pdfPage=host.querySelector('[data-page]')?.value??'1';
    return;
   }
   if(el.matches('[data-import]')){
@@ -609,25 +767,30 @@ export async function mountMetre(host,project,floorsMode=false){
    for(const file of files){
     try{
      setStatus('Import du plan '+file.name+'.');
-     const result=await raster(file,page);
-     const next={...result,id:crypto.randomUUID(),project,created:Date.now(),scale:0,shapes:[],building:importBuilding,orientation:importOrientation};
+     const opened=!floorsMode&&(file.type==='application/pdf'||/\.pdf$/i.test(file.name))?await openPDF(file):null;
+     try{for(let n=opened?1:page;n<=(opened?.pdf.numPages??page);n++){
+     const result=await raster(file,n,opened);
+     const next={...result,id:crypto.randomUUID(),project,created:Math.max(Date.now(),(views.at(-1)?.created??0)+1),scale:0,shapes:[],building:importBuilding,orientation:importOrientation};
      await save(next);
-     imported++;last=next;
+     imported++;last??=next;
+     }}finally{await opened?.close();}
     }catch(error){failures.push(file.name+' : '+error.message);}
    }
-   if(last){active=last.id;mode='scale';preview=null;matches=[];selected='';draft=[];distance='';zoom=1;}
+   if(last){parts=[];active=last.id;mode='scale';preview=null;matches=[];selected='';draft=[];distance='';zoom=1;}
    status=imported+' plan(s) importé(s). '+failures.join(' ');
    render();
+  }else if(current&&el.matches('[data-facade-type]')){
+   await save({...current,facadeType:el.value.trim()});render();
   }else if(current&&el.matches('[data-view-building],[data-view-orientation]')){
    await save({...current,...(el.matches('[data-view-building]')?{building:el.value.trim()}:{orientation:el.value})});
    render();
   }else if(el.matches('[data-mode]')){
-   preview=null;matches=[];mode=el.value;draft=[];status='';render();
+   parts=[];preview=null;matches=[];mode=el.value;draft=[];status='';render();
   }else if(el.matches('[data-gap],[data-threshold],[data-tolerance]')){
    if(el.matches('[data-gap]'))gap=Number(el.value);
    if(el.matches('[data-threshold]'))threshold=Math.max(40,Math.min(250,Number(el.value)||185));
    if(el.matches('[data-tolerance]'))tolerance=Number(el.value);
-   else preview=null;
+   else {preview=null;parts=[];}
    matches=[];status='';render();
   }else if(el.matches('[data-zoom]')){
    zoom=Number(el.value);render();
@@ -645,17 +808,79 @@ export async function mountMetre(host,project,floorsMode=false){
    render();
   }
  }));
- host.addEventListener('click',event=>run(async()=>{
+ let queuedClicks=Promise.resolve();
+ let drag=null,ignoreClick=false;
+ const localPoint=(svg,e)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+ host.addEventListener('pointerdown',e=>{
+  ignoreClick=false;
+  const svg=e.target.closest('.metre-board svg');
+  if(!svg||e.button||search||!['auto','compound'].includes(mode))return;
+  drag={svg,id:e.pointerId,start:localPoint(svg,e),x:e.clientX,y:e.clientY};
+ });
+ host.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId||!e.buttons)return;
+  const {svg,start}=drag;
+  if(!drag.rect){
+   if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
+   svg.setPointerCapture(e.pointerId);
+   drag.rect=document.createElementNS(svg.namespaceURI,'rect');
+   drag.rect.style.cssText='fill:#147bca33;stroke:#147bca;pointer-events:none;vector-effect:non-scaling-stroke';
+   svg.append(drag.rect);
+  }
+  const end=localPoint(svg,e);
+  for(const [key,v] of Object.entries({x:Math.min(start.x,end.x),y:Math.min(start.y,end.y),width:Math.abs(start.x-end.x),height:Math.abs(start.y-end.y)}))drag.rect.setAttribute(key,v);
+ });
+ host.addEventListener('pointercancel',()=>{drag?.rect?.remove();drag=null;});
+ host.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const {svg,start,rect}=drag;drag=null;
+  if(!rect)return;
+  rect.remove();ignoreClick=true;
+  const end=localPoint(svg,e),current=view();
+  queuedClicks=queuedClicks.then(()=>run(async()=>{
+   const plan=await planFor(current);
+   const inside=plan.regions.filter(r=>r&&r.left>=Math.min(start.x,end.x)&&r.top>=Math.min(start.y,end.y)&&r.right<=Math.max(start.x,end.x)&&r.bottom<=Math.max(start.y,end.y));
+   if(!inside.length)return setStatus('Encadre entièrement une ou plusieurs surfaces fermées.');
+   const shapes=inside.map(r=>outline(plan,r));
+   if(mode==='compound')parts.push(...shapes.filter(shape=>!parts.some(p=>overlaps(p.rows,shape.rows))));
+   else preview=assembleParts(shapes);
+   matches=[];selected='';status='';render();
+  }));
+ });
+ host.addEventListener('click',event=>{
+  if(ignoreClick&&event.target.closest('.metre-board')){ignoreClick=false;return;}
+  const boardSvg=event.target.closest('.metre-board svg');
+  if(mode==='compound'&&!search&&boardSvg){
+   const origin=active,point=new DOMPoint(event.clientX,event.clientY).matrixTransform(boardSvg.getScreenCTM().inverse());
+   const x=Math.floor(point.x),y=Math.floor(point.y);
+   queuedClicks=queuedClicks.then(()=>run(async()=>{
+    const current=view();
+    if(!current||active!==origin||mode!=='compound'||search||x<0||y<0||x>=current.width||y>=current.height)return;
+   const plan=await planFor(current),shape=outline(plan,plan.regions[plan.labels[y*current.width+x]]);
+   if(!shape)return setStatus('Clique à l’intérieur d’une surface fermée.');
+   const index=parts.findIndex(p=>overlaps(p.rows,shape.rows));
+   if(index<0)parts.push(shape);else parts.splice(index,1);
+   preview=null;selected='';matches=[];status='';render();return;
+   }));
+   return;
+  }
+  queuedClicks=queuedClicks.then(()=>run(async()=>{
   const button=event.target.closest('[data-act]'), current=view();
   if(button){
    const id=button.closest('[data-id]')?.dataset.id;
+   if(!['review-plan','save-all','export'].includes(button.dataset.act))search=null;
+   if(['open-view','highlight','remove','remove-view','cancel'].includes(button.dataset.act))parts=[];
    switch(button.dataset.act){
+    case 'search-all':return searchPlans(current);
+    case 'save-all':return acceptSearch();
+    case 'dismiss':render();return;
+    case 'review-plan':active=button.dataset.plan;selected='';parts=[];preview=null;draft=[];mode='auto';zoom=1;render();return;
     case 'open-view':
      active=button.dataset.viewId;preview=null;matches=[];selected='';draft=[];distance='';zoom=1;status='';mode=view().scale?'auto':'scale';render();return;
     case 'export':downloadCSV(views,floors?.csvRows());return;
     case 'highlight':preview=null;matches=[];mode='auto';draft=[];selected=id;render();return;
     case 'similar':return findSimilar(current);
-    case 'accept':return add(preview);
+    case 'accept':return add(parts.length?assembleParts(parts):preview);
     case 'accept-matches':return saveMatches(current);
     case 'cancel':preview=null;matches=[];status='';render();return;
     case 'cancel-matches':matches=[];status='';render();return;
@@ -670,8 +895,10 @@ export async function mountMetre(host,project,floorsMode=false){
      if(floorsMode&&views.some(v=>v.zones?.some(z=>v.id===active||z.section===active||z.elevation===active))){setStatus('Retire d’abord les tronçons associés à ce document.');return;}
      if(!window.confirm('Retirer cette élévation et ses surfaces du métré ?'))return;
      await storage('readwrite',store=>store.delete(active));
+     if(thumbnails.has(active)){URL.revokeObjectURL(thumbnails.get(active));thumbnails.delete(active);}
      views=views.filter(v=>v.id!==active);active=views[0]?.id;
      preview=null;matches=[];mode=view()?.scale?'auto':'scale';draft=[];distance='';selected='';zoom=1;status='';render();return;
+    case 'undo-dimension':await save({...current,dimensions:current.dimensions.slice(0,-1)});render();return;
     case 'clear':draft=[];status='';render();return;
     case 'commit':
      if(mode==='barrier'){
@@ -683,7 +910,10 @@ export async function mountMetre(host,project,floorsMode=false){
       const span=draft.length===2?Math.hypot(draft[1][0]-draft[0][0],draft[1][1]-draft[0][1]):0;
       const scale=Number(distance)/span;
       if(!Number.isFinite(scale)||scale<=0||span<2)return setStatus('Choisis deux points distincts et indique leur distance réelle en mètres.');
-      await save({...current,scale});
+      if(allScales){
+       const next=views.map(v=>({...v,scale:scale*(current.pdfPixelsPerPoint&&v.pdfPixelsPerPoint?current.pdfPixelsPerPoint/v.pdfPixelsPerPoint:1)}));
+       await storage('readwrite',store=>next.map(v=>store.put(v)).at(-1));views=next;
+      }else await save({...current,scale});
       draft=[];mode='auto';status='Échelle enregistrée.';render();return;
      }
      if(draft.length<3)return setStatus('Clique au moins trois sommets.');
@@ -702,9 +932,20 @@ export async function mountMetre(host,project,floorsMode=false){
   const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
   const x=Math.floor(point.x),y=Math.floor(point.y);
   if(x<0||y<0||x>=current.width||y>=current.height)return;
+  if(search){
+   const index=event.target.closest('[data-match]')?.dataset.match;
+   if(index!=null){const item=search.byPlan.get(active)[index];item.excluded=!item.excluded;render();}
+   return;
+  }
   if(mode!=='auto'){
    if((mode==='scale'||mode==='barrier')&&draft.length===2)draft=[];
-   draft.push([point.x,point.y]);status='';render();return;
+   if(mode==='dimension'&&!current.scale)return setStatus('Étalonne le plan avant de poser une cote.');
+   const pt=['dimension','scale'].includes(mode)?await snap(current,point.x,point.y,10/svg.getScreenCTM().a):null;
+   draft.push(pt||[point.x,point.y]);
+   if(mode==='dimension'&&draft.length===2){
+    if(Math.hypot(draft[0][0]-draft[1][0],draft[0][1]-draft[1][1])>0)await save({...current,dimensions:[...(current.dimensions??[]),draft]});
+    draft=[];
+   }status='';render();return;
   }
   const match=event.target.closest('[data-match]')?.dataset.match;
   if(match!=null){matches[match].excluded=!matches[match].excluded;render();return;}
@@ -718,7 +959,8 @@ export async function mountMetre(host,project,floorsMode=false){
   status=preview?'Vérifie la surface en bleu. Tu peux l’ajouter ou rechercher les éléments similaires.':
    'Aucun contour fermé à cet endroit. Ajuste la fermeture des coupures ou trace une ligne de séparation.';
   render();
- }));
+  }));
+ });
  render();
  if(floorsMode){
   const {mountFloors}=await import('./metre-etages.mjs');
@@ -737,6 +979,7 @@ export async function mountMetre(host,project,floorsMode=false){
  const cleanup=new MutationObserver(()=>{
   if(host.isConnected)return;
   cleanup.disconnect();
+  for(const url of thumbnails.values())URL.revokeObjectURL(url);
   if(imageURL)URL.revokeObjectURL(imageURL);
  });
  cleanup.observe(document.body,{childList:true,subtree:true});

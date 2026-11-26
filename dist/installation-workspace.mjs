@@ -1,5 +1,6 @@
+import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
-import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
+import {annexMarkup,mountAnnexes,copyAnnexes} from './plan-annexes.mjs';
 
 import {esc,geometryView,printReport,reportButtons,table} from './facade-report.mjs';
 import {sectionFaceWidth} from './sections/sketch.mjs';
@@ -41,8 +42,10 @@ export function installationDeckLevels({width,pitch,levels,deckOffset}){
 
 export function installationElement(data,element,depth,geometry=installationGeometry(data)){
  if(!element||data.elementSituation==='none')return null;
- const length=Number(element.width),height=Number(element.height);
- if(![length,height,depth].every(value=>Number.isFinite(value)&&value>0))return {error:'Compléter les dimensions du profilé ou de l’élément dans sa fiche.'};
+ const dimensions=data.placementSizes?.[element.id]??{};
+ const length=positive(element.width,dimensions.width),height=positive(element.height,dimensions.height);
+ if(!(depth>0))return {error:'Renseigne l’épaisseur de l’élément pour afficher la coupe.'};
+ if(!(data.orientation==='horizontal'?length>0:height>0))return {error:data.orientation==='horizontal'?'Renseigne la largeur de l’élément pour afficher la coupe.':'Renseigne la hauteur de l’élément pour afficher la coupe.'};
  const installed=data.elementSituation==='installed',planned=data.elementSituation==='planned';
  const suction=!installed&&!planned&&data.attachment==='vacuum';
  const extra=suction?positive(data.vacuumThickness,null):0;
@@ -89,7 +92,8 @@ function section(data,element,rails){
  const bottom=Math.max(height,width?slabTop-decks[0]+thickness:0);
  const font=Math.max(140,height*.032);
  const concreteId='pose-concrete-'+(++sectionId);
- const slabLength=Math.max(900,font*7,(parapet?.width??0)+font*2);
+ const railOffset=data.slabGuardrail?nonnegative(data.slabGuardrailOffset,parapet?.width??0):(parapet?.width??0);
+ const slabLength=Math.max(900,font*7,Math.max(parapet?.width??0,railOffset)+font*2);
  const right=setback+width;
  const deckGuardrails=width&&(data.scaffoldGuardrail||consoles.length&&data.consoleGuardrail||rails.platform);
  const liftBase=element&&!element.error?slabTop-(element.level-1)*pitch:null;
@@ -122,8 +126,9 @@ function section(data,element,rails){
   const y=i*pitch;
   shapes.push(rect(-slabLength,y,slabLength,thickness,'url(#'+concreteId+')'));
   if(parapet)shapes.push(rect(-parapet.width,y-parapet.height,parapet.width,parapet.height,'url(#'+concreteId+')'));
-  if(data.slabGuardrail||rails.slab)shapes.push(guardrail(-(parapet?.width??0),y,rails.slab));
+  if(data.slabGuardrail||rails.slab)shapes.push(guardrail(-railOffset,y,rails.slab));
  }
+ if(data.slabGuardrail&&railOffset>0)shapes.push(dim([-railOffset,0],[0,0],-guardrailHeight-font*.55,'Recul GC '+mm(railOffset)));
  if(parapet){
   shapes.push(dim([-parapet.width,-parapet.height],[0,-parapet.height],-parapet.height-font*.7,mm(parapet.width)));
   shapes.push(dim([-parapet.width,-parapet.height],[-parapet.width,0],-slabLength-font,'Parapet '+mm(parapet.height),true));
@@ -188,7 +193,7 @@ function section(data,element,rails){
   '" font-family="system-ui,sans-serif">'+shapes.join('')+'</g></svg>';
 }
 
-function elementProfileDepth(project,element,facade){
+export function elementProfileDepth(project,element,facade){
  const explicit=[element.depth,element.thickness].find(value=>positive(value,null)!==null);
  if(explicit!=null)return Number(explicit);
  const members=facade?[...(facade.posts??[]),...(facade.beams??[])]:
@@ -264,7 +269,7 @@ export function mountInstallation(host,project,save,options={}){
   number('levels','Nombre de dalles',2,12)+'</div>'+
   '<button type="button" data-installation-standard>Appliquer les cotes standard des dalles</button>'+
   '<label class="row"><input style="width:auto" type="checkbox" name="parapet"'+(data.parapet?' checked':'')+'> Parapet en béton en rive de dalle</label>'+
-  checkbox('slabGuardrail','Garde-corps sur la dalle')+
+  checkbox('slabGuardrail','Garde-corps sur la dalle')+number('slabGuardrailOffset','Distance de la rive extérieure à l’axe du garde-corps (mm)',0)+
   '<div data-parapet hidden><div class="form-grid">'+number('parapetWidth','Largeur du parapet (mm)',1)+
   number('parapetHeight','Hauteur du parapet (mm)',1)+'</div></div></section><section data-equipment-fields><h2>Échafaudage</h2><div class="form-grid">'+
   select('scaffold','Largeur de l’échafaudage', [['none','Sans échafaudage'],[600,'600 mm'],[900,'900 mm']])+'</div>'+
@@ -279,7 +284,7 @@ export function mountInstallation(host,project,save,options={}){
   select('elementSituation','Situation de l’élément',[['none','Sans élément dans la coupe'],['planned','À poser'],['lifting','En cours de pose'],['installed','Déjà posé']])+
   select('orientation','Orientation de l’élément',[['vertical','Verticale'],['horizontal','Horizontale sur chant'],['flat','À plat']])+
   select('attachment','Prise de l’élément',[['slings','Sangles au crochet de la grue'],['vacuum','Ventouse']])+
-  number('elementDepth','Épaisseur de l’élément (mm), vide pour utiliser les profilés',1)+
+  number('placementWidth','Largeur de l’élément (mm)',1)+number('placementHeight','Hauteur de l’élément (mm)',1)+number('elementDepth','Épaisseur de l’élément (mm), vide pour utiliser les profilés',1)+
   number('vacuumThickness','Épaisseur de la ventouse (mm)',1)+
   number('installLevel','Niveau de la dalle de pose (1 = dalle du bas)',1,12)+
   number('innerPlay','Jeu intérieur imposé (mm) · vide pour centrer',0)+
@@ -321,6 +326,7 @@ export function mountInstallation(host,project,save,options={}){
   warning.classList.toggle('resolved',!rails.slab&&!rails.platform);
   host.querySelector('[data-scaffold]').hidden=!g.width;
   host.querySelector('[data-parapet]').hidden=!g.parapet;
+  form.elements.slabGuardrailOffset.closest('label').hidden=!data.slabGuardrail;
   const consoleRail=form.elements.namedItem('consoleGuardrail');
   consoleRail.closest('label').hidden=!g.consoles.length;
   consoleRail.disabled=!g.consoles.length;
@@ -334,6 +340,12 @@ export function mountInstallation(host,project,save,options={}){
     'Parapet en conflit avec la dalle supérieure · '+mm(g.parapet.height-g.clearHeight)):'')+
    (g.width?' · Recul du plateau principal · '+mm(g.setback)+(g.consoles.length?' · Consoles · '+g.consoles.map(mm).join(' + '):''):'');
   const active=selectedInCut();
+  const placed=projectElements.find(e=>e.id===active.elementId);
+  for(const [key,name] of [['width','placementWidth'],['height','placementHeight']]){
+   const input=form.elements.namedItem(name);
+   input.closest('label').hidden=!placed||data.elementSituation==='none'||Number(placed[key])>0||(key==='width')!==(data.orientation==='horizontal');
+   if(input!==document.activeElement)input.value=data.placementSizes?.[placed?.id]?.[key]??'';
+  }
   const lift=placementFor(project,active,g,depthCache);
   const visibleElement=data.elementSituation!=='none',lifting=data.elementSituation==='lifting';
   for(const field of ['orientation','installLevel','innerPlay','elementDepth'])
@@ -345,7 +357,7 @@ export function mountInstallation(host,project,save,options={}){
    ' · Jeu intérieur · '+mm(lift.inner)+(lift.outer==null?'':' · Jeu extérieur · '+mm(lift.outer))+
    (lift.inner<0||lift.outer<0?' · Interférence dans la coupe.':'')):
    visibleElement?'Sélectionner un élément du projet pour afficher sa position.':'';
-  host.querySelector('[data-section]').innerHTML=section(data,lift,rails)+
+  host.querySelector('[data-section]').innerHTML=(lift?.error?'<p role="status">'+esc(lift.error)+'</p>':'')+section(data,lift,rails)+
    (data.slabGuardrail||g.width&&(data.scaffoldGuardrail||g.consoles.length&&data.consoleGuardrail)||rails.slab||rails.platform?
     '<p>Orange · garde-corps représenté avec une lisse haute à 1 000 mm au-dessus de la surface représentée.</p>':'');
   host.querySelector('[data-stage-observations]').innerHTML=options.stageNumber?stageObservations(options.stageNumber,data.stageNotes):'';
@@ -374,7 +386,10 @@ export function mountInstallation(host,project,save,options={}){
  form.addEventListener('input',event=>{
   const field=event.target;
   if(!field.name||!field.validity.valid)return;
-  data[field.name]=field.type==='checkbox'?field.checked:field.value;
+  if(['placementHeight','placementWidth'].includes(field.name)){
+   const id=selectedInCut().elementId,key=field.name==='placementHeight'?'height':'width';
+   data.placementSizes={...data.placementSizes,[id]:{...data.placementSizes?.[id],[key]:positive(field.value,null)}};
+  }else data[field.name]=field.type==='checkbox'?field.checked:field.value;
   if(field.name==='elementId'&&selectedInCut().elementId&&data.elementSituation==='none'){
    data.elementSituation='planned';
    form.elements.namedItem('elementSituation').value='planned';
@@ -403,7 +418,7 @@ export function installationStudies(project){
   stages:[{id:'etape-initiale',settings:{...settings,stageName:'Concept de pose'}}]}];
 }
 
-const situationKeys=['thickness','slabPitch','levels','parapet','parapetWidth','parapetHeight','slabGuardrail'];
+const situationKeys=['thickness','slabPitch','levels','parapet','parapetWidth','parapetHeight','slabGuardrail','slabGuardrailOffset'];
 function studySituation(record){
  const original=record.stages[0]?.settings??{};
  const values={...defaults,...original,...record.situation};
@@ -461,7 +476,7 @@ function studyReport(project,record){
    ['Élément',elementLabel(element)],['Épaisseur de dalle',mm(g.thickness)],['Entraxe des dalles',mm(g.pitch)],
    ['Nombre de dalles',g.levels],['Parapet',g.parapet?mm(g.parapet.width)+' × '+mm(g.parapet.height):'Absent'],
    ['Échafaudage',g.width?mm(g.width):'Absent'],
-   ['Garde-corps sur la dalle',data.slabGuardrail?'Déclaré':'Absent']
+   ['Garde-corps sur la dalle',data.slabGuardrail?'Déclaré · recul '+mm(nonnegative(data.slabGuardrailOffset,g.parapet?.width??0)):'Absent']
   ];
   if(g.width)rows.push(['Consoles',g.consoles.map(mm).join(' + ')||'Aucune'],
    ['Garde-corps sur le plateau principal',data.scaffoldGuardrail?'Déclaré':'Absent'],
@@ -498,8 +513,15 @@ export function mountInstallationStudies(host,project,save){
   host.innerHTML='<section class="panel installation-list"><div class="row between"><h2>Poses du projet</h2>'+
    '<button class="primary" type="button" data-new-pose>Nouvelle pose</button></div>'+
    (studies.length?'<ul class="list">'+studies.map(item=>'<li class="row between"><strong>'+esc(poseLabel(item))+
-    '</strong><a href="#pose-elements/'+encodeURIComponent(item.id)+'">Ouvrir</a></li>').join('')+'</ul>':'<p>Aucune pose enregistrée.</p>')+
+    '</strong><a href="#pose-elements/'+encodeURIComponent(item.id)+'">Ouvrir</a>'+revisionSlot(item.id)+'</li>').join('')+'</ul>':'<p>Aucune pose enregistrée.</p>')+
    '<p data-create-status role="status"></p></section>';
+  bindRecordRevisions(host,()=>studies,async list=>{
+   const next=list.find(item=>!studies.includes(item));
+   const annexKey='pose:'+uid();
+   await copyAnnexes(project.id,next.annexKey??'pose:'+next.id,annexKey);
+   next.annexKey=annexKey;
+   return save(list);
+  },()=>window.dispatchEvent(new Event('hashchange')));
   host.querySelector('[data-new-pose]').onclick=create;
   return;
  }
@@ -559,7 +581,7 @@ export function mountInstallationStudies(host,project,save){
    const panel=content.firstElementChild;
    if(pane==='general')general(panel);
    if(pane==='check')review(panel);
-   if(pane==='annexes')mountAnnexes(panel,project.id,'pose:'+record.id,{paste:true}).catch(error=>{if(panel.isConnected)panel.textContent=error.message;});
+   if(pane==='annexes')mountAnnexes(panel,project.id,record.annexKey??'pose:'+record.id,{paste:true}).catch(error=>{if(panel.isConnected)panel.textContent=error.message;});
   }
   for(const button of host.querySelectorAll('[data-pane]'))button.onclick=()=>selectPane(button.dataset.pane);
   for(const button of host.querySelectorAll('[data-stage]'))button.onclick=()=>selectPane('stage',button.dataset.stage);
@@ -622,7 +644,7 @@ export function mountInstallationStudies(host,project,save){
    const reportContext=context(),validation=validationFor(reportContext);
    if(!validation)return;
    try{
-    const annexes=await annexMarkup(project.id,'pose:'+snapshot.id);
+    const annexes=await annexMarkup(project.id,snapshot.annexKey??'pose:'+snapshot.id);
     if(record===snapshot&&print.isConnected&&validationFor(context()))
      printReport(project,'Rapport technique · Pose · '+poseLabel(snapshot),studyReport(project,snapshot)+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annexes,{archive:print.hasAttribute('data-archive-report')?{button:print,context:reportContext,validation}:null});
    }catch(error){content.querySelector('[data-pose-print-status]').textContent=error.message;}

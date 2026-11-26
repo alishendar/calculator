@@ -141,5 +141,30 @@ export async function mountCut(container,{project,analysis,update,projectContext
   $('#cut-name').onchange=e=>{const name=e.target.value.trim();if(name)update(a=>{a.name=name;});e.target.value=analysis().name;};
   $('textarea').onchange=e=>update(a=>{a.review={...a.review,notes:e.target.value};});
   container.save=async()=>{await queue;return await editor?.cutAnalysisSave?.();};
-  await run(()=>open(first));
+  await run(()=>open(documents()[0].id));
+}
+
+export async function copyCutDocuments(project,analysis){
+ const source=analysis.documents??[{id:analysis.id,name:'PDF principal'}];
+ const documents=source.map(doc=>({...doc,id:crypto.randomUUID()}));
+ const db=await new Promise((resolve,reject)=>{
+  const request=indexedDB.open('sottas-atelier-de-coupe',1);
+  request.onupgradeneeded=()=>{for(const name of ['documents','progress'])request.result.createObjectStore(name);};
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
+ try{
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(['documents','progress'],'readwrite');
+   for(const name of tx.objectStoreNames){
+    const store=tx.objectStore(name);
+    source.forEach((doc,i)=>{
+     const request=store.get([project,doc.id]);
+     request.onsuccess=()=>{if(request.result!==undefined)store.add(request.result,[project,documents[i].id]);};
+    });
+   }
+   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+  });
+ }finally{db.close();}
+ return documents;
 }

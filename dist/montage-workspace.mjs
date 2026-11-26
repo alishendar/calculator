@@ -1,3 +1,4 @@
+import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor} from './plausibility.mjs';
 import {esc,printReport,reportButtons,table} from './facade-report.mjs';
 import {previewAnnexPDF} from './plan-annexes.mjs';
@@ -134,14 +135,15 @@ export function mountMontage(host,project,save,uid){
    host.innerHTML='<section class="panel"><div class="row between"><h2>Concepts du projet</h2><button class="primary" data-new-concept>Nouveau concept</button></div>'+
     (concepts.length?'<ul class="list">'+concepts.map(item=>'<li class="row between"><div><strong>'+esc([item.zoneNumber,item.name].filter(Boolean).join(' · '))+'</strong>'+
      '<span class="muted">'+esc([item.plan?.name,(item.floors?.length??0)+' niveau(x)',(item.devices?.length??0)+' engin(s) ou aire(s)'].filter(Boolean).join(' · '))+'</span></div>'+
-     '<a class="compact" href="#concept-montage/'+encodeURIComponent(item.id)+'" aria-label="Modifier '+esc(item.name)+'">Modifier</a></li>').join('')+'</ul>':'<p>Aucun concept enregistré.</p>')+
+     '<a class="compact" href="#concept-montage/'+encodeURIComponent(item.id)+'" aria-label="Modifier '+esc(item.name)+'">Modifier</a>'+revisionSlot(item.id)+'</li>').join('')+'</ul>':'<p>Aucun concept enregistré.</p>')+
     '<p data-message role="status">'+esc(message)+'</p></section>';
+   bindRecordRevisions(host,()=>concepts,save,()=>window.dispatchEvent(new Event('hashchange')));
    return;
   }
   const plan=study.plan,floor=currentFloor();
   const days=plans();
   if(activeDay>=days.length)activeDay=Math.max(0,days.length-1);
-  host.innerHTML='<section class="panel"><div class="row between"><a href="#concept-montage">Tous les concepts</a></div>'+
+  host.innerHTML='<section class="panel">'+
    control(attrs('text','Numéro de la zone','zoneNumber',study.zoneNumber)+attrs('text','Nom de la zone','concept',study.name)+
     '<label class="field">Plan de base (PDF, PNG, JPEG, WebP)<input type="file" data-plan accept=".pdf,.png,.jpg,.jpeg,.webp"></label>')+
    '<p class="montage-hint">'+(plan?esc(plan.name)+' · '+(study.scale?'Échelle calibrée':'Échelle à calibrer'):'Importer un plan pour commencer. Pour un PDF, la première page est utilisée.')+'</p>'+

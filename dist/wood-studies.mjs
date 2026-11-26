@@ -1,3 +1,5 @@
+import {mountAnnexes,addAnnexFiles} from './plan-annexes.mjs';
+import {mountWorkshop} from './workshop-dom.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {esc} from './facade-report.mjs';
 
@@ -13,21 +15,60 @@ export function mountWoodStudies(host,project,save,uid){
  const active=studies.find(study=>encodeURIComponent(study.id)===location.hash.split('/')[1]);
  const label=study=>modules.find(([id])=>id===study.module)?.[1]??modules[0][1];
  const link=study=>'#atelier-bois/'+encodeURIComponent(study.id);
+ const fields=study=>[['number','Numéro'],['name','Nom de l’analyse'],['zone','Zone'],['situation','Situation'],['description','Description']].map(([key,title])=>
+  '<label class="field">'+title+(key==='situation'||key==='description'?'<textarea name="'+key+'">'+esc(study[key]??'')+'</textarea>':'<input name="'+key+'" value="'+esc(study[key]??'')+'" '+(key==='name'?'required':'')+'>')+'</label>').join('');
  if(active){
-  const query=new URLSearchParams({embedded:'1',project:project.id,study:active.id});
-  const hash=modules.some(([id])=>id===active.module)?active.module:modules[0][0];
-  host.innerHTML='<section class="panel atelier-record"><div class="row between"><a href="#atelier-bois">Toutes les analyses bois</a>'+
-   '<strong>'+esc(active.name)+'</strong></div></section><div class="atelier-embed"><iframe id="wood-workspace-frame" title="Atelier Bois · '+
-   esc(active.name)+'" src="./atelier-bois/index.html?'+esc(query.toString())+'#'+hash+'"></iframe></div>';
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><strong>'+esc(active.name)+'</strong><nav>'+
+   [['info','Informations générales'],...modules,['annexes','Images et PDF']].map(([key,title])=>'<button data-wood-tab="'+key+'">'+title+'</button>').join('')+'</nav></aside>'+
+   '<div class="facade-content"><section class="panel" data-info><h2>Informations générales</h2><form><div class="form-grid">'+fields(active)+'</div><button>Enregistrer</button><span role="status"></span></form></section>'+
+   '<section class="panel" data-calc></section><section class="panel" data-annexes hidden></section></div></div>';
+  const info=host.querySelector('[data-info]'),calc=host.querySelector('[data-calc]'),annex=host.querySelector('[data-annexes]');
+  let selected=active.module||'poutres',selectModule;
+  function select(key){
+   selected=key;info.hidden=key!=='info';annex.hidden=key!=='annexes';calc.hidden=!info.hidden||!annex.hidden;
+   for(const btn of host.querySelectorAll('[data-wood-tab]'))btn.setAttribute('aria-current',btn.dataset.woodTab===key?'step':'false');
+   if(!calc.hidden)selectModule?.(key);
+  }
+  host.querySelector('nav').onclick=e=>{if(e.target.dataset.woodTab)select(e.target.dataset.woodTab);};
+  info.querySelector('form').onsubmit=e=>{
+   e.preventDefault();
+   const changes=Object.fromEntries(new FormData(e.target));
+   if(!changes.name.trim())return;
+   if(save(studies.map(item=>item.id===active.id?{...item,...changes}:item))){
+    host.querySelector('aside strong').textContent=changes.name;
+    info.querySelector('[role=status]').textContent='Fiche enregistrée.';
+   }
+  };
+  mountAnnexes(annex,project.id,'bois:'+active.id,{paste:true}).catch(error=>{annex.textContent=error.message;});
+  select(selected);
+  (async()=>{
+   const [{mountWoodCalculator},view,{installWorkflow}]=await Promise.all([import('./atelier-bois/workspace.mjs'),mountWorkshop(calc,'atelier-bois','style.css'),import('./report-workflow.mjs')]);
+   if(!host.isConnected)return;
+   const help=view.getElementById('toggleHelp');
+   view.body.prepend(help);
+   view.querySelectorAll('header,.hero,nav,footer').forEach(el=>el.remove());
+   const style=document.createElement('style');
+   style.textContent='.wood-workspace{display:block!important;max-width:none!important;padding:0!important}#toggleHelp{float:right}';
+   view.body.append(style);
+   const printStyle=document.createElement('style');printStyle.textContent='@media print{body:has(#wood-studies)>header,body:has(#wood-studies)>aside,body:has(#wood-studies)>footer,body:has(#wood-studies) .ventile-heading,#wood-studies .facade-sidebar{display:none!important}#wood-studies .facade-workspace{display:block!important}}';host.append(printStyle);
+   const lifetime=new AbortController(),observer=new MutationObserver(()=>{
+    if(!host.isConnected){lifetime.abort();observer.disconnect();}
+   });
+   observer.observe(document.body,{subtree:true,childList:true});
+   selectModule=mountWoodCalculator(view,{search:'?'+new URLSearchParams({project:project.id,study:active.id}),hash:'#'+active.module},lifetime.signal);
+   const dispose=installWorkflow(view.body);lifetime.signal.addEventListener('abort',()=>dispose?.(),{once:true});
+   select(selected);
+  })().catch(error=>{calc.textContent='Impossible de charger les calculs bois. '+error.message;});
   return;
  }
  let canImport=false;
  try{canImport=legacyKeys.some(key=>localStorage.getItem(key)!=null);}catch{}
  host.innerHTML='<section class="panel atelier-record"><div class="row between"><h2>Analyses bois du projet</h2><button type="button" class="primary" data-show-wood-new>Nouvelle analyse</button></div>'+
-  (studies.length?'<ul class="list">'+studies.map(study=>'<li class="row between"><span><strong>'+esc(study.name)+'</strong> · '+esc(label(study))+
+  (studies.length?'<ul class="list">'+studies.map(study=>'<li class="row between"><span><strong>'+esc([study.number,study.name,study.zone].filter(Boolean).join(' · '))+'</strong> · '+esc(label(study))+
    '</span><div class="row"><a class="button" href="'+link(study)+'">Ouvrir</a><div data-wood-version="'+esc(study.id)+'"></div></div></li>').join('')+'</ul>':'<p>Aucune analyse bois enregistrée.</p>')+
-  '<form data-wood-new hidden><div class="form-grid"><label class="field">Nom de l’analyse<input name="name" required></label>'+
+  '<form data-wood-new hidden><div class="form-grid">'+fields({})+''+
   '<label class="field">Module à ouvrir<select name="module">'+modules.map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')+'</select></label></div>'+
+  '<label class="field">Images et PDF<input type="file" name="annexes" multiple accept="application/pdf,image/png,image/jpeg,image/webp"></label>'+
   (canImport?'<label class="row"><input type="checkbox" name="importDraft"> Reprendre les dernières saisies locales de l’ancien Atelier Bois</label>':'')+
   '<button class="primary">Créer l’analyse</button><p role="status"></p></form></section>';
  const names=['beam','plateau','joint','stabilityForm','reductionForm','sectionTool'];
@@ -49,12 +90,13 @@ export function mountWoodStudies(host,project,save,uid){
  }
  const form=host.querySelector('[data-wood-new]');
  host.querySelector('[data-show-wood-new]').onclick=()=>{form.hidden=false;form.elements.name.focus();};
- form.onsubmit=event=>{
+ form.onsubmit=async event=>{
   event.preventDefault();
   const fields=new FormData(form);
   const output=form.querySelector('[role=status]');
-  const study={id:uid(),name:fields.get('name').trim(),module:fields.get('module')};
+  const study={...Object.fromEntries(['number','zone','situation','description'].map(key=>[key,fields.get(key)])),id:uid(),name:fields.get('name').trim(),module:fields.get('module')};
   if(!study.name)return void(output.textContent='Saisir un nom pour l’analyse.');
+  const submit=form.querySelector('button.primary');if(submit.disabled)return;submit.disabled=true;
   const copied=[];
   try{
    if(fields.has('importDraft')){
@@ -65,10 +107,12 @@ export function mountWoodStudies(host,project,save,uid){
     }
    }
    if(!save([...studies,study]))throw Error();
+   try{if(form.elements.annexes.files.length)await addAnnexFiles(project.id,'bois:'+study.id,form.elements.annexes.files);}
+   catch(error){form.hidden=true;const message=document.createElement('p');message.textContent='Analyse créée. '+error.message+' Ajoute les pièces depuis la rubrique Images et PDF.';const open=document.createElement('a');open.href=link(study);open.textContent='Ouvrir l’analyse';host.append(message,open);return;}
    location.hash=link(study);
   }catch{
    for(const key of copied)try{localStorage.removeItem(key);}catch{}
-   output.textContent='Impossible d’enregistrer cette analyse. Vérifier l’espace de stockage du navigateur.';
+   submit.disabled=false;output.textContent='Impossible d’enregistrer cette analyse. Vérifier l’espace de stockage du navigateur.';
   }
  };
 }

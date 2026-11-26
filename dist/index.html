@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Statique"><title>SOTTAS – Statique</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dossier projet et données des études SOTTAS Engineering"><title>SOTTAS Engineering</title>
 <style>
 #main.tool-overview{width:calc(100% - clamp(24px,4vw,72px));max-width:none}
 #main.tool-overview .panel:has(> .list){border-radius:0}
@@ -84,14 +84,14 @@
 .geometry-record-nav button{color:inherit;background:transparent;border:0;border-left:3px solid transparent;text-align:left;padding:11px 9px}
 .geometry-record-nav button[aria-pressed="true"]{background:#382429;border-left-color:#c8102e}
 @media(max-width:800px){.geometry-record{grid-template-columns:minmax(0,1fr)}.geometry-record-nav{flex-flow:row wrap}}
-</style><style>@media screen{main#main.wrap:not(.home-page){width:calc(100% - clamp(28px,4vw,64px))}}</style><script type="module" src="./site-localization.mjs"></script></head>
-<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS <span>SA</span></strong><small>STATIQUE</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><button id="site-settings-button" class="secondary">Réglages du site</button><div id="task-reminders" aria-label="Rappels des tâches"></div></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
+</style><style>@media screen{main#main.wrap:not(.home-page){width:calc(100% - clamp(28px,4vw,64px))}}</style><script type="module" src="./site-localization.mjs"></script><style>input[type="checkbox"]{box-sizing:border-box!important;width:15px!important;height:15px!important;min-width:15px!important;min-height:15px!important;max-width:15px!important;max-height:15px!important;flex:0 0 15px!important;padding:0!important;vertical-align:middle}</style></head>
+<body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS</strong><small>Engineering</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><button id="site-settings-button" class="secondary">Réglages du site</button><div id="task-reminders" aria-label="Rappels des tâches"></div></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
 <section class="title"><div><div class="eyebrow">L’ESSENTIEL, AVEC MÉTHODE</div><h1 id="heading">Les actions du vent<span>.</span></h1><p id="subtitle">Du site au bâtiment. Définissez vos hypothèses, retrouvez chaque pression.</p></div><div class="print-controls"><button id="print" class="secondary">↗ Imprimer la note</button><button id="print-all-loads" class="secondary" hidden>Imprimer toutes les notes de calcul</button></div></section>
 <div class="projectbar building-profile"><label>TYPE DE BÂTIMENT<select id="building"><option>Immeuble d’habitation</option><option>Bâtiment administratif</option><option>Halle industrielle</option><option>Commerce</option><option>École / bâtiment public</option><option>Autre bâtiment</option></select></label><label>UTILISATION<select id="usage"></select></label></div>
 <div id="print-context"></div><div id="app"></div><div id="all-load-reports" class="load-print-details"></div><div id="action-print" class="print-only"></div><footer><span>Atelier charge selon SIA 261</span><p>Valeurs caractéristiques</p><span id="saved">Projet conservé sur cet appareil</span></footer></main>
-<dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS – Statique · Données enregistrées dans ce navigateur</div></footer><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><section id="geometry-page" hidden></section><dialog id="editor"><form id="edit-form"></form></dialog>
+<dialog id="viewer"><div class="dialoghead"><b id="viewtitle"></b><button id="close">Fermer ×</button></div><p id="viewhelp"></p><div id="imagewrap"><div id="vector-document"></div><span id="pin" hidden>＋</span></div><div id="mapchoices"></div></dialog><div id="manual-print"></div><div id="toast" role="status"></div></div><footer class="foot"><div class="wrap">SOTTAS Engineering · Données enregistrées dans ce navigateur</div></footer><dialog id="workspace-dialog"><div class="dialoghead"><b id="workspace-title"></b><button id="workspace-close">Fermer ×</button></div><div id="workspace-content"></div></dialog><section id="geometry-page" hidden></section><dialog id="editor"><form id="edit-form"></form></dialog>
 <script>
 (() => {
 const tabs=[
@@ -155,7 +155,7 @@ const key='sottas-statique-v1';
 const fresh=()=>({projects:[],active:''});
 let state=fresh();
 let storageError='';
-const siteRows=[["Projets","Projekte","Proyectos","Projects"],["Accueil","Startseite","Inicio","Home"],["Projet","Projekt","Proyecto","Project"],["Projet actif","Aktives Projekt","Proyecto activo","Active project"],["Langue","Sprache","Idioma","Language"],["Sélectionner un projet","Projekt auswählen","Seleccionar proyecto","Select a project"],["Aucun projet sélectionné","Kein Projekt ausgewählt","Ningún proyecto seleccionado","No project selected"],["Nouveau projet","Neues Projekt","Nuevo proyecto","New project"],["Changer de projet","Projekt wechseln","Cambiar de proyecto","Switch project"],["Vue d’ensemble","Übersicht","Vista general","Overview"],["Informations du projet","Projektinformationen","Información del proyecto","Project information"],["Actions SIA","SIA-Einwirkungen","Acciones SIA","SIA actions"],["Profilés et remplissages","Profile und Füllungen","Perfiles y rellenos","Sections and infills"],["Géométrie des éléments","Bauteilgeometrie","Geometría de elementos","Element geometry"],["Données du projet","Projektdaten","Datos del proyecto","Project data"],["Outils de calcul","Berechnungswerkzeuge","Herramientas de cálculo","Calculation tools"],["À venir","In Vorbereitung","Próximamente","Coming soon"]];
+const siteRows=[["Contrôle de chantier","Baustellenkontrolle","Control de obra","Site inspection"],["Projets","Projekte","Proyectos","Projects"],["Accueil","Startseite","Inicio","Home"],["Projet","Projekt","Proyecto","Project"],["Projet actif","Aktives Projekt","Proyecto activo","Active project"],["Langue","Sprache","Idioma","Language"],["Sélectionner un projet","Projekt auswählen","Seleccionar proyecto","Select a project"],["Aucun projet sélectionné","Kein Projekt ausgewählt","Ningún proyecto seleccionado","No project selected"],["Nouveau projet","Neues Projekt","Nuevo proyecto","New project"],["Changer de projet","Projekt wechseln","Cambiar de proyecto","Switch project"],["Vue d’ensemble","Übersicht","Vista general","Overview"],["Informations du projet","Projektinformationen","Información del proyecto","Project information"],["Actions SIA","SIA-Einwirkungen","Acciones SIA","SIA actions"],["Profilés et remplissages","Profile und Füllungen","Perfiles y rellenos","Sections and infills"],["Géométrie des éléments","Bauteilgeometrie","Geometría de elementos","Element geometry"],["Données de base ingénierie","Technische Grunddaten","Datos básicos de ingeniería","Engineering base data"],["Données du projet","Projektdaten","Datos del proyecto","Project data"],["Outils de calcul","Berechnungswerkzeuge","Herramientas de cálculo","Calculation tools"],["À venir","In Vorbereitung","Próximamente","Coming soon"]];
 try{window.sottasLanguage=localStorage.getItem('sottas-language')}catch{}
 if(!['fr','de','es','en'].includes(window.sottasLanguage))window.sottasLanguage='fr';
 siteRows.push(['Contrôle des métrés NEW','Mengenkontrolle NEW','Control de mediciones NEW','Quantity takeoff NEW'],['Profilés PDF to DXF','Profile PDF to DXF','Perfiles PDF to DXF','Profiles PDF to DXF'],['En cours d’élaboration','In Entwicklung','En desarrollo','In development'],['Vente','Verkauf','Ventas','Sales'],['Contrôle des métrés','Mengenkontrolle','Control de mediciones','Quantity check']);
@@ -172,7 +172,7 @@ const current=()=>activeProjects().find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','pilotage-taches','documents-manquants','controle-vitrages'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','controle-chantier','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','pilotage-taches','documents-manquants','controle-vitrages'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';window.dispatchEvent(new Event('sottas-tasks-changed'));return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -617,7 +617,7 @@ const homeTools=[
  ['Garde-corps',6,'#garde-corps'],['Tolérances et mouvements',8,'#tolerances-mouvements']
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
-const developingHomeTools=new Set(['#atelier-bois','#concept-montage','#garde-corps','#marquises','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#controle-metre-new']);
+const developingHomeTools=new Set(['#controle-vitrages','#concept-montage','#garde-corps','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#controle-metre-new']);
 function homeCard(name,i,url,editor=false){
  const key=toolKey(name,url),attributes=' data-home-tool="'+esc(key)+'"'+(hiddenHomeTools.has(key)?' hidden':'');
  const svg=toolSchemes[url??name]??'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[i]+'"/></svg>';
@@ -682,10 +682,10 @@ function embeddedTool(page,p){
   const linked=records.find(record=>record.id===study.element);
   const query=new URLSearchParams({sottasElement:p.id+':'+study.id,linkedElement:linked?.id??'',studyName:study.name,
    ...(linked?.height?{lengthMm:linked.height}:{})});
-  return '<div class="row between ventile-heading">'+heading+'<a href="#atelier-poutres">Tous les calculs</a></div>'+
-   '<section class="panel row atelier-record"><label class="field">Élément associé<select data-beam-link="'+esc(study.id)+'">'+
+  return toolHeading('Atelier poutres','#atelier-poutres')+
+   '<div id="beam-link-source" hidden style="display:none"><label class="field">Élément associé<select data-beam-link="'+esc(study.id)+'">'+
    opt('','Calcul libre',linked?.id??'')+records.map(item=>opt(item.id,[item.name,item.elementName].filter(Boolean).join(' · '),linked?.id)).join('')+
-   '</select></label><button data-group="elements" data-category="Poutre">Nouvel élément prédéfini</button></section>'+
+   '</select></label><button data-group="elements" data-category="Poutre">Nouvel élément prédéfini</button></div>'+
    '<div class="atelier-embed"><iframe id="sottas-beam-frame" title="Atelier poutres" src="'+esc(tool.url+'?'+query)+'"></iframe></div>';
  }
  const heading='<h1>'+tool.title+'</h1>';
@@ -706,6 +706,8 @@ const implementationTools=[
 ];
 const salesTools=[['Profilés PDF to DXF',3,'#atelier-de-coupe'],['Contrôle des métrés',5,'#controle-metre'],['Contrôle des métrés NEW',5,'#controle-metre-new']];
 const toolSchemes={
+ "#atelier-de-coupe":'<svg class="technical-card-icon" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path fill="currentColor" fill-opacity=".09" d="M4 12h7v5H8v7h13v7h-3v5h3v9H4z M35 20h10V9h7v36H35v-9h3v-5h-3z"/><path d="M5 39h12m23-12h11m-7 0v12h7"/><path stroke="#444d52" stroke-width="2.7" d="m20 27 3 2 10-2 3 1m-16 12 3-2 10 2 3-1"/></svg>',
+ "#controle-chantier":'<svg class="technical-card-icon" viewBox="0 0 56 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 35c.3-11.5 5.2-19.1 14.5-22.3l1.1-2.2c2.2-1.2 5.3-1.7 8.3-1.3l2 2.1c9.2.7 15.4 8.8 16.2 19.7l3 2c1.7 1.2 1.3 3.1-.3 4.1-3.7 2.3-11 4.9-17.6 6.5-3.1.8-5.8.9-8.9.3L5.6 40c-2.1-.4-2.7-2.5-.8-3.6L7 35Z" fill="currentColor" fill-opacity=".09"/><path d="M7 35l19.2 3.9c2.8.6 5.3.6 8-.1L49.1 34M22.6 10.5c5.6 3.3 9.2 11.7 9.6 20.3l5.3-1.2c-.5-8.2-3-15-6.6-20.4M12 30.7c.7-4.6 2.4-8.6 5.2-11.4"/><path d="m40.2 25.4 4-1.1m-3.4 5.4 4.1-1.2"/></svg>',
 
  "#stockage":"<svg class=\"technical-card-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 20h20M12 20V4M3 18V9h3v9m2 0V7h2v11m4 0V7h2v11m2 0V9h3v9\"/></svg>",
  "#pose-elements":"<svg class=\"technical-card-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 6h5M2 12h5M2 18h5M17 4v17m5-17v17m-5-14h5m-5 6h5m-5 6h5M12 3v6m-2 0h4v8h-4z\"/></svg>",
@@ -741,8 +743,9 @@ const toolSchemes={
  "#assemblages-rives":"<svg class=\"technical-card-icon\" viewBox=\"0 0 54 56\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 18 22-8 19 9-23 8z\"/><path d=\"M5 18v4l18 9 23-8v-4M23 27v4\"/><path d=\"m5 31 22-8 19 9-23 8z\"/><path d=\"M5 31v4l18 9 23-8v-4M23 40v4\"/><path d=\"M18 13v24m15-28v24\"/><ellipse cx=\"18\" cy=\"12\" rx=\"5\" ry=\"2.8\"/><ellipse cx=\"33\" cy=\"8\" rx=\"5\" ry=\"2.8\"/><path d=\"M14 37q4 5 8 0m7-4q4 5 8 0\"/></svg>",
  "#vis-tole":"<svg class=\"technical-card-icon\" viewBox=\"0 0 54 56\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 18 22-8 19 9-23 8z\"/><path d=\"M5 18v4l18 9 23-8v-4M23 27v4\"/><path d=\"m5 31 22-8 19 9-23 8z\"/><path d=\"M5 31v4l18 9 23-8v-4M23 40v4\"/><path d=\"M14 7h8v5h-8zm15-4h8v5h-8z\"/><path d=\"M18 12v27l2 3m13-34v27l2 3m-20-21 6-3m-6 9 6-3m-6 9 6-3m-6 9 6-3m9-19 6-3m-6 9 6-3m-6 9 6-3m-6 9 6-3\"/></svg>"
 };
+toolSchemes['#controle-metre-new']=toolSchemes['#controle-metre'];
 const adminTools=[
- ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['taches','Mes tâches',1],['documents-manquants','Documents manquants',0],['pilotage-taches','Gestion de projet',1]
+ ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['controle-chantier','Contrôle de chantier',3],['taches','Mes tâches',1],['documents-manquants','Documents manquants',0],['pilotage-taches','Gestion de projet',1]
 ];
 const toolRegisters={
  'garde-corps':['Garde-corps','Nouveau garde-corps','guardrail-workspace',id=>'sottas-garde-corps:'+id],
@@ -755,6 +758,10 @@ const overviewTools=new Set([...Object.keys(toolRegisters),'acroteres','sous-con
  'tolerances-mouvements','controle-vitrages','marquises','toles-baionnettes','atelier-ventile','panneaux-sandwich',
  'physique-batiment','stockage','transport','levage','pose-elements','concept-montage','controle-metre','geometrie','calcul-angle','calcul-facade']);
 const listOpen=(href,label='Ouvrir')=>'<a class="button" href="'+esc(href)+'">'+esc(label)+'</a>';
+function toolHeading(title,route){
+ const heading='<h1>'+esc(title)+'</h1>';
+ return route?'<div class="row">'+heading+listOpen(route,'Retour à la liste')+'</div>':heading;
+}
 function toolOverview(page,project){
  const [title,creation,host,keyFor]=toolRegisters[page];
  const projectId=project?.id??'local';
@@ -803,6 +810,7 @@ function projectDirectory(){
 function render(){
  const p=current(), page=route();
  const directStudy=location.hash.split('/')[1];
+ const studyHeading=title=>toolHeading(title,p&&directStudy?'#'+page:null);
  const elementStudies=(title,records,kind)=>'<h1>'+esc(title)+'</h1><section class="panel tool-list"><div class="row between"><h2>Éléments du projet</h2>'+
   (p?'<button class="primary" data-group="elements" data-category="'+esc(kind)+'">Nouvel élément</button>':'')+'</div>'+
   (records.length?'<ul class="list">'+records.map(record=>'<li class="row between"><div><strong>'+esc(recordLabel('elements',record))+'</strong></div><div class="row">'+
@@ -814,8 +822,8 @@ function render(){
  $('main').classList.toggle('technical-page',['sous-constructions','acroteres'].includes(page));
  const generalTasks=page==='taches'&&location.hash.endsWith('/tous');
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
- $('main').classList.toggle('ventile-page',(page==='atelier-bois'||page==='atelier-poutres'||page==='atelier-de-coupe'&&Boolean(directStudy)));
- $('main').classList.toggle('wide-study-page',page==='toles-baionnettes'||page==='garde-corps'||page==='transport'||page==='levage'||page==='atelier-ventile'&&location.hash.includes('/'));
+ $('main').classList.toggle('ventile-page',(page==='atelier-bois'||page==='atelier-de-coupe'&&Boolean(directStudy)));
+ $('main').classList.toggle('wide-study-page',page==='atelier-poutres'||page==='toles-baionnettes'||page==='garde-corps'||page==='transport'||page==='levage'||page==='atelier-ventile'&&location.hash.includes('/'));
  $('main').classList.toggle('facade-page',page==='calcul-facade'&&Boolean(p?.elements.some(e=>e.kind==='Panneau de façade'&&!e.geometryDraft)));
  $('project').innerHTML=opt('',siteText('Sélectionner un projet'),state.active)+activeProjects().map(x=>opt(x.id,x.name,state.active)).join('');
  $('site-nav').innerHTML=tabs.map(t=>'<a href="#'+(t[0]==='projet'?'projets':t[0])+'"'+(page===t[0]||page==='projets'&&t[0]==='projet'?' aria-current="page"':'')+'>'+esc(siteText(t[0]==='actions'?'Actions SIA':t[0]==='projet'?'Projets':t[1]))+'</a>').join('');
@@ -833,11 +841,13 @@ function render(){
   body=projectDirectory();
  }else if(page==='pilotage-taches'){
   body+='<h1>Gestion de projet</h1>'+(p?'<div id="task-planning"></div>':'<p>Choisis un projet pour piloter ses tâches.</p>');
+ }else if(page==='controle-chantier'){
+  body=studyHeading('Contrôle de chantier')+(p?'<div id="site-visits"></div>':'<p>Sélectionne un projet pour créer une visite.</p>');
  }else if(adminTool){
   body='<h1>'+adminTool[1]+'</h1>'+(p||generalTasks?'<div id="administration-workspace"></div>':
    '<p>Sélectionner un projet pour accéder à cet outil.</p><button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='tole-acrotere'){
-  body='<h1>Tôle d’acrotère</h1><div id="parapet-sheet"></div>';
+  body=toolHeading('Tôle d’acrotère','#acroteres')+'<div id="parapet-sheet"></div>';
  }else if(['sous-constructions','acroteres'].includes(page)){
   body='<div class="row"><h1>'+(page==='acroteres'?'Acrotères':'Sous-constructions')+'</h1><div data-technical-page-actions></div></div>'+
    (p?'<div id="technical-workspace"><p>Chargement des fiches…</p></div>':'<button class="primary" data-new>Nouveau projet</button>');
@@ -849,46 +859,46 @@ function render(){
  }else if(page==='atelier-de-coupe'){
   const analyses=p?.cutAnalyses??[], analysis=analyses.find(item=>item.id===directStudy);
   if(analysis){
-   body='<div class="row between"><h1>Profilés PDF to DXF</h1><button id="cut-return">Retour à la liste</button></div><div id="cut-workspace"></div>';
+   body='<div class="row"><h1>Profilés PDF to DXF</h1><button id="cut-return">Retour à la liste</button></div><div id="cut-workspace"></div>';
   }else{
    body='<h1>Profilés PDF to DXF</h1>'+(p?'<section class="panel tool-list"><div class="row between"><h2>Analyses du projet</h2><button id="new-cut" class="primary">Nouvelle analyse</button></div>'+
-    (analyses.length?'<ul class="list">'+analyses.map(item=>'<li class="row between"><strong>'+esc(item.name)+'</strong>'+listOpen('#atelier-de-coupe/'+encodeURIComponent(item.id))+'</li>').join('')+'</ul>':'<p>Aucune analyse de coupe dans ce projet.</p>')+'</section>':'<p>Sélectionne un projet pour créer une analyse.</p>'+listOpen('#projets','Choisir un projet'));
+    (analyses.length?'<ul class="list">'+analyses.map(item=>'<li class="row between"><strong>'+esc(item.name)+'</strong>'+listOpen('#atelier-de-coupe/'+encodeURIComponent(item.id))+'<div data-cut-revision="'+esc(item.id)+'"></div></li>').join('')+'</ul>':'<p>Aucune analyse de coupe dans ce projet.</p>')+'</section>':'<p>Sélectionne un projet pour créer une analyse.</p>'+listOpen('#projets','Choisir un projet'));
   }
   body+='<p id="cut-feedback" role="status"></p>';
  }else if(page==='physique-batiment'){
-  body='<h1>Physique du bâtiment</h1>'+
+  body=studyHeading('Physique du bâtiment')+
    (p?'<div id="thermal-workspace"></div>':'<button class="primary" data-new>Nouveau projet</button>');
  }else if(['transport','levage'].includes(page)){
-  body='<h1>'+(page==='transport'?'Transport':'Levage')+'</h1>'+
+  body=studyHeading(page==='transport'?'Transport':'Levage')+
    (p?'<div id="implementation-workspace"></div>':'<button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='calcul-angle'){
   const elements=p?.elements.filter(item=>item.corner&&!item.geometryDraft)??[];
   body=elements.some(item=>encodeURIComponent(item.id)===directStudy)?'<div class="row"><h1>Calcul des angles 3D</h1>'+listOpen('#calcul-angle','Retour à la liste')+'</div><div id="corner-calculation"></div>':
    elementStudies('Calcul des angles 3D',elements,cornerKind);
  }else if(page==='panneaux-sandwich'){
-  body='<h1>Panneaux sandwich</h1><div id="sandwich-workspace"></div>';
+  body='<div class="row"><h1>Panneaux sandwich</h1><button type="button" hidden data-sandwich-back>Retour à la liste</button></div><div id="sandwich-workspace"></div>';
  }else if(page==='tolerances-mouvements'){
-  body='<h1>Tolérances et mouvements</h1>'+(p?'<div id="movement-workspace"></div>':'<p>Sélectionner un projet pour créer un contrôle.</p>');
+  body=studyHeading('Tolérances et mouvements')+(p?'<div id="movement-workspace"></div>':'<p>Sélectionner un projet pour créer un contrôle.</p>');
  }else if(['marquises','toles-baionnettes'].includes(page)){
-  body='<h1>'+(page==='marquises'?'Marquises':'Tôles cassettes à entailles baïonnettes')+'</h1>'+
+  body=studyHeading(page==='marquises'?'Marquises':'Tôles cassettes à entailles baïonnettes')+
    (p?'<div id="metal-study-workspace"></div>':'<p>Sélectionner un projet pour créer une étude.</p><button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='stockage'){
-  body='<h1>Stockage</h1>'+(p?'<div id="chassis-workspace"></div>':
+  body=studyHeading('Stockage')+(p?'<div id="chassis-workspace"></div>':
    '<p>Sélectionner un projet pour créer un stockage.</p><button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='controle-metre-new'){
   body='<h1>Contrôle des métrés NEW</h1><p class="muted">En cours d’élaboration</p>'+(p?'<div id="metre-new" data-project="'+esc(p.id)+'"></div>':'<p>Sélectionne un projet pour ouvrir ses métrés.</p>');
  }else if(page==='controle-metre'){
-  body='<h1>Contrôle de métré</h1>'+(location.hash.includes('/releves')?
-   '<p>'+listOpen('#controle-metre','Retour à la liste')+'</p><div class="atelier-embed"><iframe title="Contrôle de métré" src="./controle-metre.html?v=batiments-1"></iframe></div>':
-   '<section class="panel tool-list"><div class="row between"><h2>Métrés du projet</h2></div><ul class="list"><li class="row between"><strong>Plans et relevés</strong>'+listOpen('#controle-metre/releves')+'</li></ul></section>');
+  body=studyHeading('Contrôle de métré')+(location.hash.includes('/releves')?
+   '<div class="atelier-embed"><iframe title="Contrôle de métré" src="./controle-metre.html?scope='+encodeURIComponent(location.hash.endsWith('/anterieurs')||!p?'elevations':'metre:'+p.id)+'"></iframe></div>':
+   '<section class="panel tool-list"><div class="row between"><h2>Métrés du projet</h2></div><ul class="list" id="metre-list" data-project="'+esc(p?'metre:'+p.id:'elevations')+'"></ul></section>');
  }else if(page==='concept-montage'){
-  body='<h1>Concepts de montage</h1>'+(p?'<div id="montage-workspace"></div>':
+  body=studyHeading('Concepts de montage')+(p?'<div id="montage-workspace"></div>':
    '<p>Sélectionner un projet pour créer un concept de montage.</p><button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='pose-elements'){
-  body='<h1>Pose des éléments</h1>'+(p?'<div id="installation-workspace"></div>':
+  body=studyHeading('Pose des éléments')+(p?'<div id="installation-workspace"></div>':
    '<p>Sélectionner un projet pour créer une fiche de pose.</p><button class="primary" data-new>Nouveau projet</button>');
  }else if(page==='atelier-bois'){
-  body='<h1 class="ventile-heading">Atelier Bois</h1>'+
+  body=studyHeading('Atelier Bois')+
    (p?'<div id="wood-studies"></div>':'<section class="panel atelier-record"><p>Sélectionne un projet pour enregistrer des analyses bois.</p><button class="primary" data-new>Nouveau projet</button></section>');
  }else if(embeddedTools[page]){
   body=embeddedTool(page,p);
@@ -909,6 +919,44 @@ function render(){
  }
  $('main').classList?.toggle('library-page',page==='profils');
  $('main').innerHTML=body+(storageError?info(storageError):'');
+ if(page==='projet'&&p){
+  const form=$('project-form'),slot=document.createElement('div');
+  form.before(slot);
+  const keys=[...projectFields.map(field=>field.key),'buildingType','uses','coverImage'];
+  const record={values:Object.fromEntries(keys.map(key=>[key,p[key]])),calculationVersion:p.projectInfoVersion};
+  import('./calculation-versions.mjs').then(({bindCalculationVersions})=>{
+   if(slot.isConnected)bindCalculationVersions($('main'),{container:slot,read:()=>current()===p?record:null,refresh:render,
+    write:next=>changeProject(project=>{Object.assign(project,next.values);project.projectInfoVersion=next.calculationVersion;})});
+  });
+ }
+ const cutSlots=$('main').querySelectorAll('[data-cut-revision]');
+ if(cutSlots.length)Promise.all([import('./calculation-versions.mjs'),import('./cut-workspace.mjs')]).then(([{bindCalculationVersions},{copyCutDocuments}])=>{
+  for(const container of cutSlots){
+   if(!container.isConnected)continue;
+   const id=container.dataset.cutRevision;
+   const read=()=>current()?.id===p.id&&current().cutAnalyses.find(r=>r.id===id);
+   bindCalculationVersions($('main'),{container,read,refresh:render,write:async next=>{
+    const record=read();
+    next.documents=await copyCutDocuments(p.id,next);
+    if(!container.isConnected||read()!==record)return false;
+    return changeProject(project=>{project.cutAnalyses=project.cutAnalyses.map(r=>r.id===id?next:r);});
+   }});
+  }
+ });
+ const beamFrame=$('sottas-beam-frame');
+ if(beamFrame){
+  const attachAssociation=()=>{
+   const target=beamFrame.contentDocument?.querySelector('[data-beam-association]'),source=$('beam-link-source');
+   if(!target||!source||target.childElementCount)return;
+   target.replaceChildren(...Array.from(source.children,node=>node.cloneNode(true)));
+   const select=target.querySelector('select');
+   select.value=source.querySelector('select').value;
+   select.onchange=()=>{const original=source.querySelector('select');original.value=select.value;original.dispatchEvent(new Event('change',{bubbles:true}));};
+   target.querySelector('button').onclick=()=>source.querySelector('button').click();
+  };
+  beamFrame.addEventListener('load',attachAssociation);
+  attachAssociation();
+ }
  const atelierSlots=[...$('main').querySelectorAll('[data-beam-version],[data-ventile-version]')];
  if(atelierSlots.length)Promise.all([import('./calculation-versions.mjs'),import('./atelier-poutres/mechanics.mjs')]).then(([{bindCalculationVersions},{defaultModel}])=>{
   for(const container of atelierSlots){
@@ -1024,6 +1072,10 @@ function render(){
  if(planningHost&&p)import('./task-planning.mjs?v=gantt-2').then(({mountTaskPlanning})=>{
   if(planningHost.isConnected)mountTaskPlanning(planningHost,p,data=>current()?.id===p.id&&changeProject(project=>{project.taskPlanning=data;}),uid);
  }).catch(error=>{if(planningHost.isConnected)planningHost.textContent='Impossible de charger le pilotage des tâches. '+error.message;});
+ const visitsHost=$('site-visits');
+ if(visitsHost&&p)import('./site-visits.mjs').then(({mountVisits})=>{
+  if(visitsHost.isConnected)mountVisits(visitsHost,p,update=>current()?.id===p.id&&changeProject(project=>update(project.administration??={})),uid);
+ }).catch(error=>{visitsHost.textContent=error.message;});
  const adminHost=$('administration-workspace');
  if(adminHost)import('./administration-workspace.mjs?v=reception-rappels').then(({mountAdministration})=>{
   if(adminHost.isConnected)mountAdministration(adminHost,p,page,data=>
@@ -1049,6 +1101,10 @@ function render(){
   }))location.hash='atelier-de-coupe/'+id;
   else $('cut-feedback').textContent=storageError;
  });
+ if($('metre-list')){
+  const list=$('metre-list');
+  import('./metre-workspace.mjs').then(m=>m.mountMetreList(list,list.dataset.project)).catch(e=>{list.textContent=e.message;});
+ }
  if($('metre-new')){
   const node=$('metre-new');
   import('./metre-workspace.mjs').then(m=>m.mountProjectMetre(node,node.dataset.project)).catch(e=>{(node.shadowRoot||node).textContent=e.message;});
@@ -1137,7 +1193,7 @@ function render(){
   if(boltHost.isConnected)mountBolts(boltHost,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])],page,boltHost.dataset.toolStorage);
  }).catch(error=>{if(boltHost.isConnected)boltHost.textContent='Impossible de charger l’assemblage. '+error.message;});
  const metalHost=$('metal-study-workspace');
- if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=solveur-disque'),loadAtelier()]).then(([{mountMetalStudy}])=>{
+ if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=marquise-orbite'),loadAtelier()]).then(([{mountMetalStudy}])=>{
   if(metalHost.isConnected)mountMetalStudy(metalHost,p,page,data=>current()?.id===p.id&&
    changeProject(project=>{project.metalStudies=data;}),uid,window.facadeSiaActions?.()??[]);
  }).catch(error=>{if(metalHost.isConnected)metalHost.textContent='Impossible de charger cet outil. '+error.message;});
@@ -1147,7 +1203,7 @@ function render(){
    changeProject(project=>{project.chassisStorageRecords=records;}),siteText);
  }).catch(error=>{if(chassisHost.isConnected)chassisHost.textContent='Impossible de charger le stockage. '+error.message;});
  const movementHost=$('movement-workspace');
- if(movementHost&&p)import('./movement-workspace.mjs?v=versions').then(({mountMovement})=>{
+ if(movementHost&&p)import('./movement-workspace.mjs?v=dalles-3d-direct').then(({mountMovement})=>{
   if(movementHost.isConnected)mountMovement(movementHost,p,studies=>current()?.id===p.id&&
    changeProject(project=>{project.movementStudies=studies;}),uid);
  }).catch(error=>{if(movementHost.isConnected)movementHost.textContent=error.message;});
@@ -1625,6 +1681,8 @@ async function openEditor(group,id,category,mode){
  if(old?.geometryDraft)message('Brouillon enregistré · Géométrie à compléter.');
  const printGeometryButton=form.querySelector('[data-print-geometry]');
  const geometryReview=form.querySelector('[data-geometry-review]');
+ const recordId=mode==='duplicate'?uid():id??uid();
+ if(geometryReview)geometryReview.dataset.doubleContext=JSON.stringify([p.id,"geometry",recordId]);
  if(geometryReview&&old?.geometryDraft)geometryReview.disabled=true;
  if(geometryReview)geometryReview.onchange=()=>{printGeometryButton.hidden=!geometryReview.checked;};
  if(printGeometryButton)printGeometryButton.onclick=()=>geometryReview.checked&&import('./facade-report.mjs?v=junction-2').then(({printGeometry})=>printGeometry(current(),current().elements.find(element=>element.id===id))).catch(error=>message(error.message));
@@ -1638,7 +1696,6 @@ async function openEditor(group,id,category,mode){
   if(!confirm('Supprimer « '+old.name+' » ?'))return;
   if(changeProject(x=>{x[group]=x[group].filter(r=>r.id!==id)})){ closeEditor();render() }else message(storageError);
  };
- const recordId=mode==='duplicate'?uid():id??uid();
  const automatic=group!=='new'&&!mode;
  const autoGeometry=group==='elements'&&automatic;
  let hasGeometryEdits=false;
@@ -1733,9 +1790,9 @@ const toolKey=(name,url)=>url??name;
 const homeLayoutKey='sottas-home-layout-v1';
 function homeGroups(){
  return [
-  ['projet','Données du projet',tabs.slice(1).map(([id,name],i)=>[name,i,'#'+id])],
+  ['administratif','Administratif',[[tabs[1][1],0,'#projet'],...adminTools.map(([id,name,i])=>[name,i,id==='taches'?'#taches/tous':'#'+id])]],
   ['vente','Vente',salesTools],
-  ['administratif','Administratif',adminTools.map(([id,name,i])=>[name,i,id==='taches'?'#taches/tous':'#'+id])],
+  ['ingenierie','Données de base ingénierie',tabs.slice(2).map(([id,name],i)=>[name,i+1,'#'+id])],
   ['calcul','Outils de calcul',homeTools],
   ['bardage','Bardage',[['Façade ventilée',4,'#atelier-ventile'],['Panneaux sandwich',9,'#panneaux-sandwich']]],
   ['assemblages','Assemblages',assemblyTools],
@@ -1755,6 +1812,17 @@ function homeLayout(){
   const adminIndex=saved.findIndex(entry=>entry?.id==='administratif');
   const projectIndex=saved.findIndex(entry=>entry?.id==='projet');
   saved.splice(projectIndex>=0?projectIndex+1:Math.max(0,adminIndex),0,{id:'vente',tools:keys});
+ }
+ if(Array.isArray(saved)&&saved.length&&!saved.some(entry=>entry?.id==='ingenierie')){
+  const admin=saved.find(entry=>entry?.id==='administratif')??{id:'administratif',tools:[]};
+  const engineering=groups.find(([id])=>id==='ingenierie')[2].map(card=>card[2]);
+  const moved=new Set(['#projet',...engineering]);
+  for(const entry of saved)if(Array.isArray(entry?.tools))entry.tools=entry.tools.filter(key=>!moved.has(key));
+  admin.tools=['#projet',...(admin.tools??[])];
+  saved=saved.filter(entry=>entry&&entry.id!=='administratif'&&entry.id!=='projet');
+  saved.unshift(admin);
+  const before=saved.findIndex(entry=>entry.id==='calcul');
+  saved.splice(before<0?saved.length:before,0,{id:'ingenierie',tools:engineering});
  }
  const chapters=[],ids=new Set(),used=new Set();
  for(const entry of Array.isArray(saved)?saved:[]){

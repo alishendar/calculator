@@ -14,6 +14,7 @@ export function sectionOutline(record,section){
  const rect=(x,y,w,h,r=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'"/>';
  let shape;
  if(p.shape==='FOLD')shape='<polygon points="'+p.boundary.map(([u,v])=>u+','+-v).join(' ')+'"/>';
+ else if(p.shape==='ROUND')shape='<circle r="'+b/2+'"/>';
  else if(p.shape==='CHS')shape='<circle r="'+b/2+'"/><circle r="'+(b/2-t)+'" class="section-hole"/>';
  else if(p.shape==='RHS')shape=rect(x,y,b,h,radius(p.r,Math.min(b,h)/2))+rect(x+t,y+t,b-2*t,h-2*t,radius(p.ri,Math.min(b-2*t,h-2*t)/2)).replace('<rect','<rect class="section-hole"');
  else if(p.shape==='I'){
@@ -36,7 +37,7 @@ export function sectionSketch(record,section,{compact=false,unit='mm'}={}){
  const dimensions=line(x,y+h,x,bottom+2*u)+line(x+b,y+h,x+b,bottom+2*u)+line(x,bottom,x+b,bottom)+
  line(x,y,right+2*u,y)+line(x,y+h,right+2*u,y+h)+line(right,y,right,y+h)+text(x+b/2,bottom+5*u,fmt(b))+text(right+7*u,y+h/2,fmt(h));
  const foldNotes=p.fold?['H '+fmt(p.fold.H)+' '+unit,'B '+fmt(p.fold.B)+' '+unit,...(['L','U'].includes(p.fold.type)?[]:['Retour C '+fmt(p.fold.C)+' '+unit]),'Rayon intérieur '+fmt(p.ri)+' '+unit].join(' · '):'';
- const notes=p.shape==='I'?'Âme '+fmt(tw)+' mm · Semelle '+fmt(tf)+' '+unit:p.shape==='CHS'?'Ø '+fmt(b)+' mm · Épaisseur '+fmt(t)+' '+unit:p.shape==='FOLD'||p.shape==='RHS'?'Épaisseur '+fmt(t)+' '+unit:'';
+ const notes=p.shape==='ROUND'?'Ø '+fmt(b)+' '+unit:p.shape==='I'?'Âme '+fmt(tw)+' mm · Semelle '+fmt(tf)+' '+unit:p.shape==='CHS'?'Ø '+fmt(b)+' mm · Épaisseur '+fmt(t)+' '+unit:p.shape==='FOLD'||p.shape==='RHS'?'Épaisseur '+fmt(t)+' '+unit:'';
  return '<figure class="profile-sketch"><svg role="img" aria-label="Section cotée en millimètres" style="width:'+((b+28*u)/scale)+'mm" viewBox="'+[x-3*u,y-4*u,b+28*u,h+19*u].join(' ')+'"><g class="section-outline">'+shape+'</g><g class="section-dimensions">'+dimensions+'</g>'+sectionAxes(0,0,x+b+3*u,y-2*u,2.1*u)+'</svg><figcaption>'+[foldNotes,notes,compact?'Cotes en '+unit:'Cotes en '+unit+' · Échelle nominale 1:'+scale].filter(Boolean).join(' · ')+'</figcaption></figure>';
 }
 
@@ -44,7 +45,7 @@ export function sectionFaceWidth(record, rotation=0){
  const section=sectionOutline(record)?.p;
  const angle=(Number.isFinite(rotation)?rotation%360:0)*Math.PI/180;
  const c=Math.cos(angle),s=Math.sin(angle);
- if(section?.shape==='CHS')return section.b;
+ if(section?.shape==='CHS'||section?.shape==='ROUND')return section.b;
  if(section&&section.shape!=='FOLD'){
   const {b,h}=section;
   const r=section.shape==='RHS'?Math.min(Math.max(0,section.r??0),Math.min(b,h)/2):0;
