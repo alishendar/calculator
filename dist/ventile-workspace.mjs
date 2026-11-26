@@ -1,17 +1,16 @@
-import {bindCalculationVersions} from './calculation-versions.mjs';
 import {esc,reportButtons,archiveReport} from './facade-report.mjs';
 import {windTable} from './charge-tables.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
 const steps=[
  ['general','Données générales'],['wind','Actions SIA'],['weight','Poids propre'],
- ['cladding','Statique du revêtement'],['frame','Ossature et consoles'],['rails','Contrôle statique des filières'],
+ ['frame','Ossature et consoles'],['rails','Contrôle statique des filières'],['cladding','Contrôle statique du revêtement'],
  ['annexes','Plans et annexes'],['review','Contrôle de plausibilité']
 ];
 const calculationTabs=new Set(['wind','weight','cladding','frame','rails']);
 
 export function mountVentile(host,project,zone,{fields,save,actions}){
- const query=new URLSearchParams({sottasElement:project.id+':'+zone.id,sottasMenu:'1',sottasAnnexes:'1',v:'approbations'});
+ const query=new URLSearchParams({sottasElement:project.id+':'+zone.id,sottasMenu:'1',sottasAnnexes:'1',v:'support-revetement'});
  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar">'+
   '<a class="facade-sidebar-title" href="#atelier-ventile">Façades ventilées<span>Toutes les zones</span></a><nav aria-label="Étapes de la façade ventilée">'+
   steps.map(([id,title])=>'<button type="button" data-ventile-step="'+id+'">'+title+'</button>').join('')+
@@ -21,15 +20,8 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
  const calculation=host.querySelector('[data-ventile-calculation]');
  const frame=calculation.querySelector('iframe');
  const windActions=actions.filter(a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly&&Number.isFinite(Number(a.value))&&Number(a.value)!==0);
- let active='general',signature='',validated=false,ready=false,selectedWind='',archiveRequest,versionState,versionKey;
+ let active='general',signature='',validated=false,ready=false,selectedWind='',archiveRequest;
  const calculator=()=>frame.contentWindow?.TrameApp;
- function readVersion(){
-  const model=calculator()?.capture()??null;
-  const {calculationVersion,...info}=zone;
-  const encoded=JSON.stringify([model,info,calculationVersion]);
-  if(versionKey!==encoded){versionKey=encoded;versionState={model,info,calculationVersion};}
-  return versionState;
- }
  const attestationKey='sottas-ventile-approval:'+project.id+':'+zone.id;
  const send=message=>frame.contentWindow?.postMessage(message,location.origin);
  function review(){
@@ -54,17 +46,8 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   panel.hidden=calculationTabs.has(tab)&&tab!=='wind';
   if(calculationTabs.has(tab)&&ready)send({type:'sottas-study-tab',tab});
   if(tab==='general'){
-   panel.innerHTML='<h2>Données générales</h2><div data-calculation-versions></div><form data-ventile-general><div class="form-grid">'+fields(zone)+'</div><p role="status"></p></form>';
-   bindCalculationVersions(host,{read:readVersion,busy:()=>!ready,refresh:()=>show('general'),write:next=>{
-    if(!next.model)throw Error('Attends le chargement du calcul.');
-    const updated={...next.info,calculationVersion:next.calculationVersion};
-    if(!save(updated))return false;
-    Object.assign(zone,updated);
-    calculator().restore(next.model);
-    validated=false;
-    send({type:'sottas-ventile-attest',signature,checked:false});
-    return true;
-   }});
+   panel.innerHTML='<h2>Données générales</h2><form data-ventile-general><div class="form-grid">'+fields(zone)+'</div><p role="status"></p></form>';
+
   }
   if(tab==='wind')wind();
   if(tab==='review')review();

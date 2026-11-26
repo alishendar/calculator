@@ -36,3 +36,6 @@ header{height:auto;min-height:82px;padding:16px 28px;gap:20px;flex-wrap:wrap}.he
 .panelTitle,.parameterGroup legend,.tabs button.active,.viewSwitch button.active,.loadFactors{background:var(--brand-soft)}.parameterGroup,.card,aside,input,select{border-color:var(--brand-line)}.cardhead h2,aside h2,.profileSettings h2,details>summary{color:var(--accent)}.metric .symbol{color:var(--accent)}.reportHead h1{color:var(--accent)}
 
 @media screen{.modelViews{grid-template-columns:minmax(0,1fr)}.modelViews .drawing svg{max-height:none;aspect-ratio:1000/720}.modelViews .drawing{overflow:visible}.modelViews .sectionCard{margin-top:0}}
+
+.console-number-option{display:flex;align-items:center;gap:.5rem;margin:.5rem 1rem;font-size:.85rem;cursor:pointer}.console-number-option input{width:1rem;height:1rem;margin:0;flex:none}
+.reportGlobal [data-console-number]{font-size:17px}

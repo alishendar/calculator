@@ -1,4 +1,4 @@
-import {mountParapetSheet} from './parapet-sheet.mjs?v=fiche-acrotere';
+import {mountParapetSheet,parapetCaseSignature} from './parapet-sheet.mjs?v=solveur-disque';
 import {bindCalculationVersions,calculationVersionNumber,calculationRevisions,selectCalculationRevision} from './calculation-versions.mjs';
 import {reportLoad} from './report-opening.mjs';
 import {plausibilityMarkup,savePlausibility,validationFor,technicalSignature,fingerprint,calculationDependencies,changedProjectActions,inheritedFacadeLoads} from './plausibility.mjs';
@@ -117,8 +117,9 @@ function resistanceRatio(c){
 const imagesOf=r=>r.images??(r.image?[{file:r.image}]:[]);
 const resultsFor=(study,caseId)=>study.results.filter(r=>r.reference==='case:'+caseId);
 function caseChecks(study,heading=header){
- if(!study.cases.length)return '';
- return heading('Contrôle par cas de charge')+table(['Cas','État limite','Images','Utilisation max.','Contrôle'],study.cases.map(c=>{
+ const cases=study.kind==='acroteres'?study.cases.filter(c=>resultsFor(study,c.id).some(r=>r.title||r.notes||imagesOf(r).length||r.resistance?.stress)):study.cases;
+ if(!cases.length)return '';
+ return heading(study.kind==='acroteres'?'Contrôle des résultats externes':'Contrôle par cas de charge')+table(['Cas','État limite','Images','Utilisation max.','Contrôle'],cases.map(c=>{
   const results=resultsFor(study,c.id),ratios=results.map(r=>resistanceRatio(r.resistance));
   const complete=ratios.length>0&&ratios.every(v=>v!=null);
   const values=ratios.filter(v=>v!=null);
@@ -180,6 +181,46 @@ async function figure(file,caption){
   esc(await readImage(file))+'" alt="'+esc(caption)+'"><figcaption>'+esc(caption)+'</figcaption></figure>';
 }
 
+const parapetGrades={'5005':'EN AW-5005','6082T6':'EN AW-6082','1.4301':'Inox 1.4301',S235:'S235',S355:'S355'};
+function sheetForStudy(study){
+ return study.parapet??{
+  ...(parapetGrades[study.sheetGrade]?{material:parapetGrades[study.sheetGrade]}:{}),
+  ...(positive(study.sheetThickness)?{thickness:Number(study.sheetThickness)}:{})
+ };
+}
+function sheetCaseSignature(study,c){
+ return parapetCaseSignature(sheetForStudy(study),{...c,terms:c.factors},study.actions,calculationVersionNumber(study)-1);
+}
+function savedReportFor(study,c){
+ const saved=study.parapetReports?.[c.id];
+ if(!saved)return null;
+ return (saved.caseSignature?saved.caseSignature===sheetCaseSignature(study,c):saved.signature===integratedSheetSignature(study))?saved:null;
+}
+function sheetCaseTable(study,report=false){
+ if(study.kind!=='acroteres'||!study.cases.length)return '';
+ const rows=study.cases.flatMap(c=>{
+  const saved=savedReportFor(study,c);
+  if(report&&!saved)return [];
+  const summary=study.parapetSummaries?.[c.id];
+  let value='À calculer',components='—',reaction='—';
+  if(summary?.signature===sheetCaseSignature(study,c)){
+   value=c.state==='ELU'?fmt(summary.stress,3)+' MPa':fmt(summary.delta,3)+' mm';
+   if(c.state==='ELS')components=summary.ranges.map((r,i)=>'XYZ'[i]+' ['+fmt(r.min,3)+' à '+fmt(r.max,3)+']').join(' · ');
+   reaction=fmt(summary.screw,3)+' kN';
+  }else if(saved){
+   // Older validated files contain the original formatted summary in the report.
+   const fragment=document.createElement('template');
+   fragment.innerHTML=saved.html;
+   value=[...fragment.content.querySelectorAll('p')].find(p=>p.textContent.startsWith('Masse '))?.textContent??'Voir le résultat validé';
+   if(c.state==='ELS'){
+    const lines=[...fragment.content.querySelectorAll('tbody tr')].map(tr=>[...tr.cells].map(td=>td.textContent));
+    components=lines.filter(([k])=>['X','Y','Z'].includes(k)).map(([k,min,max])=>k+' ['+min+' à '+max+']').join(' · ')||'—';
+   }
+  }
+  return [[c.name,c.state==='ELU'?'Contrainte équivalente maximale':'Déplacement total maximal',value,components,reaction,saved?'Validée':value==='À calculer'?'—':'À confirmer']];
+ });
+ return rows.length?'<section data-sheet-case-summary><h3>Résultats calculés de la tôle</h3>'+table(['Cas','Grandeur','Résultat','Déplacements min. à max. (mm)','Réaction max. par vis','Plausibilité'],rows)+'</section>':'';
+}
 function integratedSheetSignature(study){
  const {caseReviews,...geometry}=study.parapet??{};
  return fingerprint([geometry,study.actions,study.cases,calculationVersionNumber(study)-1]);
@@ -206,6 +247,7 @@ async function printStudy(project,study,archive){
  const byCase=await Promise.all(study.cases.map(async(c,i)=>{
   const results=resultsFor(study,c.id);
   const details=await Promise.all(results.map(resultMarkup));
+  if(acro&&!details.some(Boolean)&&savedReportFor(study,c))return '';
   return subsection('4.'+(i+1),c.name+' · '+c.state)+(details.join('')||'<p>Aucun résultat renseigné.</p>');
  }));
  const others=await Promise.all(study.results.filter(r=>!r.reference.startsWith('case:')).map(async r=>
@@ -218,14 +260,14 @@ async function printStudy(project,study,archive){
   chapter(2,'Actions')+(study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),reportLoad(a.value,a.unit),a.source])):'<p>Aucune action renseignée.</p>')+
   chapter(3,'Cas de charge')+(cases.join('')||'<p>Aucun cas de charge renseigné.</p>')+
   chapter(4,'Résultats')+(study.parameters?'<h3>Paramètres et hypothèses de l’analyse</h3>'+note(study.parameters):'')+
-  caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
+  sheetCaseTable(study,true)+caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
   (others.length?subsection('4.'+(byCase.length+1),'Autres résultats')+others.join(''):'')+
   (!byCase.length&&!others.length?'<p>Aucun résultat importé.</p>':'')+
   (acro?'':chapter(5,'Ancrage béton')+await printAnchors(study))+
   chapter(acro?5:6,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
   (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
    (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- const sheetReports=Object.values(study.parapetReports??{}).filter(item=>item.signature===integratedSheetSignature(study));
+ const sheetReports=study.cases.map(c=>savedReportFor(study,c)).filter(Boolean);
  printReport(project,titles[study.kind]+' · '+study.name,out+(sheetReports.length?'<h2>Calcul intégré de la tôle d’acrotère</h2>'+sheetReports.map(item=>item.html).join(''):'')+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+(acro?await annexMarkup(project.id,'drawing:'+study.id):'')+await annexMarkup(project.id,study.id),{record:study,archive});
 }
 
@@ -236,7 +278,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false,pending=Promise.resolve(),sheetKey='',sheetResults=new Map();
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS','Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS',...(acro?['ELU · Résultats','ELS · Résultats']:[]),'Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
   href:'#'+kind+'/'+encodeURIComponent(draft.id),dependencies:calculationDependencies(project,null,draft.actions,draft.elements),signature:fingerprint(technicalSignature(draft))});
  const inherited=elementId=>inheritedFacadeLoads(project,elementId,availableActions);
@@ -305,7 +347,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   const comparable=value=>JSON.stringify(value,(_,item)=>item instanceof Blob?
    {name:item.name,size:item.size,type:item.type,lastModified:item.lastModified}:item);
   return [...new Set([...Object.keys(previous),...Object.keys(current)])]
-   .filter(key=>!['id','kind','projectId','definedAt','parapetReports'].includes(key)&&comparable(previous[key])!==comparable(current[key]))
+   .filter(key=>!['id','kind','projectId','definedAt','parapetReports','parapetSummaries'].includes(key)&&comparable(previous[key])!==comparable(current[key]))
    .map(key=>{
     const label=labels[key]??key.replace(/([a-z])([A-Z])/g,'$1 $2');
     const before=previous[key],after=current[key];
@@ -348,6 +390,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   if(pageActions)pageActions.replaceChildren();
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+esc(title)+' du projet</h2><button class="primary" type="button" data-new-study>'+
    (acro?'Nouvel acrotère':'Nouvelle sous-construction')+'</button></div>'+
+   (acro&&legacyParapet()?'<p><a href="#tole-acrotere">Ouvrir l’ancienne fiche de tôle de ce projet</a></p>':'')+
    (studies.length?'<ul class="list">'+[...studies].sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true})).map(record=>
     '<li class="row between"><div><strong>'+esc(record.name)+'</strong><span class="muted">'+esc(record.location??'')+'</span>'+historyMarkup(record)+'</div>'+
     '<div class="row"><button type="button" data-edit="'+esc(record.id)+'">Ouvrir</button><div data-calculation-versions="'+esc(record.id)+'"></div></div></li>').join('')+'</ul>':'<p>Aucune fiche enregistrée pour ce projet.</p>')+'<p role="status"></p></section>';
@@ -404,8 +447,9 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   }
   const ordered=[...draft.cases.flatMap(c=>resultsFor(draft,c.id)),...draft.results.filter(r=>!r.reference.startsWith('case:'))];
   return header('Analyse et résultats')+field('parameters','Paramètres de l’analyse, hypothèses, appuis et méthode',draft.parameters,'textarea')+
-   '<p>Crée un cas ELU ou ELS, ajoute la capture FEM et indique la contrainte maximale de la pièce contrôlée.</p>'+
-   addLoadCaseButtons()+'<div data-case-checks>'+caseChecks(draft)+'</div>'+
+   (acro?sheetCaseTable(draft)+addLoadCaseButtons()+'<details><summary>Analyses externes complémentaires</summary>':'')+
+   '<p>Ajoute ici les captures et les valeurs issues d’une analyse externe.</p>'+
+   (acro?'':addLoadCaseButtons())+'<div data-case-checks>'+caseChecks(draft)+'</div>'+
    (draft.cases.some(c=>c.state==='ELS')?'<p class="muted">Pour un cas ELS, la comparaison de contraintes ne vérifie pas le déplacement admissible.</p>':'')+
    ordered.map(r=>'<fieldset data-result="'+esc(r.id)+'" class="geometry-card"><legend>'+esc(r.reference.startsWith('case:')?resultReference(draft,r.reference):'Résultat importé')+'</legend><div class="form-grid">'+
     '<label class="field">Titre / grandeur représentée<input data-result-key="title" value="'+esc(r.title)+'"></label>'+
@@ -415,7 +459,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     (r.reference.startsWith('case:')&&resultsFor(draft,r.reference.slice(5))[0]===r?
      '<button type="button" class="compact" data-add-result="'+esc(r.reference)+'">Ajouter un résultat à ce cas</button>':'')+
     (!r.reference.startsWith('case:')||resultsFor(draft,r.reference.slice(5)).length>1?'<button type="button" class="compact" data-remove-result="'+esc(r.id)+'">Retirer le résultat</button>':'')+'</fieldset>').join('')+
-   '<button type="button" data-add-result>Ajouter un autre résultat</button>';
+   '<button type="button" data-add-result>Ajouter un autre résultat</button>'+(acro?'</details>':'');
  }
  const anchorFor=target=>draft.anchors?.find(a=>a.id===target.closest('[data-anchor]')?.dataset.anchor);
  function anchorPane(){
@@ -452,7 +496,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   try{return JSON.parse(localStorage.getItem('sottas-tole-acrotere:'+project.id));}
   catch{return null;}
  }
- const parapetGrades={'5005':'EN AW-5005','6082T6':'EN AW-6082','1.4301':'Inox 1.4301',S235:'S235',S355:'S355'};
+
  function sheetAndFixing(){
   const fields=keys=>keys.map(key=>{
    const [,label,type]=specs.find(spec=>spec[0]===key);
@@ -469,14 +513,28 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     '<div style="grid-column:1 / -1">'+field('fixingNotes','Méthode de fixation / montage',draft.fixingNotes,'textarea')+'</div>');
  }
  function renderEditor(){
+  const sheetResultsPane=state=>'<div data-embedded-parapet="'+(state==='ELU'?3:4)+'"></div>'+
+   (!draft.cases.some(c=>c.state===state)?'<button type="button" data-pane="'+tabs.indexOf('Cas de charges ELU / ELS')+'">Définir les cas de charge</button>':'');
+  const savedSheetReport=caseId=>{
+   const c=draft.cases.find(c=>c.id===caseId);
+   return c?savedReportFor(draft,c)?.html:null;
+  };
+  const sheetReview=()=>{
+   if(!acro)return '';
+   const reviewed=draft.cases.filter(c=>savedSheetReport(c.id));
+   return '<h3>Calcul de la tôle · cas retenus pour le rapport</h3>'+
+    (reviewed.length?'<ul>'+reviewed.map(c=>'<li>'+esc(c.name)+' · '+esc(c.state)+'</li>').join('')+'</ul>':
+     '<p>Valide les cas à intégrer depuis ELU · Résultats et ELS · Résultats.</p>');
+  };
   const content=[
    ()=>header('Situation initiale')+'<div class="form-grid">'+field('name','Référence / nom',draft.name)+field('location','Zone / repère sur plan',draft.location)+'</div>'+
     field('situation','Description de la situation initiale',draft.situation,'textarea')+(acro?'':linkedElements())+imageInput(draft.plan,'plan'),
    ...(acro?[sheetAndFixing]:[]),
-   ()=>lockedLoads(actionPane()),()=>lockedLoads(casesPane()),()=>resultsPane()+(acro?'<h3>Calcul de la tôle d’acrotère</h3>'+addLoadCaseButtons()+'<div data-embedded-parapet="3"></div>':''),...(acro?[]:[anchorPane]),conclusionPane,
+   ()=>lockedLoads(actionPane()),()=>lockedLoads(casesPane()),
+   ...(acro?[()=>sheetResultsPane('ELU'),()=>sheetResultsPane('ELS')]:[]),resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
    ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')+'<section data-drawing-annexes></section>']:[]),
    ()=>'<div data-technical-annexes></div>',
-   ()=> (pendingActions().length?'<p>Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.</p>':'')+plausibilityMarkup(attestation())+(savedAttestation()?reportButtons('data-print'):'')
+   ()=> (pendingActions().length?'<p>Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.</p>':'')+sheetReview()+plausibilityMarkup(attestation())+(savedAttestation()?reportButtons('data-print'):'')
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
    '<button type="button" data-pane="'+i+'"'+(i===pane?' aria-current="step"':'')+'>'+name+'</button>').join('')+'</nav>'+
@@ -503,10 +561,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    const record=draft;
    if(archiveVersion)embedded.inert=true;
    mountParapetSheet(embedded,project,draft.actions,{
-    tab:Number(embedded.dataset.embeddedParapet),sheet:draft.parapet??{
-     ...(parapetGrades[draft.sheetGrade]?{material:parapetGrades[draft.sheetGrade]}:{}),
-     ...(Number(draft.sheetThickness)>0?{thickness:Number(draft.sheetThickness)}:{})
-    },results:sheetResults,revision:calculationVersionNumber(draft)-1,
+    tab:Number(embedded.dataset.embeddedParapet),sheet:sheetForStudy(draft),studyId:record.id,results:sheetResults,savedReport:savedSheetReport,revision:calculationVersionNumber(draft)-1,
     cases:draft.cases.filter(c=>c.state==='ELU'||c.state==='ELS').map(caseForFactors),
     save:sheet=>{
      if(archiveVersion||draft!==record)return;
@@ -515,10 +570,27 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
      draft.sheetGrade=Object.keys(parapetGrades).find(k=>parapetGrades[k]===sheet.material)??'manual';
      syncResults();saveDraft(draft);
     },
-    review:(item,html)=>{
+    isCurrent:(item,signature)=>{
+     const c=record.cases.find(c=>c.id===item.id);
+     return draft===record&&Boolean(c)&&signature===sheetCaseSignature(record,c);
+    },
+    calculated:(item,r,signature)=>{
+     const c=record.cases.find(c=>c.id===item.id);
+     if(archiveVersion||!c||draft!==record||signature!==sheetCaseSignature(record,c))return;
+     (record.parapetSummaries??={})[item.id]={signature,stress:r.stress,delta:r.delta,ranges:r.ranges,
+      screw:r.reactions.reduce((v,s)=>Math.max(v,s.magnitude),0)/1000};
+     saveDraft(record);
+    },
+    review:(item,html,sheet,signature)=>{
+     const c=record.cases.find(c=>c.id===item.id);
+     if(!c||signature!==sheetCaseSignature(record,c))return;
      if(archiveVersion||draft!==record)return;
+     draft.parapet??=structuredClone(sheet);
+     const reviews=draft.parapet.caseReviews??={};
+     if(html)reviews[item.id]=sheet.caseReviews[item.id];else delete reviews[item.id];
+     syncResults();
      const reports=draft.parapetReports??={};
-     if(html)reports[item.id]={signature:integratedSheetSignature(draft),html};
+     if(html)reports[item.id]={caseSignature:signature,html};
      else delete reports[item.id];
      saveDraft(draft);
     }
@@ -787,7 +859,18 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    const index=images.findIndex(item=>item.id===d.removeImage);
    if(index>=0)images.splice(index,1);
   }
-  else if(d.addCase!=null)draft.cases.push({...newLoadCase(draft.cases,d.addCase,id()),factors:{},notes:''});
+  else if(d.addCase!=null){
+   const item={...newLoadCase(draft.cases,d.addCase,id()),factors:{},notes:''};
+   if(acro){
+    const winds=draft.actions.filter(a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly);
+    if(winds.length===1)item.leading=winds[0].id;
+    for(const action of draft.actions.filter(a=>a.id==='G'||a.id===item.leading)){
+     const factor=factorFor(action,item);
+     if(factor!=null)item.factors[action.id]=factor;
+    }
+   }
+   draft.cases.push(item);
+  }
   else if(d.deleteCase){
    const linked=resultsFor(draft,d.deleteCase);
    if((draft.anchors??[]).some(a=>a.cases.includes(d.deleteCase))){message('Retire ce cas des fiches d’ancrage qui le référencent avant de le supprimer.');return;}

@@ -269,9 +269,9 @@ export function plateRows(data,result){
  });
 }
 
-export function mountBolts(host,project,availableActions=[],route='assemblages-visses'){
+export function mountBolts(host,project,availableActions=[],route='assemblages-visses',storageKey){
  const variant=variants[route],tool=variant?.title??'Assemblages vissés',fastener=variant?.singular??'Vis',plural=variant?.plural??'vis';
- const storage=(variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local');
+ const storage=storageKey??((variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local'));
  const heading='Géométrie et fixations';
  const eta=etaSources[route];
  const etaNotice='Vérifie dans l’annexe le produit, l’ordre des pièces, les épaisseurs, les matériaux, le perçage, les exigences de pose et les entraxes.';
@@ -298,7 +298,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  let readingSituationImage=false;
  const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes','Compatibilité des matériaux'];
  const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,6,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
- const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1><div data-calculation-versions></div>'+content+'</div></div>';
+ const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1>'+(storageKey?'':'<div data-calculation-versions></div>')+content+'</div></div>';
  function actionPane(){
   const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
   const groupOf=a=>a.id==='G'?'Poids propre':groups.includes(a.group??a.family)?a.group??a.family:'Valeurs du projet';
@@ -311,15 +311,17 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     return '<section class="facade-action-group"><h2>'+group+'</h2>'+choices+'</section>';
    }).join('');
  }
- const printRequested=location.hash.split('/')[1]==='imprimer';
+ const originalKey=(variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local');
+ const annexId=storage===originalKey?route:storage;
+ const printRequested=location.hash.split('/').includes('imprimer');
  let tab=printRequested?4:0,active=0,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
  const attestation=()=>{
   if(variant&&!etaReady()){
    try{if(!hasSlots(modelFor(points())))return null;}catch{return null;}
   }
-  return {project:project?.id??'local',id:route,tool,label:data.name,
-   href:'#'+route,dependencies:project?calculationDependencies(project,null,data.actions):[],signature:fingerprint(data)};
+  return {project:project?.id??'local',id:annexId,tool,label:data.name,
+   href:location.hash||'#'+route,dependencies:project?calculationDependencies(project,null,data.actions):[],signature:fingerprint(data)};
  };
  const pendingActions=()=>project?changedProjectActions(project,data.actions,availableActions):[];
  host.onsubmit=event=>{
@@ -725,7 +727,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
    bindVersions();
    const annex=host.querySelector('[data-annex]');
-   if(annex)mountAnnexes(annex,project.id,route).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
+   if(annex)mountAnnexes(annex,project.id,annexId).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;
   }
   host.innerHTML=shell('<div class="facade-editor bolt-workspace-grid"><section class="panel bolt-input"><h2>'+heading+'</h2>'+
@@ -1002,7 +1004,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<h2>Résumé des charges</h2>'+actions+'<h2>Résumé des cas de charge</h2>'+combinations+cases+
     '<h2>Géométrie et fixations</h2>'+geometry+plates+assemblyViews(model,p,fastener)+coords+
     '<h2>Résultats par cas de charge</h2>'+(variant?'<p>'+etaNotice+'</p>':assumptions)+
-    (slotCase?'<p>'+slotAssumption+'</p>':'')+all+(project?await annexMarkup(project.id,route):''),{record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
+    (slotCase?'<p>'+slotAssumption+'</p>':'')+all+(project?await annexMarkup(project.id,annexId):''),{record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
 
   }catch(error){status.textContent=error.message;}
  };

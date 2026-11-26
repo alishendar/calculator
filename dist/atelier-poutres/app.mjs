@@ -1,4 +1,3 @@
-import {bindCalculationVersions} from '../calculation-versions.mjs';
 import {reportOpening,reportOpeningStyle,commonCoverStyle} from '../report-opening.mjs';
 import {esc,printReport} from '../facade-report.mjs';
 import {mountAnnexes,annexMarkup} from '../plan-annexes.mjs';
@@ -311,15 +310,6 @@ let beamVersionRecord,beamVersionInfo;
   }
   return beamVersionRecord;
  }
- const versionHost=document.querySelector('.beam-study');
- versionHost.querySelector('h2').insertAdjacentHTML('afterend','<div data-calculation-versions></div>');
- bindCalculationVersions(versionHost,{read:beamVersionState,refresh:()=>location.reload(),write:next=>{
-  const previous=localStorage.getItem(saveKey);
-  localStorage.setItem(saveKey,JSON.stringify(next.model));
-  try{localStorage.setItem(beamInfoKey,JSON.stringify({...next.general,calculationVersion:next.calculationVersion}));}
-  catch(error){if(previous==null)localStorage.removeItem(saveKey);else localStorage.setItem(saveKey,previous);throw error;}
-  return true;
- }});
  for(const field of document.querySelectorAll('[data-beam-info]')){
  const key=field.dataset.beamInfo;
  field.value=beamInfo[key]??(key==='title'?params.get('studyName')??'':'');

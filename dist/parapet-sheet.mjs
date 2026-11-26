@@ -1,11 +1,13 @@
+import {storedSheetResult} from './sheet-result-store.mjs';
+import {reactionDiagram,bindReactionDiagram} from './parapet-reactions.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {materialForms,materialReference} from './sections/materials.mjs';
 import {materialGrade} from './profile-studio/material-grades.js';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
 import {esc,table,reportButtons,printReport} from './facade-report.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
-import {bindCassetteField,cassetteFieldMarkup} from './cassette-results.mjs?v=signets';
-import {parapetMeshes} from './parapet-solver.mjs?v=charges-3d';
+import {bindCassetteField,cassetteFieldMarkup} from './cassette-results.mjs?v=inspection-pic';
+import {parapetMeshes,parapetContactBands} from './parapet-solver.mjs?v=solveur-disque';
 import {windTable,combinationGrid,newLoadCase} from './charge-tables.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
@@ -19,6 +21,7 @@ const labels={
  slope:'Pente descendante du dessus (°)',leftAngle:'Angle arrière (°)',rightAngle:'Angle avant (°)',
  lip:'Petit retour droit (mm)',lipAngle:'Angle du petit retour (°)',radius:'Rayon intérieur des plis (mm)',
  dripLength:'Retour de la goutte pendante (mm)',dripAngle:'Angle de la goutte pendante (°)',dripRadius:'Rayon intérieur de la goutte pendante (mm)',
+ dripSupportLength:'Longueur de chaque appui dans la profondeur (mm)',
  length:'Longueur de la tôle (mm)',thickness:'Épaisseur (mm)',top:'Axes des vis sur le dessus depuis le pli arrière (mm)',
  front:'Axes des vis sur le retour avant depuis le pli (mm)',rear:'Axes des vis sur le retour arrière depuis le pli (mm)',
  screwDiameter:'Diamètre nominal de la vis (mm)',washerDiameter:'Diamètre extérieur de la rondelle (mm)',
@@ -28,9 +31,11 @@ const labels={
 const list=value=>String(value??'').split(';').map(item=>item.trim()).filter(Boolean).map(item=>Number(item.replace(',','.')));
 const fmt=value=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2}).format(value);
 const displacementFormat=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
-const force=value=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3}).format(value/1000);
+const force=value=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3}).format(Math.abs(value)<.5?0:value/1000);
 const diameterText=value=>value>0?fmt(value)+' mm':'à renseigner';
 const rad=value=>value*Math.PI/180;
+const supportLabel=d=>!d.dripAnchor?'Sans appui dans le pli':d.dripSupportMode==='local'?
+ (Number(d.dripSupportLength)>0?'Appuis ponctuels de '+fmt(d.dripSupportLength)+' mm centrés sur les rangées de vis':'Appuis ponctuels centrés sur les rangées de vis · longueur à renseigner'):'Appui continu sur toute la profondeur';
 const move=([x,y],distance,angle)=>[x+distance*Math.cos(rad(angle)),y+distance*Math.sin(rad(angle))];
 
 function freeAxis(length,positions){
@@ -56,9 +61,21 @@ function geometry(d){
  const validRows=Number.isInteger(Number(d.rows))&&d.rows>=0&&d.rows<=200&&d.start>=0&&d.end>=0;
  const rows=custom.length?custom:!validRows?[]:Array.from({length:d.rows},(_,i)=>
   d.rows===1?Number(d.start):Number(d.start)+i*(d.length-d.start-d.end)/(d.rows-1));
- const valid=d.dripLength>=0&&d.dripAngle>=5&&d.dripAngle<=175&&d.dripRadius>0&&validRows&&d.width>0&&d.left>=0&&d.right>=0&&d.length>0&&d.thickness>0&&
-  faces.every(([, ,length,,axes])=>axes.every(x=>Number.isFinite(x)&&x>=0&&x<=length)&&new Set(axes).size===axes.length)&&
-  rows.every((x,i)=>Number.isFinite(x)&&x>=0&&x<=d.length&&(i===0||x>rows[i-1]));
+ const issues=[];
+ for(const [face,,length,,axes] of faces){
+  const field={Dessus:'top',Avant:'front','Arrière':'rear'}[face];
+  const seen=new Set();
+  axes.forEach((x,i)=>{
+   const prefix=face+' · vis '+(i+1)+' — ';
+   if(!Number.isFinite(x))issues.push({field,i,message:prefix+'la position doit être un nombre en mm.'});
+   else if(x<0||x>length)issues.push({field,i,message:prefix+fmt(x)+' mm est hors de la face. Position possible de 0 à '+fmt(length)+' mm.'});
+   else if(seen.has(x))issues.push({field,i,message:prefix+'deux vis occupent le même axe à '+fmt(x)+' mm.'});
+   seen.add(x);
+  });
+ }
+ const rowInSheet=x=>Number.isFinite(x)&&x>=0&&x<=d.length;
+ const rowsOrdered=rows.every((x,i)=>rowInSheet(x)&&(i===0||x>rows[i-1]));
+ if(!validRows||!rowsOrdered)issues.push({field:custom.length?'distribution':!validRows?'rows':(d.start>d.length||d.start<0?'start':'end'),message:'Rangées de vis — vérifier le nombre, les retraits et les axes. Les positions doivent être distinctes, croissantes et comprises entre 0 et '+fmt(d.length)+' mm.'});
  const radius=Math.max(0.1,d.dripRadius)+d.thickness/2;
  const turn=180-Math.min(175,Math.max(5,d.dripAngle));
  const center=move(rear,radius,rearAngle-90);
@@ -74,10 +91,27 @@ function geometry(d){
   {a:b,b:front,axes:faces[1][4],face:'Avant'},
   ...(lipTip?[{a:front,b:lipTip,axes:[]}]:[])
  ];
- const anchor=d.dripAnchor?{point:arc[12],normal:[Math.cos(rad(rearAngle+90-turn/2)),0,-Math.sin(rad(rearAngle+90-turn/2))]}:null;
+ const anchor=d.dripAnchor?{point:arc[12],normal:[Math.cos(rad(rearAngle+90-turn/2)),0,-Math.sin(rad(rearAngle+90-turn/2))],
+  mode:d.dripSupportMode??'continuous',length:d.dripSupportLength}:null;
+ let contactBands=[];
+ if(rowsOrdered){
+  try{contactBands=parapetContactBands(anchor,rows,Number(d.length));}
+  catch(error){issues.push({field:rows.length?'dripSupportLength':'rows',message:error.message});}
+ }
  const validFastener=(d.screwDiameter===""||d.screwDiameter>0)&&(d.washerDiameter===""||d.washerDiameter>0)&&
   (!d.screwDiameter||!d.washerDiameter||d.washerDiameter>=d.screwDiameter);
- return {path,faces,rows,valid,validFastener,drip,insert,segments,anchor,lipTip};
+ const drawableSection=d.width>0&&d.left>=0&&d.right>=0&&
+  [...path,...drip,...insert,...(lipTip?[lipTip]:[])].every(p=>p.every(Number.isFinite));
+ const drawable=drawableSection&&d.length>0&&Number.isFinite(Number(d.length));
+ if(!drawable){
+  for(const key of ['width','length','left','right','slope','rightAngle','leftAngle','dripAngle','dripRadius','dripLength','thickness']){
+   if(!Number.isFinite(Number(d[key]))||(['width','length'].includes(key)&&d[key]<=0)||(['left','right'].includes(key)&&d[key]<0))
+    issues.push({field:key,message:labels[key]+' — valeur à corriger pour afficher la géométrie.'});
+  }
+ }
+ if(!(d.dripLength>=0&&d.dripAngle>=5&&d.dripAngle<=175&&d.dripRadius>0&&d.thickness>0))
+  issues.push({message:'Pour le calcul, vérifier l’épaisseur, le rayon et la longueur de la goutte pendante ainsi que son angle (5 à 175°).'});
+ return {path,faces,rows,valid:!issues.length,issues,drawableSection,drawable,rowsOrdered,validFastener,drip,insert,segments,anchor,contactBands,lipTip};
 }
 
 function dimension(key, x, y, text, title, index){
@@ -114,10 +148,12 @@ function draw(d,g){
   return line(cx,cy,labelX,labelY)+'<circle cx="'+cx+'" cy="'+cy+'" r="5" fill="#b80e2a"/>'+
    dimension(['top','front','rear'][face],labelX,labelY,fmt(x)+' mm',label+' · vis '+(index+1),index);
  })).join('');
- const lip=d.lip>0?value('lip',front[0]-55,front[1]+24):'';
+ const detail=(key,name,x,y,unit)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="#365662" font-size="13">'+name+'</text>'+value(key,x,y+20,unit);
+ const foldDetails=detail('slope','Pente du dessus',500,332,'°')+detail('radius','Rayon des plis',685,332,'mm')+
+  detail('lip','Petit retour droit',500,392,'mm')+detail('lipAngle','Angle du petit retour',685,392,'°');
  return '<svg role="group" aria-label="Coupe et cotes modifiables" style="display:block;width:100%;background:#f0f5f6" viewBox="0 0 840 445">'+
   '<polyline points="'+points+'" fill="none" stroke="#173942" stroke-width="2" stroke-linejoin="round"/>'+
-  dripLines(d,g,project)+overall+returnDimension('left',a,rear,-1)+returnDimension('right',b,front,1)+marks+lip+value('leftAngle',a[0]+43,a[1]+30,'°')+value('rightAngle',b[0]-44,b[1]+30,'°')+
+  dripLines(d,g,project)+overall+returnDimension('left',a,rear,-1)+returnDimension('right',b,front,1)+marks+foldDetails+value('leftAngle',a[0]+43,a[1]+30,'°')+value('rightAngle',b[0]-44,b[1]+30,'°')+
   '<g transform="translate(115 310) scale(.82)">'+dripDetail(d,g)+'</g></svg>';
 }
 
@@ -126,7 +162,7 @@ function dripLines(d,g,project){
  const [cx,cy]=project(g.insert[1]);
  return '<polyline points="'+points(g.drip)+'" fill="none" stroke="#173942" stroke-width="2.5" stroke-linejoin="round"/>'+
   (d.dripAnchor?'<polyline points="'+points(g.insert)+'" fill="none" stroke="#a9730e" stroke-width="3"/>'+
-   '<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="#a9730e"><title>Appui linéaire dans le rayon du pli</title></circle>':'');
+   '<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="#a9730e"><title>'+esc(supportLabel(d))+'</title></circle>':'');
 }
 
 function dripDetail(d,g){
@@ -157,10 +193,11 @@ function drawRows(d,g){
  const point=(p,z)=>project(p,z).join(',');
  const polygons=g.segments.slice().reverse().map(({a,b,face})=>'<polygon points="'+[point(a,0),point(b,0),point(b,d.length),point(a,d.length)].join(' ')+
   '" fill="'+(face==='Dessus'?'#c8e1e8':'#e4f0f2')+'" stroke="#426779" stroke-width="1"/>').join('');
- const insert=d.dripAnchor?'<polygon data-parapet-engaged-sheet points="'+
-  [point(g.insert[0],0),point(g.insert[1],0),point(g.insert[1],d.length),point(g.insert[0],d.length)].join(' ')+
-  '" fill="#f5cf78" fill-opacity=".8" stroke="#a9730e" stroke-width="1.6"><title>Tôle engagée dans le pli</title></polygon>':'';
- const marks=g.faces.flatMap(([,start,,angle,axes])=>axes.flatMap(axis=>g.rows.map(row=>{
+ const insert=g.contactBands.map(([lo,hi])=>'<polygon data-parapet-engaged-sheet points="'+
+  [point(g.insert[0],lo),point(g.insert[1],lo),point(g.insert[1],hi),point(g.insert[0],hi)].join(' ')+
+  '" fill="#f5cf78" fill-opacity=".8" stroke="#a9730e" stroke-width="1.6"><title>Appui dans le pli · de '+fmt(lo)+' à '+fmt(hi)+' mm</title></polygon>').join('');
+ const visibleRows=g.rows.filter(x=>Number.isFinite(x)&&x>=0&&x<=d.length);
+ const marks=g.faces.flatMap(([,start,length,angle,axes])=>axes.filter(x=>Number.isFinite(x)&&x>=0&&x<=length).flatMap(axis=>visibleRows.map(row=>{
   const [x,y]=project(move(start,axis,angle),row);
   const washer=d.washerDiameter>0?'<circle cx="'+x+'" cy="'+y+'" r="'+(d.washerDiameter*scale/2)+'" fill="none" stroke="#a56b13"/>':'';
   return '<g><title>'+fmt(axis)+' mm · rangée à '+fmt(row)+' mm · vis Ø '+diameterText(d.screwDiameter)+' · rondelle Ø '+diameterText(d.washerDiameter)+'</title>'+
@@ -177,9 +214,16 @@ function drawRows(d,g){
   }).join('');
  }
  const between=(x,y,key,label,index)=>dimension(key,x,y,label,labels[key]??'Axe de rangée',index);
+ let bearingDimension='';
+ if(d.dripAnchor&&d.dripSupportMode==='local'&&g.contactBands.length){
+  const center=g.rows[0],half=Number(d.dripSupportLength)/2;
+  const [x,y]=project(g.insert[1],center);
+  bearingDimension=chain(g.insert[1],[center-half,center+half],-25)+
+   between(x,y-25,'dripSupportLength',fmt(d.dripSupportLength)+' mm');
+ }
  const mid=(a,b,offset)=>{const [x,y]=project(front,(a+b)/2);return [x,y+offset];};
- const standard=g.rows.length?[between(...mid(0,g.rows[0],28),'start',fmt(d.start)+' mm')]:[];
- if(g.rows.length>1){
+ const standard=!custom&&g.rowsOrdered&&g.rows.length?[between(...mid(0,g.rows[0],28),'start',fmt(d.start)+' mm')]:[];
+ if(!custom&&g.rowsOrdered&&g.rows.length>1){
   for(let i=1;i<g.rows.length;i++){
    const [x,y]=mid(g.rows[i-1],g.rows[i],28);
    standard.push('<text x="'+x+'" y="'+(y-5)+'" text-anchor="middle" fill="#173942" font-size="14">'+fmt(g.rows[i]-g.rows[i-1])+'</text>');
@@ -187,12 +231,14 @@ function drawRows(d,g){
   standard.push(between(...mid(g.rows.at(-1),d.length,28),'end',fmt(d.end)+' mm'));
  }
  const rows=custom?g.rows.map((r,i)=>{
+  if(!Number.isFinite(r)||r<0||r>d.length)return '';
   const [x,y]=project(front,r);
   return between(x,y+28+(i%2)*25,'distribution',fmt(r)+' mm',i);
  }).join(''):standard.join('');
  const [wx,wy]=project([(start[0]+end[0])/2,(start[1]+end[1])/2],d.length);
  const [ax,ay]=project(start,d.length),[bx,by]=project(end,d.length);
  const axisLabels=g.faces[0][4].map((axis,index)=>{
+  if(!Number.isFinite(axis)||axis<0||axis>d.width)return '';
   const [x,y]=project(move(start,axis,d.slope),d.length);
   const dy=48+25*(index%2);
   return '<path d="M'+x+' '+y+'v-'+dy+'" fill="none" stroke="#537680"/>'+
@@ -202,11 +248,16 @@ function drawRows(d,g){
   polygons+insert+marks+'<path d="M'+ax+' '+ay+'v-25 L'+bx+' '+(by-25)+'v25" fill="none" stroke="#537680"/>'+
   dimension('width',wx,wy-25,fmt(d.width)+' mm',labels.width)+axisLabels+
   chain(front,[0,...new Set(g.rows.filter(x=>x>0&&x<d.length)),d.length],28)+rows+
-  chain(front,[0,d.length],87)+between(...mid(0,d.length,87),'length',fmt(d.length)+' mm')+'</svg>';
+  chain(front,[0,d.length],87)+between(...mid(0,d.length,87),'length',fmt(d.length)+' mm')+bearingDimension+'</svg>';
 }
 
+const netWind=a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly&&a.value!=null&&a.value!==''&&Number.isFinite(Number(a.value));
+export function parapetCaseSignature(sheet,item,actions,revision){
+ const {cases,caseReviews,calculationVersion,factors,windIds,wind,...model}={...defaults,...sheet};
+ return fingerprint(['parapet-shell-v1',revision,model,item,actions.filter(a=>netWind(a)&&Number(item.terms[a.id]||0)!==0).map(a=>[a.id,a.name,a.value])]);
+}
 export function mountParapetSheet(host,project,actions=[],embedded=null){
- const winds=actions.filter(a=>a.family==='Vent'&&a.unit==='kN/m²'&&!a.exteriorOnly&&a.value!=null&&a.value!==''&&Number.isFinite(Number(a.value)));
+ const winds=actions.filter(netWind);
  const key='sottas-tole-acrotere:'+(project?.id??'local');
  let d={...defaults};
  if(embedded)d={...d,...structuredClone(embedded.sheet??{})};
@@ -222,10 +273,27 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   return {id:state+':'+action.id,state,name:state+' '+(chosen().indexOf(action)+1),siaMode:state==='ELU'?'elu2':'rare',
    leading:action.id,terms:{G:legacy?.G??(state==='ELU'?1.35:1),[action.id]:legacy?.W??(state==='ELU'?1.5:1)}};
  })));
- const reviewSignature=item=>{
-  const {cases,caseReviews,calculationVersion,factors,windIds,wind,...model}=d;
-  return fingerprint(['parapet-shell-v1',embedded?.revision??calculationVersion?.previous?.length??0,model,item,chosen().filter(a=>Number(item.terms[a.id]||0)!==0).map(a=>[a.id,a.name,a.value])]);
- };
+ const reviewSignature=item=>parapetCaseSignature(d,item,chosen(),embedded?.revision??d.calculationVersion?.previous?.length??0);
+ const resultKey=item=>JSON.stringify([key,embedded?.studyId??'standalone',item.id,reviewSignature(item)]);
+ const loading=new Set(),restoreErrors=new Map(),savedResults=new Set(),missing=new Set();
+ function restoreResults(){
+  if(![3,4,6].includes(tab))return;
+  for(const item of cases){
+   if(tab!==6&&item.state!==(tab===3?'ELU':'ELS'))continue;
+   const key=approval(item)?.storageKey??resultKey(item);
+   if(results.has(item.id)||loading.has(key)||restoreErrors.has(key)||missing.has(key))continue;
+   loading.add(key);
+   storedSheetResult(key).then(result=>{
+    if(!result){missing.add(key);if(approval(item))throw Error('missing');return;}
+    if(resultKey(item)===key&&!results.has(item.id)&&embedded?.isCurrent?.(item,reviewSignature(item))!==false){
+     results.set(item.id,result);savedResults.add(key);
+    }
+   }).catch(()=>restoreErrors.set(key,'Le résultat enregistré est indisponible dans ce navigateur.')).finally(()=>{
+    loading.delete(key);
+    if(host.isConnected&&(tab===6||host.querySelector('[data-parapet-run]')))render();
+   });
+  }
+ }
  const approval=item=>{
   const saved=d.caseReviews?.[item.id];
   return saved?.signature===reviewSignature(item)?saved:null;
@@ -243,11 +311,20 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   const activeCases=cases.filter(c=>c.state===state);
   if(!activeCases.length)return '<p>Ajoute un cas '+state+' dans Cas de charge ELU / ELS.</p>';
   const controls=activeCases.map(c=>'<button type="button" data-parapet-run="'+esc(c.id)+'">Calculer '+esc(c.name)+'</button>').join(' ');
-  return controls+activeCases.filter(c=>results.has(c.id)).map(c=>caseMarkup(c,results.get(c.id))).join('');
+  return controls+activeCases.map(c=>{
+   if(results.has(c.id))return caseMarkup(c,results.get(c.id));
+   const storageKey=approval(c)?.storageKey;
+   if(storageKey&&!restoreErrors.has(storageKey))return '<p role="status">Ouverture du résultat enregistré…</p>';
+   const snapshot=embedded?.savedReport?.(c.id);
+   if(!snapshot)return storageKey?'<p role="alert">'+esc(restoreErrors.get(storageKey))+'</p>':'';
+   const page='<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>body{font:15px/1.5 system-ui;color:#173942}svg{max-width:100%}</style>'+snapshot;
+   return '<h4>'+esc(c.name)+' · résultat validé enregistré</h4><p>Relance le calcul pour manipuler la vue 3D.</p>'+
+    '<iframe sandbox="" loading="lazy" title="'+esc('Résultat validé · '+c.name)+'" style="width:100%;height:32rem;border:1px solid #cad6d9" srcdoc="'+esc(page)+'"></iframe>';
+  }).join('');
  }
  const dateLabel=date=>esc(new Date(date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}));
  function caseMarkup(c,r,report=false){
-   return '<h3>'+esc(c.name)+'</h3>'+(r.error?'<p role="alert">'+esc(r.error)+'</p>':
+   return '<h3>'+esc(c.name)+'</h3>'+(!report&&!r.error?'<button type="button" data-save-parapet="'+esc(c.id)+'">'+(savedResults.has(resultKey(c))||approval(c)?'Résultat enregistré':'Enregistrer ce résultat')+'</button>':'')+(r.error?'<p role="alert">'+esc(r.error)+'</p>':
     (report?'<p>Plausibilité du cas confirmée le '+dateLabel(approval(c).date)+'.</p>':
      '<label class="attestation-check" data-parapet-review-card style="border-left:4px solid #17646b;margin:1rem 0 1.25rem;cursor:pointer">'+
      '<input type="checkbox" data-parapet-case-review="'+esc(c.id)+'"'+(approval(c)?' checked':'')+'>'+
@@ -257,10 +334,11 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
     '<p>Masse '+fmt(r.mass)+' kg · '+r.elementCount+' éléments · déplacement maximal '+fmt(r.delta)+' mm · contrainte équivalente maximale échantillonnée '+fmt(r.stress)+' MPa.</p>'+
     (c.state==='ELS'?table(['Déplacement','Min. (mm)','Max. (mm)'],[...['X','Y','Z'].map((axis,i)=>[axis,displacementFormat.format(r.ranges[i].min),displacementFormat.format(r.ranges[i].max)]),['Total', '—',fmt(r.delta)]]):'')+
     '<p>Écart d’équilibre des forces '+fmt(Math.hypot(...r.balance))+' N'+(d.dripAnchor?' · Réaction dans le rayon '+fmt(Math.hypot(...r.support)/1000)+' kN':'')+'.</p>'+
+    (c.state==='ELU'?'<div data-reactions-for="'+esc(c.id)+'">'+reactionDiagram(r,!report)+'</div>':'')+
     (report?'':'<details data-parapet-reactions><summary>Efforts par vis · '+r.reactions.length+' fixations</summary>'+
     table(['Face','Rangée','Axe (mm)','Traction (kN)','Cisaillement (kN)','Résultante (kN)'],r.reactions.map(s=>[
      s.face,s.row,fmt(s.axis),force(-s.axial),force(s.shear),force(s.magnitude)]))+'</details>')+
-    '<p>Calcul élastique linéaire sur coques. Les vis sont des appuis ponctuels dans les trois directions. Les contraintes voisines d’un appui ponctuel dépendent du maillage. Les plis principaux sont idéalisés par des arêtes. Le contact dans le rayon est modélisé par un appui linéaire bilatéral normal. La résistance des fixations et l’engagement de l’appui sont à contrôler.</p>');
+    '<p>Calcul élastique linéaire sur coques. Les vis sont des appuis ponctuels dans les trois directions. Les contraintes voisines d’un appui ponctuel dépendent du maillage. Les plis principaux sont idéalisés par des arêtes. '+esc(supportLabel(d))+'. '+(d.dripAnchor?'Le modèle retient le déplacement normal dans les deux sens sur la longueur de contact. ':'')+'La résistance des fixations et l’engagement de l’appui sont à contrôler.</p>');
  }
  function reviewMarkup(){
   const context=reviewContext(),items=includedCases();
@@ -279,7 +357,7 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    if(!button.isConnected||validationFor(reviewContext())?.date!==validation.date)return;
    const strength='<h2>Matière et géométrie</h2>'+table(['Paramètre','Valeur'],[
     ['Nuance',d.material],['Épaisseur (mm)',d.thickness],['Dessus (mm)',d.width],['Profondeur (mm)',d.length],
-    ['Retour gauche (mm)',d.left],['Retour droit (mm)',d.right],['Appui dans le rayon',d.dripAnchor?'Oui':'Non'],
+    ['Retour gauche (mm)',d.left],['Retour droit (mm)',d.right],['Appui dans le rayon',supportLabel(d)],
     ['Maillage',(parapetMeshes[d.meshPreset]??parapetMeshes.standard).label]])+strengthReadout();
    const loads='<h2>Actions et coefficients</h2>'+table(['Cas','État','Poids propre γG','Vent','Vent caractéristique (kN/m²)','Coefficient du vent'],
     items.map(c=>{
@@ -302,8 +380,13 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   const g=geometry(d),key=id,gravity=Number(item.terms.G||0);
   const terms=chosen().filter(a=>Number(item.terms[a.id]||0)!==0);
   const wind=terms.reduce((sum,a)=>sum+Number(a.value)*Number(item.terms[a.id]),0);
+  const supported=new Set(['G',...chosen().map(a=>a.id)]);
+  if(Object.entries(item.terms).some(([id,factor])=>Number(factor)!==0&&!supported.has(id))){
+   results.set(key,{error:'Ce cas contient une action que le solveur de tôle ne représente pas. Utilise un cas avec poids propre et vent net, ou documente le résultat externe dans Analyse et résultats.'});render();return;
+  }
   if(!g.validFastener){results.set(key,{error:'Vérifie les diamètres de vis et de rondelle.'});render();return;}
-  if(!g.valid||!Number.isFinite(gravity)||gravity<0||!Number.isFinite(wind)||terms.length>1||(!gravity&&!wind)){
+  if(!g.valid){results.set(key,{error:g.issues.map(issue=>issue.message).join(' ')});render();return;}
+  if(!Number.isFinite(gravity)||gravity<0||!Number.isFinite(wind)||terms.length>1||(!gravity&&!wind)){
    results.set(key,{error:terms.length>1?'Utilise un seul vent par cas de charge.':'Vérifie les cotes et les coefficients. Le cas doit appliquer au moins une charge.'});render();return;
   }
   running=true;
@@ -313,13 +396,20 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   overlay.innerHTML='<div style="display:grid;justify-items:center;gap:12px;background:white;border-radius:10px;padding:24px 36px"><progress aria-label="Calcul en cours"></progress><strong>Calcul de la tôle en cours…</strong></div>';
   host.append(overlay);
   let worker;
+  const signature=reviewSignature(item);
   const finish=data=>{
-   worker?.terminate();running=false;overlay.remove();results.set(key,data.result??data);
+   worker?.terminate();running=false;overlay.remove();
+   if(reviewSignature(item)!==signature||embedded?.isCurrent?.(item,signature)===false)return;
+   results.set(key,data.result??data);
+   if(data.result&&!data.result.error)embedded?.calculated?.(item,data.result,signature);
    if(host.isConnected)render();
   };
   try{
-   worker=new Worker(new URL('./parapet-worker.mjs?v=charges-3d',import.meta.url),{type:'module'});
-   worker.onmessage=event=>finish(event.data);
+   worker=new Worker(new URL('./parapet-worker.mjs?v=solveur-disque',import.meta.url),{type:'module'});
+   worker.onmessage=({data})=>{
+    if(data.progress)overlay.querySelector('strong').textContent=data.progress;
+    else finish(data);
+   };
    worker.onerror=event=>finish({error:event.message||'Le calcul a échoué.'});
    worker.postMessage({segments:g.segments,rows:g.rows,length:d.length,thickness:d.thickness,material:d.material,
     gravity,wind,anchor:g.anchor,meshPreset:d.meshPreset});
@@ -357,20 +447,38 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
     [['fy','Limite élastique (MPa)'],['fu','Résistance à la traction (MPa)'],['source','Référence du certificat']].map(([key,label])=>
      '<label class="field">'+label+'<input type="'+(key==='source'?'text':'number')+'" step="any" data-strength-certificate="'+key+'" value="'+esc(certificate[key]??'')+'"></label>').join('')+'</div></details>':'')+'</fieldset>';
  }
- function preview(){
+ function preview(changedField){
   const g=geometry(d);
+  const number=x=>Number.isFinite(Number(x))?Number(x).toLocaleString('fr-CH',{maximumFractionDigits:12}):'À corriger';
+  const positions=xs=>xs.map(number).join(' · ')||'Aucune';
+  const section=['width','left','right','slope','leftAngle','rightAngle','lip','lipAngle','radius','dripLength','dripAngle','dripRadius','length'];
+  const summary=section.map(k=>[labels[k],number(d[k])]);
+  for(const k of ['top','front','rear'])summary.push([labels[k],positions(list(d[k]))]);
+  summary.push([labels.rows,g.rows.length],[labels.start,g.rows.length?number(g.rows[0]):'—'],
+   [labels.end,g.rows.length?number(d.length-g.rows.at(-1)):'—'],['Axes des rangées depuis le premier bord (mm)',positions(g.rows)]);
+  if(d.dripAnchor)summary.push(['Appui dans le pli',supportLabel(d)]);
+  host.querySelector('[data-parapet-summary]').innerHTML='<h3>Récapitulatif des cotes</h3>'+table(['Cote','Valeur'],summary);
   const strength=host.querySelector('[data-parapet-strength]');
   if(strength)strength.innerHTML=strengthMarkup();
   const screwButtons='<div class="row" aria-label="Modifier les vis">'+
    [['top','dessus',d.width],['front','droite',d.right],['rear','gauche',d.left]].map(([key,label,length])=>
     '<div style="display:grid;gap:.25rem"><button type="button" class="compact" data-parapet-add-screw="'+key+'"'+(length>0?'':' disabled')+'>+ Vis '+label+'</button>'+
     '<button type="button" class="compact" data-parapet-remove="'+key+'"'+(list(d[key]).length?'':' disabled')+'>− Vis '+label+'</button></div>').join('')+'</div>';
-  host.querySelector('[data-parapet-preview]').innerHTML=screwButtons+
+  if(changedField!=='dripSupportLength')host.querySelector('[data-parapet-layout-controls]').innerHTML=screwButtons+
    '<label class="row"><input type="checkbox" style="width:auto" data-parapet-field="dripAnchor"'+(d.dripAnchor?' checked':'')+'> Tôle engagée dans le pli · considérer le rayon comme un appui</label>'+
-   draw(d,g)+(d.dripAnchor?'<p>Appui linéaire au contact dans le rayon, enregistré pour le calcul.</p>':'')+(g.valid?'<h3>Vue 3D · profondeur et rangées de vis</h3><div class="row"><button type="button" class="compact" data-parapet-add-row'+(g.rows.length>=200?' disabled':'')+'>+ Ajouter une rangée de vis</button><button type="button" class="compact" data-parapet-remove="rows"'+(g.rows.length?'':' disabled')+'>− Retirer une rangée</button></div>'+drawRows(d,g):'')+
+   (d.dripAnchor?'<div class="form-grid"><label class="field">Type d’appui dans le pli<select data-parapet-field="dripSupportMode"><option value="continuous">Continu sur toute la profondeur</option><option value="local"'+
+    (d.dripSupportMode==='local'?' selected':'')+'>Ponctuel à chaque rangée de vis</option></select></label>'+
+    (d.dripSupportMode==='local'?'<label class="field">'+labels.dripSupportLength+'<input type="number" step="any" min="0" data-parapet-field="dripSupportLength" value="'+esc(d.dripSupportLength??'')+'"></label>':'')+'</div>':'');
+  host.querySelector('[data-parapet-preview]').innerHTML=
+   (g.drawableSection?draw(d,g):'')+(d.dripAnchor&&g.contactBands.length?'<p>'+esc(supportLabel(d))+'.</p>':'')+
+   (g.issues.length?'<div role="alert"><strong>Implantation à corriger avant le calcul</strong><ul>'+g.issues.map(issue=>
+    '<li>'+esc(issue.message)+(issue.field?' <button type="button" class="compact" data-parapet-correct="'+issue.field+'"'+
+     (issue.i==null?'':' data-axis-index="'+issue.i+'"')+'>Corriger</button>':'')+'</li>').join('')+'</ul></div>':'')+
+   (g.drawable?'<h3>Vue 3D · profondeur et rangées de vis</h3><div class="row"><button type="button" class="compact" data-parapet-add-row'+(g.rows.length>=200?' disabled':'')+'>+ Ajouter une rangée de vis</button><button type="button" class="compact" data-parapet-remove="rows"'+(g.rows.length?'':' disabled')+'>− Retirer une rangée</button>'+
+    (g.rows.length&&g.rowsOrdered?'<button type="button" class="compact" data-parapet-row-mode>'+ (list(d.distribution).length?'Répartir régulièrement':'Personnaliser les axes des rangées')+'</button>':'')+'</div>'+drawRows(d,g):'')+
    (!g.validFastener?'<p role="alert">Vérifie les diamètres. La rondelle doit avoir un diamètre au moins égal à celui de la vis.</p>':'')+
    (g.valid?table(['Rangée','Axe depuis le bord (mm)','Nombre de vis'],g.rows.map((x,i)=>[i+1,fmt(x),g.faces.reduce((n,f)=>n+f[4].length,0)])):
-    '<p role="alert">Vérifie les cotes, les axes hors tôle et les rangées superposées.</p>');
+    '');
  }
  function render(){
   const panel=[
@@ -380,20 +488,15 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    '</select></label></div><p>Raffinement local à 0,5 mm près des axes de vis.</p><div data-parapet-strength></div>'+
    '<h3>Fixations</h3><div class="form-grid">'+field('screwDiameter')+field('washerDiameter')+'</div>'+
    '<p>Diamètres communs à la fiche. Les réactions sont calculées aux axes des vis.</p>'+
-   '<p>Clique sur une cote du dessin pour la modifier.</p><div data-parapet-preview></div>'+
-   '<h3>Géométrie de la coupe</h3><div class="form-grid">'+['width','left','right','slope','leftAngle','rightAngle','lip','lipAngle','radius','length'].map(k=>field(k)).join('')+'</div>'+
-   '<h3>Implantation des vis</h3><p>Sépare les positions par un point-virgule. Un champ vide indique une face sans vis. La coupe indique les axes et les plis théoriques.</p><div class="form-grid">'+
-   ['top','front','rear'].map(k=>field(k,'text')).join('')+['rows','start','end'].map(k=>field(k)).join('')+field('distribution','text')+
-   '</div>',
+   '<p>Clique sur une cote du dessin pour la modifier.</p><div data-parapet-layout-controls></div><div data-parapet-preview></div>'+
+   '<div data-parapet-summary></div>',
    '<p><a href="#actions">Ouvrir Actions SIA du projet</a></p>'+(winds.length?windTable(winds,selectedWinds()):'<p>Aucun cas de vent net prédéfini pour ce projet.</p>'),
    combinationGrid(actionRows(),cases),
    resultMarkup('ELU'),resultMarkup('ELS'),'<div data-parapet-annex></div>',reviewMarkup()
   ][tab];
   const printStyle='<style>@media print{[data-parapet-reactions],[data-parapet-review-card]{display:none!important}}</style>';
   if(embedded){
-   host.innerHTML=printStyle+(embedded.tab===3?'<div class="row">'+[3,4].map(index=>
-    '<button type="button" data-parapet-tab="'+index+'"'+(tab===index?' aria-current="step"':'')+'>'+steps[index]+'</button>').join('')+'</div>':'')+
-    '<h3>'+steps[tab]+'</h3>'+panel+'<p role="status"></p>';
+   host.innerHTML=printStyle+'<h3>'+steps[tab]+'</h3>'+panel+'<p role="status"></p>';
   }else host.innerHTML=printStyle+'<p><a href="#acroteres">Retour aux acrotères</a></p><div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Étapes de la tôle d’acrotère">'+
    steps.map((name,i)=>'<button type="button" data-parapet-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+name+'</button>').join('')+
    '</nav></aside><section class="panel"><div data-calculation-versions></div><h2>'+steps[tab]+'</h2>'+panel+'<p role="status"></p></section></div>';
@@ -403,7 +506,13 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    d=next;cases=d.cases;results.clear();return true;
   }});
   if(tab===0)preview();
-  for(const output of host.querySelectorAll('[data-parapet-result]'))bindCassetteField(output.querySelector('[data-shell-field]'),viewed(results.get(output.dataset.parapetResult)));
+  restoreResults();
+  for(const output of host.querySelectorAll('[data-parapet-result]')){
+   const result=results.get(output.dataset.parapetResult);
+   bindCassetteField(output.querySelector('[data-shell-field]'),viewed(result));
+   const diagram=host.querySelector('[data-reactions-for="'+CSS.escape(output.dataset.parapetResult)+'"] [data-parapet-reaction-diagram]');
+   if(diagram)bindReactionDiagram(diagram,result);
+  }
   if(tab===5){
    const annex=host.querySelector('[data-parapet-annex]');
    if(project)mountAnnexes(annex,project.id,'tole-acrotere',{paste:true}).catch(e=>{annex.textContent=e.message;});
@@ -474,7 +583,6 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    if(dialog.returnValue==='remove'){
     const index=Number(dialog.querySelector('select').value);
     const remaining=positions.filter((_,i)=>i!==index);
-    const fields=key==='rows'?['rows','start','end','distribution']:[key];
     if(key==='rows'){
      d.rows=remaining.length;
      if(remaining.length){
@@ -484,7 +592,6 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
      const gap=remaining.length>1?(remaining.at(-1)-remaining[0])/(remaining.length-1):0;
      d.distribution=remaining.some((x,i)=>Math.abs(x-d.start-i*gap)>1e-6)?remaining.join('; '):'';
     }else d[key]=remaining.join('; ');
-    for(const field of fields)host.querySelector('[data-parapet-field="'+field+'"]').value=d[field];
     results.clear();save();preview();
     host.querySelector('[data-parapet-remove="'+key+'"]:enabled')?.focus();
    }
@@ -499,10 +606,53 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   if(error)event.target.querySelector('[role=status]').textContent=error;
   else render();
  };
- host.onclick=event=>{
+ host.onclick=async event=>{
+  const saveButton=event.target.closest('[data-save-parapet]');
+  if(saveButton){
+   const item=cases.find(c=>c.id===saveButton.dataset.saveParapet);
+   if(!item||!resultAvailable(item))return;
+   const address=resultKey(item);
+   saveButton.disabled=true;
+   try{
+    await storedSheetResult(address,results.get(item.id));savedResults.add(address);missing.delete(address);restoreErrors.delete(address);
+    saveButton.textContent='Résultat enregistré';
+   }catch{saveButton.disabled=false;saveButton.textContent='Enregistrement impossible · Réessayer';}
+   return;
+  }
   if(embedded)event.stopPropagation();
   const report=event.target.closest('[data-parapet-report]');
   if(report){void createReport(report);return;}
+  const correct=event.target.closest('[data-parapet-correct]');
+  if(correct){
+   const field=correct.dataset.parapetCorrect;
+   const control=host.querySelector('[data-parapet-field="'+field+'"]');
+   if(control){control.focus();return;}
+   const index=correct.dataset.axisIndex;
+   const dialog=document.createElement('dialog');
+   dialog.innerHTML='<form method="dialog"><label class="field">'+esc(labels[field])+
+    '<input required '+(field==='distribution'?'type="text"':'type="number" step="any"')+'></label><div class="row"><button value="cancel" formnovalidate>Annuler</button><button value="save">Appliquer</button></div></form>';
+   host.append(dialog);
+   const input=dialog.querySelector('input');
+   const original=index==null?d[field]:list(d[field])[Number(index)];
+   input.value=Number.isNaN(original)?'':original;
+   dialog.addEventListener('close',()=>{
+    if(dialog.returnValue==='save'){
+     if(index!=null){const axes=list(d[field]);axes[index]=input.valueAsNumber;d[field]=axes.join('; ');}
+     else d[field]=input.type==='text'?input.value:input.valueAsNumber;
+     results.clear();save();preview();
+    }
+    dialog.remove();
+   },{once:true});
+   dialog.showModal();input.focus();input.select();
+   return;
+  }
+  if(event.target.closest('[data-parapet-row-mode]')){
+   const rows=geometry(d).rows;
+   if(list(d.distribution).length){
+    d.distribution='';d.rows=rows.length;d.start=rows[0];d.end=d.length-rows.at(-1);
+   }else d.distribution=rows.join('; ');
+   results.clear();save();preview();return;
+  }
   const remove=event.target.closest('[data-parapet-remove]');
   if(remove){chooseRemoval(remove.dataset.parapetRemove);return;}
   const add=event.target.closest('[data-parapet-add-screw],[data-parapet-add-row]');
@@ -530,9 +680,6 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
      if(d.rows>1&&d.start+d.end>=d.length)d.start=d.end=d.length/4;
      if(d.rows===1&&d.start>d.length)d.start=d.length/2;
     }
-   }
-   for(const field of key?[key]:['rows','start','end','distribution']){
-    host.querySelector('[data-parapet-field="'+field+'"]').value=d[field];
    }
    results.clear();save();preview();
    if(key){
@@ -576,19 +723,27 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   const step=event.target.closest('[data-parapet-tab]');
   if(step){tab=Number(step.dataset.parapetTab);render();}
  };
- host.onchange=event=>{
+ host.onchange=async event=>{
   if(embedded)event.stopPropagation();
   const target=event.target;
   if(target.hasAttribute('data-parapet-case-review')){
    const item=cases.find(c=>c.id===target.dataset.parapetCaseReview);
    if(!item||!resultAvailable(item))return;
    const reviews=d.caseReviews??={};
-   if(target.checked)reviews[item.id]={signature:reviewSignature(item),date:new Date().toISOString()};
-   else delete reviews[item.id];
-   save();
-   embedded?.review(item,target.checked?caseMarkup(item,results.get(item.id),true):'');
    const text=target.closest('[data-parapet-review-card]').querySelector('[data-parapet-review-status]');
-   text.textContent=approval(item)?'Cas retenu pour le rapport.':'À confirmer pour inclure ce cas dans le rapport.';
+   const checked=target.checked,signature=reviewSignature(item),result=results.get(item.id);
+   if(checked){
+    const storageKey=JSON.stringify([key,embedded?.studyId??'standalone',item.id,signature]);
+    target.disabled=true;text.textContent='Enregistrement du résultat…';
+    try{await storedSheetResult(storageKey,result);}
+    catch{target.checked=false;target.disabled=false;text.textContent='Enregistrement impossible. Vérifie l’espace disponible et réessaie.';return;}
+    if(reviewSignature(item)!==signature||embedded?.isCurrent?.(item,signature)===false)return;
+    reviews[item.id]={signature,date:new Date().toISOString(),storageKey};
+   }else delete reviews[item.id];
+   if(embedded)embedded.review(item,checked?caseMarkup(item,result,true):'',d,signature);
+   else save();
+   target.disabled=false;
+   text.textContent=checked?'Résultat enregistré · cas retenu pour le rapport.':'À confirmer pour inclure ce cas dans le rapport.';
    return;
   }
   if(target.hasAttribute('data-strength-form')){
@@ -629,16 +784,16 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   }
   if(!field)return;
   if(target.type==='number'&&!Number.isFinite(target.valueAsNumber)){
-   if((field==='screwDiameter'||field==='washerDiameter')&&target.value===''){
-    d[field]='';results.clear();save();preview();
+   if(['screwDiameter','washerDiameter','dripSupportLength'].includes(field)&&target.value===''){
+    d[field]='';results.clear();save();preview(field);
    }
    return;
   }
   d[field]=event.target.type==='checkbox'?event.target.checked:event.target.type==='number'?event.target.valueAsNumber:event.target.value;
   results.clear();save();
   if(tab===0){
-   preview();
-   if(field==='dripAnchor')host.querySelector('[data-parapet-field=dripAnchor]')?.focus({preventScroll:true});
+   preview(field);
+   if(['dripAnchor','dripSupportMode'].includes(field))host.querySelector('[data-parapet-field="'+field+'"]')?.focus({preventScroll:true});
   }
  };
  render();

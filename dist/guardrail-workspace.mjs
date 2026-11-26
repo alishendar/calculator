@@ -10,8 +10,8 @@ const steps=[['general','Informations générales'],['situation','Situation'],['
  ['annexes','Plans et annexes'],['review','Contrôle de plausibilité']];
 const calculatorSteps={situation:'situation',loads:4,welds:5,base:6,results:'results'};
 
-export function mountGuardrail(host,project,compassField){
- const key='sottas-garde-corps:'+(project?.id??'local');
+export function mountGuardrail(host,project,compassField,storage){
+ const key=storage??('sottas-garde-corps:'+(project?.id??'local'));
  let general={};
  try{general=JSON.parse(localStorage.getItem(key+':general'))??{};}catch{}
  const write=()=>localStorage.setItem(key+':general',JSON.stringify(general));
@@ -23,7 +23,7 @@ export function mountGuardrail(host,project,compassField){
  const panel=host.querySelector('[data-guardrail-panel]'), atelier=host.querySelector('[data-guardrail-atelier]'),frame=atelier.querySelector('iframe');
  const calculator=()=>frame.contentWindow?.SottasGuardrail;
  let active='general';
- const annexId='garde-corps';
+ const annexId=key==='sottas-garde-corps:'+(project?.id??'local')?'garde-corps':key;
  let versionRecord,versionStateKey;
  function versionState(){
   const {calculationVersion,...data}=general;
@@ -48,7 +48,7 @@ export function mountGuardrail(host,project,compassField){
  function context(){
   const model=calculator()?.signature();
   return model?{project:project?.id??'local',tool:'Garde-corps',id:annexId,label:general.name||'Garde-corps',
-   href:'#garde-corps',signature:fingerprint([model,general])}:null;
+   href:location.hash||'#garde-corps',signature:fingerprint([model,general])}:null;
  }
  const field=(name,label,type='text')=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(general[name]??'')+'"></label>';
  function show(step){
@@ -75,7 +75,7 @@ export function mountGuardrail(host,project,compassField){
    else panel.querySelector('[data-guardrail-annexes]').textContent='Sélectionne un projet pour joindre des plans.';
    return;
   }
-  if(step==='general')panel.innerHTML='<h2>Informations générales</h2><div data-calculation-versions></div>'+
+  if(step==='general')panel.innerHTML='<h2>Informations générales</h2>'+(storage?'':'<div data-calculation-versions></div>')+
    (project?'<p>Affaire '+esc([project.number,project.name].filter(Boolean).join(' · '))+'</p>':'')+
    '<form data-guardrail-general><div class="form-grid">'+field('number','Numéro de l’étude')+field('name','Nom de l’étude')+
    field('facade','Façade / niveau')+field('date','Date de l’étude','date')+compassField(general.orientation??'')+

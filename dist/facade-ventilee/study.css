@@ -13,3 +13,6 @@
 .sottas-host-menu #windTransfer,
 .sottas-host-menu #siaWindFrame,
 .sottas-host-menu #projectActionTransfer>:not(.seismic-layout){display:none}
+.studyTable .cladding-pass>*{background:#e7f4eb;color:#124829}
+.studyTable .cladding-fail>*{background:#fbe9e9;color:#762026}
+#claddingContent>.studyCard{margin-top:1rem}

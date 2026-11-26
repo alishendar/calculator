@@ -104,3 +104,7 @@
 .admin-participant { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto; }
 .admin-participant .admin-presence { flex-wrap:nowrap; align-items:center; white-space:nowrap; }
 @media(max-width:640px) { .admin-participant { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.admin-point-attachment { background: #f4f6f7; border: 1px solid #d7dadd; margin: 12px 0; padding: 12px; }
+.admin-point-attachment img { display: block; max-width: 100%; max-height: 420px; margin-bottom: 8px; }
+.admin-point-attachment figcaption { margin-bottom: 8px; }

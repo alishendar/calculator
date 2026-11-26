@@ -1,3 +1,5 @@
+import {SheetSparseMatrix} from './sheet-sparse.mjs';
+import {condenseSleeves} from './cassette-condensation.mjs?v=disque';
 import {shellMatrices} from './cassette-shell.mjs';
 import {SheetBandMatrix} from './cassette-shell-band.mjs?v=facteur-en-place';
 
@@ -6,12 +8,33 @@ export const parapetMaterials={
  S235:[210000,.3,7850],S355:[210000,.3,7850],'Inox 1.4301':[200000,.3,7900],'Inox 1.4404':[200000,.3,8000]
 };
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
-export const parapetMeshes={standard:{label:'Standard',step:45},fine:{label:'Fin',step:32},high:{label:'Très fin',step:22},ultra:{label:'Ultra-fin',step:15}};
+export const parapetMeshes={standard:{label:'Standard',step:45},fine:{label:'Fin',step:32},high:{label:'Très fin',step:22},ultra:{label:'Ultra-fin',step:15},mm10:{label:'10 mm',step:10},mm5:{label:'5 mm',step:5},mm2:{label:'2 mm',step:2}};
 const meshStep=.5;
 const round=x=>Number(x.toFixed(7));
 
-function stations(length,axes,coarse){
- const mandatory=[...new Set([0,length,...axes.flatMap(x=>[x-2,x-meshStep,x,x+meshStep,x+2])].filter(x=>x>=0&&x<=length).map(round))].sort((a,b)=>a-b);
+export function parapetContactBands(anchor,rows,length){
+ if(!anchor)return [];
+ if((anchor.mode??'continuous')==='continuous')return [[0,length]];
+ if(anchor.mode!=='local')throw Error('Choisis le type d’appui dans le pli.');
+ const size=Number(anchor.length);
+ if(!Number.isFinite(size)||size<=0)throw Error('Indique la longueur de chaque appui ponctuel en mm.');
+ if(!rows.length)throw Error('Ajoute une rangée de vis pour positionner l’appui ponctuel.');
+ const bands=[];
+ for(const [i,axis] of rows.entries()){
+  if(i&&axis<=rows[i-1])throw Error('Les axes des rangées doivent être distincts et croissants.');
+  const start=round(axis-size/2),end=round(axis+size/2);
+  if(!Number.isFinite(axis)||start<0||end>round(length))
+   throw Error('L’appui centré sur la rangée '+(i+1)+' dépasse le bord. Ajuste sa longueur ou la position de la rangée.');
+  if(end<=start)throw Error('La longueur de contact est inférieure à la précision du maillage.');
+  const last=bands.at(-1);
+  if(last&&start<=last[1])last[1]=Math.max(last[1],end);
+  else bands.push([start,end]);
+ }
+ return bands;
+}
+
+function stations(length,axes,coarse,boundaries=[]){
+ const mandatory=[...new Set([0,length,...boundaries,...axes.flatMap(x=>[x-2,x-meshStep,x,x+meshStep,x+2])].filter(x=>x>=0&&x<=length).map(round))].sort((a,b)=>a-b);
  return mandatory.flatMap((x,i)=>{
   if(i===0)return [x];
   const start=mandatory[i-1],n=Math.ceil((x-start)/coarse);
@@ -19,7 +42,7 @@ function stations(length,axes,coarse){
  });
 }
 
-export function solveParapet({segments,length,rows,thickness,material,gravity,wind,anchor,meshPreset='standard'}){
+export function solveParapet({segments,length,rows,thickness,material,gravity,wind,anchor,meshPreset='standard'},storage){
  const [E,nu,rho]=parapetMaterials[material]??[];
  if(!E||![length,thickness].every(v=>Number.isFinite(v)&&v>0)||!Number.isFinite(gravity)||gravity<0||!Number.isFinite(wind))
   throw Error('Vérifie la tôle et les coefficients du cas.');
@@ -40,12 +63,15 @@ export function solveParapet({segments,length,rows,thickness,material,gravity,wi
   });
   axes.forEach(x=>fixings.push({edge:base+grid.indexOf(round(x)),face,axis:segment.reverse?size-x:x,direction}));
  }
- const depths=stations(length,rows,coarse),np=profile.length,nd=depths.length;
+ const contactBands=parapetContactBands(anchor,rows,length);
+ const depths=stations(length,rows,coarse,contactBands.flat()),np=profile.length,nd=depths.length;
  const dof=(i,j)=>6*(np<nd?j*np+i:i*nd+j);
  const node=(i,j)=>i*nd+j;
  const n=6*np*nd,bw=6*(Math.min(np,nd)+1)+5;
- if(n*(bw+1)>60e6)throw Error('Le maillage dépasse la capacité du solveur interactif. Réduis le nombre de rangées ou la longueur.');
- const K=new SheetBandMatrix(n,bw),F=new Float64Array(n),elements=[];
+ const sparse=coarse<=10;
+ if(sparse&&np*nd>420000)throw Error('Ce pas dépasse la capacité du navigateur pour cette tôle.');
+ if(!sparse&&n*(bw+1)>60e6)throw Error('Le maillage dépasse la capacité du solveur interactif. Réduis le nombre de rangées ou la longueur.');
+ const K=sparse?new SheetSparseMatrix(n):new SheetBandMatrix(n,bw),F=new Float64Array(n),elements=[];
  const G=E/(2*(1+nu)),C=[[1,nu,0],[nu,1,0],[0,0,(1-nu)/2]].map(row=>row.map(x=>x*E/(1-nu**2)));
  const gauss=[-1/Math.sqrt(3),1/Math.sqrt(3)],dead=rho*thickness*9.80665e-9*gravity;
  let developed=0;
@@ -84,12 +110,13 @@ export function solveParapet({segments,length,rows,thickness,material,gravity,wi
   const edge=profile.findIndex(p=>Math.hypot(p[0]-anchor.point[0],p[1]-anchor.point[1])<1e-6);
   if(edge<0)throw Error('Le contact de la goutte pendante est absent du maillage.');
   for(let j=0;j<nd;j++){
+   if(!contactBands.some(([lo,hi])=>depths[j]>=round(lo)&&depths[j]<=round(hi)))continue;
    const start=dof(edge,j),normal=anchor.normal,stiffness=100*E*thickness;
    anchors.push({start,normal,stiffness});
    for(let a=0;a<3;a++)for(let b=0;b<=a;b++)K.add(start+a,start+b,stiffness*normal[a]*normal[b]);
   }
  }
- const reactionRows=new Map([...fixed].map(i=>{
+ const reactionRows=sparse?null:new Map([...fixed].map(i=>{
   const entries=[];
   for(let j=Math.max(0,i-bw);j<=Math.min(n-1,i+bw);j++){
    const stiffness=K.rows[Math.max(i,j)][Math.abs(i-j)];
@@ -97,8 +124,14 @@ export function solveParapet({segments,length,rows,thickness,material,gravity,wi
   }
   return [i,entries];
  }));
- const u=K.solveInPlace(F,fixed);
- const reactionAt=i=>reactionRows.get(i).reduce((sum,[j,value])=>sum+value*u[j],-F[i]);
+ let u,internal;
+ if(sparse){
+  const coordinates=profile.flatMap((point,i)=>depths.map((depth,j)=>[i,j,0]));
+  const order=Int32Array.from(coordinates,(_,id)=>dof(Math.floor(id/nd),id%nd)/6);
+  u=condenseSleeves(K,F,[],fixed,coordinates,order,storage).recover([]);
+  internal=K.multiply(u);
+ }else u=K.solveInPlace(F,fixed);
+ const reactionAt=i=>sparse?internal[i]-F[i]:reactionRows.get(i).reduce((sum,[j,value])=>sum+value*u[j],-F[i]);
  const reactions=screws.map(({start,direction,...s})=>{
   const force=Array.from({length:3},(_,i)=>reactionAt(start+i));
   const axial=dot(force,[-direction[1],0,-direction[0]]);
@@ -139,7 +172,13 @@ export function solveParapet({segments,length,rows,thickness,material,gravity,wi
    const start=dof(i,j);
    return {x:x-minX,y:depth-length/2,z:maxY-y,ux:u[start],w:u[start+1],uz:u[start+2]};
   })),
-  surfaceElements:elements.map(({nodes})=>({nodes})),shellFields,
+  surfaceElements:elements.map(({nodes})=>{
+   const i=Math.floor(nodes[0]/nd),j=nodes[0]%nd;
+   // Bits follow the four sides of the quad. Subdivisions of the curved drip are smooth.
+   const edges=(j===0?1:0)|(i===np-2||bands[i].face!==bands[i+1].face?2:0)|
+    (j===nd-2?4:0)|(i===0||bands[i].face!==bands[i-1].face?8:0);
+   return edges?{nodes,edges}:{nodes};
+  }),shellFields,
   reactions:reactions.map(r=>({node:r.node,label:r.face+' · rangée '+r.row+' · '+Number(r.axis.toFixed(2))+' mm'}))};
  const surfaceLoads=segments.filter(segment=>segment.face).flatMap(({a,b,face})=>{
   const dx=b[0]-a[0],dy=b[1]-a[1],size=Math.hypot(dx,dy);

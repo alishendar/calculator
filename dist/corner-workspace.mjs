@@ -1,4 +1,3 @@
-import {bindCalculationVersions} from './calculation-versions.mjs';
 import {addLoadCaseButtons,loadCaseName} from './charge-tables.mjs?v=elu-els';
 import {mountFacade} from './facade-editor.mjs?v=stability-2';
 import {analyseCorner,cornerGeometry,dofs,nodesNames,barsNames,cornerFace,cornerPreview,cornerWeight} from './corner-model.mjs';
@@ -187,17 +186,9 @@ export function mountCornerCalculation(host,project,save){
   }catch(error){content='<p>'+esc(error.message)+'</p>';}
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+[0,1,2,4,3].map(i=>action(tabs[i],'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
    '</nav></aside><section class="facade-content"><div class="facade-toolbar"><label>Élément<select data-corner-element>'+options(elements.map(e=>[e.id,label(e)]),element.id)+'</select></label>'+
-   '</div><h1>'+tabs[tab]+'</h1><section class="panel"><div data-calculation-versions></div><p role="status">'+esc(message)+'</p>'+
+   '</div><h1>'+tabs[tab]+'</h1><section class="panel"><p role="status">'+esc(message)+'</p>'+
    '<p>Modèle de barres élastiques 3D à nœuds rigides. Les résultats donnent les efforts et déplacements du modèle.</p>'+content+'</section></section></div>';
-  bindCalculationVersions(host,{read:readVersion,refresh:render,write:next=>{
-   const prior=studies[element.id],versions=studies.$versions??={};
-   const priorVersion=versions[element.id];
-   studies[element.id]=next.data;versions[element.id]=next.calculationVersion;
-   if(save(studies)){active='';return true;}
-   studies[element.id]=prior;
-   if(priorVersion)versions[element.id]=priorVersion;else delete versions[element.id];
-   return false;
-  }});
+
   const annex=host.querySelector('[data-corner-annex]');
   if(annex)mountAnnexes(annex,project.id,element.id).catch(error=>{annex.textContent=error.message;});
  }

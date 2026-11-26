@@ -1,5 +1,9 @@
 .sandwich-panel fieldset,.sandwich-panel details{margin:12px 0;padding:10px 12px;border:1px solid var(--line);min-width:0}
 .sandwich-panel summary{cursor:pointer}
+.sandwich-panel .sandwich-pass>td{background:#e7f4eb;color:#124829}
+.sandwich-panel .sandwich-fail>td{background:#fbe9e9;color:#762026}
+.sandwich-panel .sandwich-pass>td:first-child{box-shadow:inset 3px 0 #247446;font-weight:700}
+.sandwich-panel .sandwich-fail>td:first-child{box-shadow:inset 3px 0 #ae303a;font-weight:700}
 .sandwich-panel .sandwich-check{width:auto;min-width:0;margin-inline-end:6px}
 .thermal-geometry svg{display:block;width:100%;max-height:480px}
 .thermal-workspace .report-table{overflow-x:auto}

@@ -10,6 +10,11 @@ body>header h1{font-size:1.25rem}
 .metre-sidebar button[aria-current]{background:#492a2e;border-left:3px solid #bc1327}
 .metre-sidebar small{font-weight:400}
 .metre-main{min-width:0}
+.metre-tool-layout{display:grid;grid-template-columns:clamp(112px,18vw,220px) minmax(0,1fr);gap:14px;align-items:start}
+.metre-tool-layout>div{min-width:0}.metre-tool-layout main{max-width:none;padding:0;margin:0;width:auto}
+.metre-tool-nav{position:sticky;top:0;display:grid;gap:4px;background:#202426;padding:8px;border-radius:4px}
+.metre-tool-nav button{background:transparent;color:white;border:0;text-align:left;padding:11px 9px;white-space:normal}
+.metre-tool-nav button[aria-pressed=true]{background:#892335}.metre-tool-layout [hidden]{display:none!important}
 .metre-card{background:white;border:1px solid #dcdcdf;padding:14px;margin-bottom:14px}
 .metre-card h2{margin:0 0 8px}.metre-building-total{background:#f3f3f2;font-weight:700}
 .metre-main button[aria-pressed=true],.metre-main button[data-act=export]{background:#bc1327;border-color:#bc1327;color:white}

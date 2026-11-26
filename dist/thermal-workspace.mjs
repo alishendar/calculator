@@ -374,8 +374,18 @@ export function mountThermal(host,project){
  }
  function render(){
   if(!element){
-   host.innerHTML='<section class="panel"><h2>Éléments du projet</h2><ul class="list">'+elements.map(e=>'<li class="row between"><div><strong>'+esc(title(e))+
-    '</strong><span class="muted">'+esc(e.kind)+(records[e.id]?' · Étude enregistrée':'')+'</span></div><a href="#physique-batiment/'+encodeURIComponent(e.id)+'">Ouvrir</a></li>').join('')+'</ul></section>';
+   host.innerHTML='<section class="panel"><div class="row between"><h2>Études thermiques du projet</h2><a class="button" href="#geometrie">Géométrie des éléments</a></div><ul class="list">'+
+    elements.map(e=>'<li class="row between"><div><strong>'+esc(title(e))+'</strong><span class="muted">'+esc(e.kind)+'</span></div><div class="row">'+
+    '<a class="button" href="#physique-batiment/'+encodeURIComponent(e.id)+'">'+(records[e.id]?'Ouvrir':'Créer l’étude')+'</a>'+
+    (records[e.id]?'<div data-calculation-versions="'+esc(e.id)+'"></div>':'')+'</div></li>').join('')+'</ul><p data-thermal-status role="status"></p></section>';
+   for(const container of host.querySelectorAll('[data-calculation-versions]')){
+    const id=container.dataset.calculationVersions;
+    bindCalculationVersions(host,{container,read:()=>records[id],refresh:render,write:next=>{
+     const before=records[id];records[id]=next;
+     if(persist())return true;
+     records[id]=before;return false;
+    }});
+   }
    return;
   }
   const data=study();
@@ -429,12 +439,7 @@ export function mountThermal(host,project){
   host.innerHTML='<p><a href="#physique-batiment">Tous les éléments</a> · <strong>'+esc(title(element))+'</strong></p>'+
    '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
     '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+name+'</button>').join('')+
-   '</nav><section class="panel"><div data-calculation-versions></div>'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
-  bindCalculationVersions(host,{read:study,refresh:render,write:next=>{
-   const before=records[element.id];records[element.id]=next;
-   if(persist())return true;
-   records[element.id]=before;return false;
-  }});
+   '</nav><section class="panel">'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
   updateDetails();
   refreshDiagram();
   host.querySelectorAll('[data-thermal-attachments]').forEach(details=>{

@@ -44,7 +44,7 @@ function draw(v,r,c){const study=studied(v,r),iso=view==='iso',W=r.W,H=r.H;
  let s='<defs><marker id="loadArrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="#ae6242" stroke-width="1.3"/></marker></defs>';
  s+=svgText([30,27],'VUE DEPUIS LE REVÊTEMENT · REPÈRE GLOBAL','#75846e',13)+svgText([970,27],'Toutes les cotes en mm','#526a4d',13,'text-anchor="end"');
  s+=svgPoly([P(0,0,0),P(0,0,W),P(0,H,W),P(0,H,0)],'#e7eae1','#cbd4c5');
- for(const cc of r.consoles){const a=P(0,cc.y,cc.z),b=P(xc,cc.y,cc.z),active=cc.id===c.id;s+=svgLine(a,b,active?'#405d3b':'#9aaa92',active?7:4)+`<rect x="${a[0]-3}" y="${a[1]-7}" width="6" height="14" fill="#96a58b"/><circle cx="${b[0]}" cy="${b[1]}" r="${active?5:3}" fill="${active?'#405d3b':'white'}" stroke="#71856a"/>`;if(active)s+=svgText([a[0]-30,a[1]-13],'C'+(c.id+1),'#405d3b',13);}
+ for(const cc of r.consoles){const a=P(0,cc.y,cc.z),b=P(xc,cc.y,cc.z),active=cc.id===c.id;s+=svgLine(a,b,active?'#405d3b':'#9aaa92',active?7:4)+`<rect x="${a[0]-3}" y="${a[1]-7}" width="6" height="14" fill="#96a58b"/><circle cx="${b[0]}" cy="${b[1]}" r="${active?5:3}" fill="${active?'#405d3b':'white'}" stroke="#71856a"/>`;if(active&&!$('#showConsoleNumbers').checked)s+=svgText([a[0]-30,a[1]-13],'C'+(c.id+1),'#405d3b',13);}
  const rail=(k,t,index)=>{const o=k?v.o2:v.o1,x=k?x2:x1,sp=r.splices[k],at=a=>o==='H'?P(x,t,a):P(x,a,t);
   for(const piece of sp.pieces){let a=at(piece.a),b=at(piece.b);const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),gap=Math.min(4,L*.18),sel=profileFamily===k&&piece.id===Math.min(profileIndex[k],sp.pieces.length-1)&&index===(study.section?.rail??0);if(piece.a>1e-7)a=[a[0]+dx/L*gap,a[1]+dy/L*gap];if(piece.b<sp.L-1e-7)b=[b[0]-dx/L*gap,b[1]-dy/L*gap];s+=svgLine(a,b,k?'#237f9a':'#c35e2c',sel?6:k?3:4);if(sel)s+=svgText([(a[0]+b[0])/2+10,(a[1]+b[1])/2-12],`F${k+1} · P${piece.id+1} · ${mm(piece.L)} mm`,'#366b36',13);}
   for(const joint of sp.positions){const p=at(joint.s);s+=svgLine([p[0]-4,p[1]-7],[p[0]+4,p[1]+7],joint.onSupport?'#496b46':'#b35f72',1.5);}
@@ -65,7 +65,15 @@ function draw(v,r,c){const study=studied(v,r),iso=view==='iso',W=r.W,H=r.H;
  if(iso)s+='<g class="depthDimension">'+dimension(P(0,0,W),P(r.e,0,W),[-115,45],`X = ${mm(r.e)}`)+'</g>';
  const origin=[78,594];for(const [axis,delta,color] of [['X',[46,18],'#b86945'],['Z',[-40,8],'#6b9399'],['Y',[0,-45],'#6b8457']]){const end=origin.map((x,i)=>x+delta[i]);s+=svgLine(origin,end,color,2)+svgText([end[0]+(axis==='Z'?-16:7),end[1]+4],axis,color,16);}
  s+=svgText([245,650],'━━ F1 · sur consoles','#c35e2c',14)+(v.hasF2?svgText([475,650],'━━ F2 · porte le revêtement','#237f9a',14):'')+svgText([245,678],v.verticalMode==='all'?'■ Toutes les connexions verticales porteuses':'■ Point fixe en tête de pièce verticale','#a85635',13)+svgText([245,700],v.verticalMode==='all'?'Reprise du poids par tous les appuis suivant Y.':'Les autres fixations verticales sont dilatantes suivant Y.','#7d8b73',12);
- s+=svgText([970,624],'Échelle commune X / Y / Z · traits épaissis pour lecture','#75846e',11,'text-anchor="end"'); $('#diagram').innerHTML=s;renderSection(v,r);renderRailAnalyses(v,r);
+ s+=svgText([970,624],'Échelle commune X / Y / Z · traits épaissis pour lecture','#75846e',11,'text-anchor="end"');
+ if($('#showConsoleNumbers').checked){
+  for(const cc of r.consoles){
+   const [x,y]=P(0,cc.y,cc.z);
+   s+=svgText([x+5,y-6],'C'+(cc.id+1),cc.id===c.id?'#244d2a':'#2e4137',14,
+    'data-console-number="'+(cc.id+1)+'" font-weight="600" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke"');
+  }
+ }
+ $('#diagram').innerHTML=s;renderSection(v,r);renderRailAnalyses(v,r);
 }
 function crossPath(type,a,b,y){if(type==='Profil Z')return`M${a} ${y-110}V${y}H${b}V${y+75}`;if(type==='Oméga Ω')return`M${a} ${y-110}V${y-35}H${b}V${y+35}H${a}V${y+110}`;return`M${a} ${y-110}V${y+90}H${b}`;}
 function renderSection(v,r){const [s1,s2]=v.sections,L=v.consoleLength,outer=v.outerF1,total=outer+v.d2,H=v.h,depthL=v.B1,bendZ=H/4,zlo=Math.min(-H/2,v.o1==='H'?(['T','U'].includes(s1.p.fold.type)?-v.H1/2:bendZ-v.H1):-H/2,v.hasF2&&v.o2==='H'?-s2.p.b/2:-H/2)-37.5,zhi=Math.max(H/2,v.o1==='H'?(['T','U'].includes(s1.p.fold.type)?v.H1/2:bendZ):H/2,v.hasF2&&v.o2==='H'?s2.p.b/2:H/2)+37.5,win=zhi-zlo,sc=Math.min(780/(total+65),345/win),xBase=500-(total-25)/2*sc,Y0=276+(zhi+zlo)/2*sc,X=x=>xBase+x*sc,Y=z=>Y0-z*sc;let out=svgText([32,32],'COUPE Z− · PLAN X–Y · GÉOMÉTRIE À L’ÉCHELLE','#526b4b',15)+svgText([968,32],'Cotes en mm · même échelle X et Y','#7c8d71',12,'text-anchor="end"');

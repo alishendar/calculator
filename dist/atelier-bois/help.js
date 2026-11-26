@@ -400,6 +400,7 @@ function enableFieldHelp() {
     enabled=!enabled;
     try {localStorage.setItem(preference,enabled?"on":"off");} catch {}
     displayPreference();
+    window.dispatchEvent(new Event("sottas-help-change"));
   });
   addEventListener("storage",event=>{
     if(event.key!==preference)return;
@@ -415,6 +416,8 @@ function enableFieldHelp() {
     $("fieldHelpBody").innerHTML='<p>'+esc(description)+'</p>'+
       (headers?'<div class="help-table">'+table(headers.map(esc),rows.map(row=>row.map(esc)))+'</div>':'')+
       (reference?'<p class="muted">Source · <a href="'+TimberCatalog.source+'" target="_blank" rel="noopener">Swedish Wood, Design of timber structures, vol. 2 · '+esc(reference)+'</a></p>':'');
+    const control=button.closest('.field')?.querySelector('input,select,textarea');
+    document.dispatchEvent(new CustomEvent('sottas-wood-help-open',{detail:{control,body:$("fieldHelpBody"),title:button.dataset.title}}));
     dialog.showModal();
   });
 }

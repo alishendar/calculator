@@ -1,5 +1,4 @@
 import {bindCalculationVersions} from './calculation-versions.mjs';
-import {notchMeshStep} from './cassette-notch-solver.mjs?v=pas-local-05';
 import {solveReinforcement} from './cassette-adhesive.mjs?v=controle-barres';
 import {polygonProperties} from './sections/geometry.mjs';
 import {foldShear,tooling} from './sections/folded.mjs?v=faces-collage';
@@ -9,9 +8,10 @@ import {factorFor} from './sia260-factors.mjs';
 import {esc,printReport,reportButtons,table} from './facade-report.mjs?v=impression-directe';
 import {aluminium,materialForms,materialReference} from './atelier-poutres/materials.mjs';
 import {bayonet,bayonetAxes,cassetteDrawing} from './cassette-drawing.mjs';
-import {cassetteAnchorMarkup,cassetteFieldMarkup,bindCassetteField} from './cassette-results.mjs?v=signets';
+import {cassetteAnchorMarkup,cassetteFieldMarkup,bindCassetteField} from './cassette-results.mjs?v=pic-efforts-4';
+import {storedSheetResult} from './sheet-result-store.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
-import {foldedSheetSolve} from './cassette-shell.mjs?v=signets';
+import {foldedSheetSolve} from './cassette-shell.mjs?v=solveur-disque';
 import {canopyResponse,cassetteSelfWeight,pressureCombination} from './metal-study-model.mjs';
 
 const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts'];
@@ -27,7 +27,7 @@ const states=['ELU','ELS'];
 const degrees='Angle du tirant avec l’horizontale (°)';
 const scope={
  marquises:'Modèle plan sous pression uniforme. Vérifications de section élastique et flèche verticale. Le flambement, le déversement, les assemblages, les ancrages et les effets tridimensionnels doivent être justifiés séparément.',
- 'toles-baionnettes':'Modèle élastique de coque avec coins ouverts. Les plis partagent les nœuds de la face et seuls les axes des baïonnettes bloquent les translations. Les renforts collés et les concentrations aux entailles restent à vérifier séparément.'
+ 'toles-baionnettes':'Modèle élastique de coque avec coins ouverts. Les douilles portent par contact unilatéral dans les entailles, avec jeu et glissement libre. Les renforts collés et les concentrations aux entailles restent à vérifier séparément.'
 };
 const canopyDefaults={support:'fixed',substrate:'Béton',E:'210000',braceE:'210000'};
 const cassetteMeshes={
@@ -36,7 +36,8 @@ const cassetteMeshes={
  veryFine:{label:'Très fin',nx:24,ny:38,foldDivisions:5},
  extraFine:{label:'Extra-fin',nx:36,ny:50,foldDivisions:8},
  ultraFine:{label:'Ultra-fin',nx:52,ny:64,foldDivisions:10},
- localFine:{label:'Raffiné aux baïonnettes',nx:36,ny:56,foldDivisions:13,refineSupports:true}
+ localFine:{label:'Raffiné aux baïonnettes',nx:36,ny:56,foldDivisions:13,refineSupports:true},
+ mm10:{label:'Pas nominal 10 mm',step:10},mm5:{label:'Pas nominal 5 mm',step:5},mm2:{label:'Pas nominal 2 mm',step:2}
 };
 const cassetteDefaults={material:'5005',temper:'O',reinforcement:'Aucun'};
 const get=(data,key)=>String(data[key]??'').trim()===''?NaN:Number(data[key]);
@@ -104,7 +105,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  }).join(' · ');
  function studyList(){
   if(!records.length)return '<p class="muted">Aucune étude enregistrée.</p>';
-  if(canopy)return '<ul>'+records.map(item=>'<li><a href="'+esc(studyUrl(item))+'">'+esc(item.title||'Étude')+'</a><div data-calculation-versions="'+esc(item.id)+'"></div></li>').join('')+'</ul>';
+  if(canopy)return '<ul class="list">'+records.map(item=>'<li class="row between"><strong>'+esc(item.title||'Étude')+'</strong><div class="row"><a class="button" href="'+esc(studyUrl(item))+'">Ouvrir</a><div data-calculation-versions="'+esc(item.id)+'"></div></div></li>').join('')+'</ul>';
   const ordered=[...records].sort((a,b)=>{
    const first=sheetNumberKey(a),second=sheetNumberKey(b);
    return Number(!first)-Number(!second)||(sheetDescending?-1:1)*sheetOrder.compare(first,second)||sheetOrder.compare(a.title??'',b.title??'');
@@ -289,9 +290,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   number('bayonetBottomAxis','Du bas à l’axe de la première fixation (mm)')+
   number('bayonetTopAxis','Du haut à l’axe de la dernière fixation (mm)'))+
   cassetteSection('Maillage de calcul',
-  select('meshPreset','Finesse du maillage',Object.entries(cassetteMeshes).map(([id,setting])=>[id,setting.label+' · '+setting.nx+' × '+setting.ny+' divisions nominales'+(setting.refineSupports?' · pas local de 2 à 4 mm près des axes':'')]),record.meshPreset??'standard')+
-  '<p>La coque globale place un nœud à chaque axe de fixation. Chaque entaille est analysée automatiquement avec un sous-maillage local de pas cible '+fmt(notchMeshStep,'mm')+'.</p>'+
-  '<p>Calcul élastique au premier ordre avec appuis ponctuels.</p>')+
+  select('meshPreset','Finesse du maillage',Object.entries(cassetteMeshes).map(([id,setting])=>[id,setting.step?setting.label:setting.label+' · '+setting.nx+' × '+setting.ny+' divisions nominales'+(setting.refineSupports?' · raffinement du siège arrondi':'')]),record.meshPreset??'standard')+
+  '<p>Les retours découpés et leurs entailles font partie du maillage de la coque.</p>'+
+  '<p>Entaille de 12,5 mm et douille de Ø 12 mm. Le jeu diamétral est de 0,5 mm. La tôle repose au sommet au départ. Le contact transmet uniquement la compression normale, sans frottement, en petits glissements. Les angles rentrants vifs sont sensibles au maillage.</p>')+
   '<div data-cassette-weight>'+deadLoadInfo()+'</div>';
  function material(){
   const t=get(record,'thickness'),key=record.material;
@@ -314,19 +315,21 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   ])+'<p>'+esc(m.row?.note??'Vérifier la nuance et l’épaisseur.')+'</p>'+
   (Number.isFinite(m.nominal)?'<p>Référence de calcul : EN 1999-1-1, valeur recommandée γM1 = 1,10 pour la résistance de section. Vérifier le référentiel du projet. Les résistances des entailles et du collage se justifient séparément.</p>':'');
  }
- const preparedShells=new Map();
+ const preparedShells=new Map(),savedShells=new Set();
+ let displayedShell;
+ const shellAddress=(item,key)=>JSON.stringify(['cassette-contact-v3',project.id,record.id,resolvedCase(item),material(),key]);
  function solveCached(options){
   const prepared=preparedShells.get(JSON.stringify(options));
   if(prepared?.error)throw Error(prepared.error);
   return prepared?.result??foldedSheetSolve(options);
  }
- function queueCalculation(cases,complete){
+ async function queueCalculation(cases,complete){
   if(canopy){complete();return;}
   if(host.querySelector('[data-cassette-calculating]'))return;
-  const tasks=new Map();
+  const tasks=new Map(),addresses=[];
   for(const item of cases)snapshot(item.state,resolvedCase(item).terms,options=>{
    const key=JSON.stringify(options);
-   if(!preparedShells.has(key))tasks.set(key,options);
+   if(!preparedShells.has(key)){tasks.set(key,options);addresses.push([key,shellAddress(item,key)]);}
    throw Error('Calcul à préparer');
   });
   if(!tasks.size){complete();return;}
@@ -353,15 +356,25 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    if(host.isConnected)complete();
   }
   try{
-   worker=new Worker(new URL('./cassette-calc-worker.mjs',import.meta.url),{type:'module'});
+   for(const [key,address] of addresses){
+    if(!tasks.has(key))continue;
+    const stored=await storedSheetResult(address).catch(()=>null);
+    if(stored){preparedShells.set(key,{result:stored});savedShells.add(address);tasks.delete(key);}
+   }
+   if(!tasks.size||!host.isConnected){finish();return;}
+   worker=new Worker(new URL('./cassette-calc-worker.mjs?v=solveur-disque',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
     if(!host.isConnected){finish();return;}
+    if(data.progress){overlay.querySelector('strong').textContent=data.progress;return;}
     preparedShells.set(data.key,data);
     if(preparedShells.size>24)preparedShells.delete(preparedShells.keys().next().value);
     tasks.delete(data.key);
     if(!tasks.size)finish();
    };
-   worker.onerror=finish;
+   worker.onerror=event=>{
+    for(const key of tasks.keys())preparedShells.set(key,{error:event.message||'Le calcul de la cassette a été interrompu. Vérifie la mémoire disponible pour ce maillage.'});
+    finish();
+   };
    worker.postMessage([...tasks]);
   }catch{requestAnimationFrame(()=>requestAnimationFrame(finish));}
  }
@@ -390,22 +403,27 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
     return {error:'Renseigne une implantation valide des baïonnettes et des plis latéraux assez profonds pour les recevoir.'};
    try{
     const shell=solve({width:input.width,height:input.height,thickness:input.thickness,E:m.E,nu:m.nu,
-     pressure:pressure/1000,gamma:1,levels:Array.from({length:input.attachments},(_,i)=>layout.first+i*layout.pitch),
+     pressure:pressure/1000,gamma:1,verticalForce:weight?1000*weight.weight*gammaG:0,levels:Array.from({length:input.attachments},(_,i)=>layout.first+i*layout.pitch),
      returns:{left,right,top,bottom},fixingOffsets:{left:left-bayonetRetention()-bayonet.radius,right:right-bayonetRetention()-bayonet.radius},
-     nx:mesh().nx,ny:mesh().ny,foldDivisions:mesh().foldDivisions,refineSupports:mesh().refineSupports,excludeRadius:24});
-    const deflection=Math.max(...shell.surfaceNodes.map(node=>Math.abs(node.w)));
+     targetStep:mesh().step,nx:mesh().nx,ny:mesh().ny,foldDivisions:mesh().foldDivisions,refineSupports:mesh().refineSupports,notchHeight:bayonetHeight(),excludeRadius:0});
+    const deflection=shell.surfaceNodes.reduce((peak,node)=>Math.max(peak,Math.abs(node.w)),0);
     result={shell,E:m.E,nu:m.nu,notchHeight:bayonetHeight(),retention:bayonetRetention(),deflection,stress:shell.sigma,total:pressure*input.width*input.height/1e6};
    }catch(error){return {error:error.message};}
   }
   return {...result,pressure,weight,gammaG,verticalLoad:weight?weight.weight*gammaG:null};
  }
- let plottedCassette,axleDetails;
+ let plottedCassette;
  function results(state,mode,factors,interactive=false,item=currentCase(state)){
-  const r=snapshot(state,factors);
+  const r=snapshot(state,factors,!canopy&&interactive?options=>{
+   const shell=solveCached(options);
+   displayedShell={address:shellAddress(item,JSON.stringify(options)),shell};
+   return shell;
+  }:solveCached);
   if(r.error)return '<p class="admin-open admin-status">'+esc(r.error)+'</p>';
-  const rows=[['Pression combinée',fmt(r.pressure,'kN/m²')]];
+  const rows=[['Pression combinée',fmt(r.pressure,'kN/m²')+(!canopy&&r.pressure?(r.pressure>0?' · pression':' · dépression'):'')]];
   if(!canopy)rows.push(['Poids propre caractéristique de la tôle Gₖ',r.weight?fmt(r.weight.weight,'kN'):'Non repris dans ce cas'],
    ['Coefficient γG',fmt(r.gammaG)],['Effort vertical dû à la tôle, à reprendre par les appuis',r.weight?fmt(r.verticalLoad,'kN'):'—']);
+  if(!canopy)rows.push(['Effort transversal transmis aux douilles · ΣY',fmt(r.shell.reactions.reduce((sum,q)=>sum+q.force,0)/1000,'kN')],['Effort vertical transmis aux douilles · ΣZ',fmt(r.shell.reactions.reduce((sum,q)=>sum+q.fz,0)/1000,'kN')]);
   if(!canopy&&state==='ELU'&&r.weight)rows.push(['Résistance des appuis','À déterminer à partir des caractéristiques de la douille, de l’axe et de leur fixation.']);
   if(!canopy&&hasReinforcements()&&r.weight)rows.push(['Renforts','Masse à déterminer à partir des sections et des longueurs.']);
   if(mode==='loads'){
@@ -417,8 +435,13 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    const capacity=canopy?get(record,'strength'):m.gamma>0?m.fy/m.gamma:NaN;
    if(canopy)rows.push(['Moment dans le profil',fmt(r.moment/1e6,'kN·m')],['Effort axial dans le profil (valeur absolue)',fmt(Math.abs(r.horizontal)/1000,'kN')]);
    else rows.push(['Module E',fmt(m.E,'MPa')],['Limite caractéristique',fmt(m.fy,'MPa')]);
-   rows.push([canopy?'Contrainte élastique maximale':'Contrainte équivalente hors voisinage des appuis',fmt(r.stress,'MPa')],['Résistance de calcul',fmt(capacity,'MPa')],
+   rows.push([canopy?'Contrainte élastique maximale':'Von Mises maximale · entailles comprises',fmt(r.stress,'MPa')],['Résistance de calcul',fmt(capacity,'MPa')],
     ['Utilisation de la section',capacity>0?fmt(100*r.stress/capacity,'%'):'Résistance de calcul à renseigner']);
+   if(!canopy&&r.shell.stressPeak){
+    const peak=r.shell.stressPeak;
+    const faces={left:'Retour gauche',right:'Retour droit',bottom:'Retour inférieur',top:'Retour supérieur',face:'Face principale'};
+    rows.push(['Position du maximum de von Mises',faces[peak.name]+' · X '+fmt(peak.x,'mm')+' · Y '+fmt(peak.y,'mm')+' · Z '+fmt(peak.z,'mm')]);
+   }
    if(canopy&&record.support!=='fixed'){
     const brace=get(record,'braceStrength');
     rows.push(['Effort axial de l’appui extérieur',fmt(r.axial/1000,'kN')],
@@ -432,7 +455,8 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    if(limit>0)rows.push(['Utilisation du critère de flèche',fmt(100*Math.abs(r.deflection)/limit,'%')]);
   }
   if(!canopy)rows.push(['Maillage',mesh().label+' · '+r.shell.elementCount+' éléments de coque']);
-  const summary=table(['Grandeur','Résultat'],rows)+(!canopy&&r.shell?.largeDeflection?
+  const summary=table(['Grandeur','Résultat'],rows)+(!canopy&&state==='ELU'&&mode!=='loads'?
+   '<p>Le pic local peut changer de position et de valeur avec le pas du maillage, en particulier au contact des douilles et aux angles des plis. Compare plusieurs pas avant de retenir la contrainte maximale.</p>':'')+(!canopy&&r.shell?.largeDeflection?
    '<p class="admin-status">Le déplacement dépasse la demi-épaisseur. Les résultats élastiques de premier ordre doivent être confirmés par une analyse géométriquement non linéaire.</p>':'');
   if(canopy)return summary;
   const width=get(record,'width'),height=get(record,'height');
@@ -442,8 +466,8 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   const plotted={...r,reinforcementLayout:reinforcementModel().layout,adhesiveThickness:Number(reinforcementConfig().adhesiveThickness)};
   if(interactive)plottedCassette=plotted;
   const anchors=state==='ELU'?cassetteAnchorMarkup(r,geometry,interactive):'';
-  if(interactive)axleDetails=geometry.details;
-  return summary+cassetteFieldMarkup(plotted,{interactive,kind:state==='ELS'?'displacement':'stress',reinforcementCount:hasReinforcements()?get(record,'reinforcementCount'):0})+
+  const saveControl=interactive?'<button type="button" data-save-cassette>'+ (savedShells.has(displayedShell.address)?'Résultat enregistré':'Enregistrer ce résultat')+'</button>':'';
+  return saveControl+summary+cassetteFieldMarkup(plotted,{interactive,kind:state==='ELS'?'displacement':'stress',reinforcementCount:hasReinforcements()?get(record,'reinforcementCount'):0})+
    (anchors?'<details open><summary>Réactions dans les douilles et détail des entailles</summary>'+anchors+'</details>':'');
  }
  const adhesiveCase=()=>studyCases().find(c=>c.id===record.activeAdhesiveCase)??currentCase('ELU')??studyCases()[0];
@@ -580,7 +604,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   const cases=studyCases();
   if(!cases.length||cases.some(item=>snapshot(item.state,resolvedCase(item).terms).error))return null;
   return {project:project.id,tool:title,id:record.id,label:record.title||title,href:location.hash,
-   signature:fingerprint(['folded-shell-v1',inputs,cases.map(resolvedCase),actions.filter(action=>actionIds().includes(action.id)),canopy?sectionProperties(record,profiles):material()])};
+   signature:fingerprint([canopy?'folded-shell-v1':'douilles-contact-libre-v3',inputs,cases.map(resolvedCase),actions.filter(action=>actionIds().includes(action.id)),canopy?sectionProperties(record,profiles):material()])};
  };
  const checks=()=>scopeNote+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
   (canopy?'<li>Vérifier les profils et les ancrages aux appuis, la stabilité et les cas de soulèvement.</li>':
@@ -755,7 +779,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   update({reinforcementFold:{...reinforcementConfig(),face:face.dataset.glueFace}});
   [...host.querySelectorAll('[data-glue-face]')].find(item=>item.dataset.glueFace===face.dataset.glueFace)?.focus();
  }
- host.onclick=event=>{
+ host.onclick=async event=>{
   const face=event.target.closest('[data-glue-face]');
   if(face){glueFace(face);return;}
 
@@ -763,6 +787,13 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   if(cote){editDimension(cote);return;}
   const button=event.target.closest('button');
   if(!button)return;
+  if(button.hasAttribute('data-save-cassette')){
+   const {address,shell}=displayedShell;
+   button.disabled=true;
+   try{await storedSheetResult(address,shell);savedShells.add(address);button.textContent='Résultat enregistré';}
+   catch{button.disabled=false;button.textContent='Enregistrement impossible · Réessayer';}
+   return;
+  }
   if(button.hasAttribute('data-new-study')){
    const next={...(canopy?canopyDefaults:cassetteDefaults),id:uid(),title:title+' '+(records.length+1)};
    if(persist([...records,next]))location.hash='#'+page+'/'+encodeURIComponent(next.id);
@@ -856,10 +887,6 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  };
  host.onchange=async event=>{
   const target=event.target;
-  if(target.hasAttribute('data-cassette-axle')){
-   target.closest('details').querySelector('[data-cassette-axle-detail]').innerHTML=axleDetails?.(Number(target.value))??'';
-   return;
-  }
   if(target.hasAttribute('data-study-files')){
    const files=[...target.files],existing=record.files??[];
    const bytes=[...files,...existing].reduce((sum,file)=>sum+file.size,0);

@@ -1,4 +1,3 @@
-import {bindCalculationVersions} from './calculation-versions.mjs';
 import {addLoadCaseButtons,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
 import {plausibilityMarkup,validationFor,savePlausibility,facadeValidationContext,calculationDependencies} from './plausibility.mjs';
@@ -298,6 +297,8 @@ export function mountCalculation(host,project,availableActions,save){
  const scale=()=>({mm:1000,cm:100,m:1})[unit(project)];
  const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
  const study=()=>data[id]??={actions:['G'],cases:[]};
+ const routeElement=facades.find(e=>encodeURIComponent(e.id)===location.hash.split('/')[1]);
+ if(routeElement)id=routeElement.id;
  const element=()=>facades.find(e=>e.id===id);
  let geometry, displayedResult;
  const viewOptions={global:true,local:true,amplification:null,effortFrame:'local',tilt:30};
@@ -581,12 +582,8 @@ export function mountCalculation(host,project,availableActions,save){
   };
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+tabs.map((t,i)=>button(t,'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
    '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span></div>'+
-   '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><div data-calculation-versions></div><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
-  bindCalculationVersions(host,{read:study,refresh:render,write:next=>{
-   const previous=data[id];data[id]=next;
-   if(save(data,id))return true;
-   data[id]=previous;return false;
-  }});
+   '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
+
   if(step===0)host.querySelector('.panel').append(geometry.form);
   const annexHost=host.querySelector('[data-facade-annexes]');
   if(annexHost)mountAnnexes(annexHost,project.id,id,{paste:true}).catch(error=>{if(annexHost.isConnected)annexHost.textContent=error.message;});

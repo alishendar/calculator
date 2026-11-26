@@ -1,4 +1,4 @@
-import {initStudy} from './study.mjs?v=charges-filieres';
+import {initStudy} from './study.mjs?v=support-revetement';
 import * as Settings from './settings.mjs';
 import * as TrameI18n from './i18n.mjs';
 import {initProjects} from './projects.mjs';

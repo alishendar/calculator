@@ -381,9 +381,6 @@ for(const id of Object.values(pages)){
  review.innerHTML='<h2>Contrôle de plausibilité</h2><label class="report-review"><input type="checkbox" data-report-review> J’ai vérifié les données, les hypothèses et les résultats par un contrôle de plausibilité indépendant.</label><button type="button" hidden>Imprimer le rapport technique</button>';
  form.closest(".layout").after(review);
  const checkbox=review.querySelector("input"),print=review.querySelector("button");
- const versionHost=document.createElement('div');
- versionHost.innerHTML='<div data-calculation-versions></div>';
- form.before(versionHost);
  const studyKey='sottas-wood-v1-'+id,versionKey=studyKey+':versions';
  let version,previousRaw;
  const versionState=()=>{
@@ -394,15 +391,6 @@ for(const id of Object.values(pages)){
   }
   return version;
  };
- import('../calculation-versions.mjs').then(({bindCalculationVersions})=>{
-  bindCalculationVersions(versionHost,{read:versionState,refresh:()=>location.reload(),write:next=>{
-   const prior=woodStudyStorage.getItem(studyKey);
-   woodStudyStorage.setItem(studyKey,JSON.stringify(next.data));
-   try{woodStudyStorage.setItem(versionKey,JSON.stringify(next.calculationVersion));}
-   catch(error){if(prior==null)woodStudyStorage.removeItem(studyKey);else woodStudyStorage.setItem(studyKey,prior);throw error;}
-   return true;
-  }});
- });
  const reset=()=>{checkbox.checked=false;print.hidden=true;};
  checkbox.onchange=()=>{print.hidden=!checkbox.checked;};
  print.onclick=async()=>{

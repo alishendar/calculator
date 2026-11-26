@@ -1,3 +1,4 @@
+import {bindCalculationVersions} from './calculation-versions.mjs';
 import {esc} from './facade-report.mjs';
 
 const modules=[
@@ -22,14 +23,32 @@ export function mountWoodStudies(host,project,save,uid){
  }
  let canImport=false;
  try{canImport=legacyKeys.some(key=>localStorage.getItem(key)!=null);}catch{}
- host.innerHTML='<section class="panel atelier-record"><h2>Analyses bois du projet '+esc(project.name)+'</h2>'+
+ host.innerHTML='<section class="panel atelier-record"><div class="row between"><h2>Analyses bois du projet</h2><button type="button" class="primary" data-show-wood-new>Nouvelle analyse</button></div>'+
   (studies.length?'<ul class="list">'+studies.map(study=>'<li class="row between"><span><strong>'+esc(study.name)+'</strong> · '+esc(label(study))+
-   '</span><a href="'+link(study)+'">Ouvrir</a></li>').join('')+'</ul>':'<p>Aucune analyse bois enregistrée.</p>')+
-  '<form data-wood-new><div class="form-grid"><label class="field">Nom de l’analyse<input name="name" required></label>'+
+   '</span><div class="row"><a class="button" href="'+link(study)+'">Ouvrir</a><div data-wood-version="'+esc(study.id)+'"></div></div></li>').join('')+'</ul>':'<p>Aucune analyse bois enregistrée.</p>')+
+  '<form data-wood-new hidden><div class="form-grid"><label class="field">Nom de l’analyse<input name="name" required></label>'+
   '<label class="field">Module à ouvrir<select name="module">'+modules.map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')+'</select></label></div>'+
   (canImport?'<label class="row"><input type="checkbox" name="importDraft"> Reprendre les dernières saisies locales de l’ancien Atelier Bois</label>':'')+
-  '<button class="primary">Nouvelle analyse</button><p role="status"></p></form></section>';
+  '<button class="primary">Créer l’analyse</button><p role="status"></p></form></section>';
+ const names=['beam','plateau','joint','stabilityForm','reductionForm','sectionTool'];
+ for(const container of host.querySelectorAll('[data-wood-version]')){
+  const item=studies.find(study=>study.id===container.dataset.woodVersion);
+  const name=names[modules.findIndex(([id])=>id===item.module)]??names[0];
+  const prefix='sottas-wood-v1-'+name,suffix=':'+encodeURIComponent(project.id)+':'+encodeURIComponent(item.id);
+  const key=prefix+suffix,versionKey=prefix+':versions'+suffix;
+  const snapshot={
+   data:JSON.parse(localStorage.getItem(key)??'{}'),
+   calculationVersion:JSON.parse(localStorage.getItem(versionKey)??'null')
+  };
+  bindCalculationVersions(host,{container,read:()=>snapshot,refresh:()=>mountWoodStudies(host,project,save,uid),write:next=>{
+   const previous=localStorage.getItem(key);
+   localStorage.setItem(key,JSON.stringify(next.data));
+   try{localStorage.setItem(versionKey,JSON.stringify(next.calculationVersion));}
+   catch(error){if(previous==null)localStorage.removeItem(key);else localStorage.setItem(key,previous);throw error;}
+  }});
+ }
  const form=host.querySelector('[data-wood-new]');
+ host.querySelector('[data-show-wood-new]').onclick=()=>{form.hidden=false;form.elements.name.focus();};
  form.onsubmit=event=>{
   event.preventDefault();
   const fields=new FormData(form);
