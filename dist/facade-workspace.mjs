@@ -204,16 +204,17 @@ function loadDiagram(basis,lines,fullWidthLoads=[],seismicPoints=[]){
 }
 
 const checkColor={passed:'#19723e',failed:'#bc1327',pending:'#687b83'};
-function memberSituation(member,members,project,status){
+export function memberSituation(member,members,project,status){
  const width=Math.max(...members.map(m=>m.post?m.at:m.end),1e-9);
  const height=Math.max(...members.map(m=>m.post?m.end:m.at),1e-9);
  const scale=Math.min(240/width,105/height);
  const coordinate=(m,s)=>m.post?[30+m.at*scale,120-s*scale]:[30+s*scale,120-m.at*scale];
- const frame=members.map(m=>{
+ const line=(m,highlight=false)=>{
   const [x1,y1]=coordinate(m,m.start),[x2,y2]=coordinate(m,m.end);
-  const highlight=m.id===member.id;
-  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+(highlight?checkColor[status]:'#83959a')+'" stroke-width="'+(highlight?3:1.3)+'"/>';
- }).join('');
+  const style=highlight?'data-check="'+status+'" style="stroke:'+checkColor[status]+'" stroke-width="4" stroke-linecap="round"':'stroke="#83959a" stroke-width="1.3"';
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" '+style+'/>';
+ };
+ const frame=members.filter(m=>m.id!==member.id).map(m=>line(m)).join('')+line(member,true);
  return '<svg class="facade-member-position" viewBox="0 0 290 145" role="img" aria-label="Position de '+esc(member.name)+' dans l’élévation">'+frame+'<text x="30" y="139" font-size="10">Y → · Z ↑</text></svg>'+
   '<p>'+ (member.post?'Y':'Z')+' = '+length(project,member.at)+' '+unit(project)+' · '+(member.post?'Z':'Y')+' de '+length(project,member.start)+' à '+length(project,member.end)+' '+unit(project)+'</p>';
 }

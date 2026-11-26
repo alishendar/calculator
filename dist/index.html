@@ -634,7 +634,7 @@ function facadeCalculationMarkup(project){
   const host=$('facade-calculation');
   if(!host)return;
   try{
-   const [{mountCalculation}]=await Promise.all([import('./facade-workspace.mjs?v=versions-accueil'),loadAtelier()]);
+   const [{mountCalculation}]=await Promise.all([import('./facade-workspace.mjs?v=controle-couleur-barre'),loadAtelier()]);
    if(!host.isConnected)return;
    const actions=[...project.actions.map(a=>({...a,group:'Valeurs du projet'})),...(window.facadeSiaActions?.()??[])];
    mountCalculation(host,project,actions,(studies,id)=>current()?.id===project.id&&changeProject(p=>{

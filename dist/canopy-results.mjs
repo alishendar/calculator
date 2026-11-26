@@ -86,10 +86,10 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
   }
   return applied;
  }
- function memberLoads(b){
+ function memberLoads(b,memberColor){
   const length=norm(b.start,b.end),applied=appliedLoads(b);
   const stations=supports.filter(s=>s.memberId===b.id).map(s=>({position:norm(s.point,b.start),kind:'support',label:s.id,locks:s.fixed.flatMap((v,i)=>v?[['uy','ux','uz','ry','rx','rz'][i]]:[])}));
-  return staticScheme({length,loads:applied,stations,loadsOnMember:true,formatLength:v=>fmt(v)+' mm'})+(applied.length?'':'<p>Aucune charge extérieure directement appliquée.</p>');
+  return staticScheme({length,memberColor,loads:applied,stations,loadsOnMember:true,formatLength:v=>fmt(v)+' mm'})+(applied.length?'':'<p>Aucune charge extérieure directement appliquée.</p>');
  }
  const cards=()=>'<div class="facade-member-recaps">'+bars.map(b=>{
   const r=result.results.find(r=>r.id===b.id),cap=b.capacity;
@@ -101,7 +101,7 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
   const status=ratios.some(v=>v>1)?'failed':!cap||r.slack||!points.length||ratios.some((v,i)=>v===null&&demands[i]>1e-8)?'pending':'passed';
   const color={pending:'#687b83',passed:'#19723e',failed:'#bc1327'}[status];
   const length=norm(b.start,b.end);
-  let card='<h3>'+esc(b.id)+' · '+esc(b.profileName||'Profilé')+' <span style="color:'+color+'">'+({passed:'✓ OK',failed:'✗ Dépassé',pending:'À vérifier'})[status]+'</span></h3><h4>Situation de la barre</h4>'+scene(null,b.id,color)+table(['Section','Nuance','Longueur (mm)'],[[b.profileName||'—',b.material||'—',fmt(length)]])+'<h4>'+esc(o.caseName||state)+'</h4><h4>Schéma statique et charges ELU</h4>'+memberLoads(b);
+  let card='<h3>'+esc(b.id)+' · '+esc(b.profileName||'Profilé')+' <span style="color:'+color+'">'+({passed:'✓ OK',failed:'✗ Dépassé',pending:'À vérifier'})[status]+'</span></h3><h4>Situation de la barre</h4>'+scene(null,b.id,color)+table(['Section','Nuance','Longueur (mm)'],[[b.profileName||'—',b.material||'—',fmt(length)]])+'<h4>'+esc(o.caseName||state)+'</h4><h4>Schéma statique et charges ELU</h4>'+memberLoads(b,color);
   if(b.kind==='tie'&&points.length){
    const direction=globalVector(b.end.map((v,i)=>(v-b.start[i])/length));
    card+='<p>Effort axial suivant x local · '+fmt(points[0].local[0])+' kN. Composantes globales (Fx, Fy, Fz) · '+direction.map(v=>fmt(v*points[0].local[0])).join(' / ')+' kN.</p>';
