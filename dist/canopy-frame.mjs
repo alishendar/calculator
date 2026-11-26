@@ -229,12 +229,13 @@ export function calculateFrame(frame,profiles,pressure,weightFactor=0){
 export function frameResults(frame,result,state,mode,limit,strength,options={}){
  if(mode==='reactions')return supportReactions(result.bars.map(b=>[globalVector(b.start),globalVector(b.end)]),result.reactions.map(r=>({name:r.id,point:globalVector(result.supports.find(s=>s.id===r.id).point),values:[...globalVector(r.values.slice(0,3)).map(v=>v/1000),...globalVector(r.values.slice(3)).map(v=>v/1e6)]})));
  const views=canopyResultViews(result,state,mode,limit,strength,options);
+ if(mode==='profiles'||mode==='diagrams'&&state==='ELU')return views;
  const reactions=table(['Appui','Fx (kN)','Fy (kN)','Fz (kN)','Mx (kN·m)','My (kN·m)','Mz (kN·m)'],result.reactions.map(r=>[r.id,...globalVector(r.values.slice(0,3)).map(v=>fmt(v/1000)),...globalVector(r.values.slice(3)).map(v=>fmt(v/1e6))]));
  if(mode==='loads')return views+'<p>Poids propre caractéristique des barres · '+fmt(result.weight/1000)+' kN · coefficient '+fmt(result.weightFactor)+'</p><p>Charge verticale totale · '+fmt(result.force/1000)+' kN</p>'+reactions;
  const slack=result.results.filter(r=>r.slack).map(r=>esc(r.id));
  const tieNote=slack.length?'<p>Tirants détendus · '+slack.join(', ')+'</p>':'';
  return views+tieNote+(state==='ELS'?table(['Barre','Flèche verticale max. (mm)','Limite (mm)','Utilisation'],result.results.map(r=>[r.id,r.slack?'—':fmt(r.deflection),fmt(limit),!r.slack&&limit>0?fmt(100*r.deflection/limit)+' %':'—'])):
- table(['Barre','|N| (kN)','|My| (kN·m)','|Mz| (kN·m)','Contrainte normale enveloppe (MPa)','Utilisation¹'],result.results.map(r=>[r.id,fmt(r.axial/1000),fmt(r.my/1e6),fmt(r.mz/1e6),fmt(r.stress),(r.resistance||strength)>0?fmt(100*r.stress/(r.resistance||strength))+' %':'—']))+'<p>¹ Rapport à la résistance de la barre ou, si elle est vide, à la résistance commune.</p>')+reactions;
+ table(['Barre','|N| (kN)','|My| (kN·m)','|Mz| (kN·m)','Contrainte normale enveloppe (MPa)','Utilisation¹'],result.results.map(r=>[r.id,fmt(r.axial/1000),fmt(r.my/1e6),fmt(r.mz/1e6),fmt(r.stress),(r.resistance||strength)>0?fmt(100*r.stress/(r.resistance||strength))+' %':'—']))+'<p>¹ Rapport à la résistance de la barre ou, si elle est vide, à la résistance commune.</p>')+(mode==='diagrams'?'':reactions);
 }
 export function dimensionFields(frame,row){
  const p=frame.rows.filter(r=>r.kind==='purlin').sort((a,b)=>a.x-b.x);
