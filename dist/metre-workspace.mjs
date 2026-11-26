@@ -7,6 +7,7 @@ const templateDoc=()=>template??=fetch(new URL('./controle-metre.html',import.me
 export async function mountProjectMetre(container,project){
  const root=container.attachShadow({mode:'open'}),doc=await templateDoc();
  if(!container.isConnected)return;
+ container.dispatchEvent(new Event('sottas-editor-mounted',{bubbles:true}));
  const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./controle-metre.css',import.meta.url);
  const editor=document.createElement('div');root.append(doc.querySelector('style').cloneNode(true),link,editor);
  await mountMetre(editor,'etages:'+project,true);

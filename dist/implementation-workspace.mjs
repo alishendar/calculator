@@ -11,7 +11,7 @@ export function mountImplementation(host,project,page,save){
  const id=location.hash.split('/')[1];
  const selected=records.find(record=>encodeURIComponent(record.id)===id);
  const creating=id==='nouveau';
- const field=(key,label,value='')=>'<label class="field">'+label+'<input name="'+key+'" value="'+esc(value)+'"'+(key==='name'?' required':key==='departure'||key==='destination'?' form="implementation-general-form"':'')+'></label>';
+ const field=(key,label,value='')=>'<label class="field">'+label+'<input name="'+key+'" value="'+esc(value)+'"'+(key==='name'?' required':'')+'></label>';
  if(!selected&&!creating){
   host.innerHTML='<section class="panel"><div class="row between"><h2>'+ (transport?'Transports':'Levages')+' du projet</h2>'+
    '<button type="button" class="primary" data-implementation-new>Nouveau '+noun+'</button></div>'+
@@ -27,13 +27,11 @@ export function mountImplementation(host,project,page,save){
  const record=selected??{name:title+' '+nextNumber};
  const recordId=selected?.id??crypto.randomUUID();
  let step=1,cargoAvailable=true;
- const reviewStep=transport?3:2;
- const tabs=logisticsTabs(host,url,transport?'Tous les transports':'Tous les levages',
-  transport?['Châssis et chargement','Camion et trajet']:'Châssis et levage',1,i=>{
+ const reviewStep=2;
+ const tabs=transport?transportSheet(host,url):logisticsTabs(host,url,'Tous les levages','Châssis et levage',1,i=>{
    step=i;
    tabs.content.querySelector('[data-general]').hidden=i!==0;
    tabs.content.querySelector('[data-storage-source]').hidden=i!==1;
-   if(transport)tabs.content.querySelector('[data-truck]').hidden=i!==2;
    refreshFrame();
    syncFrame();
   });
@@ -42,11 +40,14 @@ export function mountImplementation(host,project,page,save){
   field('number','Numéro',record.number)+field('name','Nom',record.name)+field('location','Chantier / emplacement',record.location)+
   '<label class="field">Commentaires<textarea name="notes">'+esc(record.notes)+'</textarea></label></div>'+
   '<p role="status"></p></form></section><section class="panel" data-storage-source></section>'+
-  (transport?'<section class="panel" data-truck hidden><h2>Camion et trajet</h2><div class="form-grid">'+
-   field('departure','Adresse de départ',record.departure??'Sottas SA, Rue de l’Industrie 30, 1630 Bulle')+
-   field('destination','Adresse de livraison',record.destination)+'</div><p data-incomplete-cargo hidden>Complète les châssis pour calculer le gabarit chargé. Le véhicule et le trajet restent accessibles.</p></section>':'')+
+  (transport?'<button type="button" data-transport-review>Plausibilité et rapport</button>':'')+
   '<p data-logistics-review-status hidden>Complète le chargement avant de valider le rapport.</p>';
  const form=host.querySelector('form');
+ if(transport){
+  const source=host.querySelector('[data-storage-source]'),details=document.createElement('details');
+  details.className='panel';details.innerHTML='<summary>Châssis et chargement</summary>';
+  source.before(details);details.append(source);source.classList.remove('panel');
+ }
  const linked=mountStorageSource(host.querySelector('[data-storage-source]'),project,transport,record,persistForm,
   ()=>host.querySelector('iframe'),valid=>{cargoAvailable=valid;refreshFrame();});
  linked.update();
@@ -65,16 +66,19 @@ export function mountImplementation(host,project,page,save){
  }
  form.onsubmit=event=>{event.preventDefault();persistForm();};
  form.oninput=persistForm;
- if(transport)tabs.content.querySelector('[data-truck]').oninput=persistForm;
+ if(transport){
+  const review=tabs.content.querySelector('[data-transport-review]');
+  review.onclick=()=>{step=step===reviewStep?1:reviewStep;review.textContent=step===reviewStep?'Revenir au transport':'Plausibilité et rapport';refreshFrame();syncFrame();};
+ }
  if(creating)persistForm();
  mountModule(recordId);
  tabs.start();
  function refreshFrame(){
   tabs.content.querySelector('[data-logistics-review-status]').hidden=step!==reviewStep||cargoAvailable;
-  if(transport)tabs.content.querySelector('[data-incomplete-cargo]').hidden=cargoAvailable;
+
   const frame=host.querySelector('iframe');
   if(!frame)return;
-  frame.parentElement.hidden=transport?!(step===2||step===reviewStep&&cargoAvailable):step===0||!cargoAvailable;
+  frame.parentElement.hidden=transport?step===reviewStep&&!cargoAvailable:step===0||!cargoAvailable;
   if(!transport)frame.style.height=step===reviewStep?'240px':'';
  }
  function syncFrame(){
@@ -87,9 +91,15 @@ export function mountImplementation(host,project,page,save){
   tabs.content.insertAdjacentHTML('beforeend','<div class="atelier-embed implementation-embed"><iframe '+
    (transport?'id="sottas-transport-frame" scrolling="no" ':'')+'title="'+esc(noun)+'" src="./transport-levage/index.html?v=camion-hauteur-intrinseque&'+esc(params.toString())+
    (transport?'#transport':'#levage')+'"></iframe></div>');
+  if(transport)tabs.content.append(tabs.content.querySelector('[data-transport-review]'));
   host.querySelector('iframe').addEventListener('load',()=>{linked.update();syncFrame();});
   linked.update();
  }
+}
+
+function transportSheet(host,url){
+ host.innerHTML='<a href="'+url+'">Tous les transports</a><div data-transport-sheet></div>';
+ return {content:host.querySelector('[data-transport-sheet]'),start(){}};
 }
 
 const positions=[1,2,3,4,5,6];

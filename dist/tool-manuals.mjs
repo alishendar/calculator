@@ -1,3 +1,4 @@
+import {toolTranslations} from './i18n-tools.mjs';
 import {technicalGlossary} from './i18n-glossary.mjs';
 import './atelier/locales.js';
 import {extraTranslations} from './i18n-extra.mjs';
@@ -94,9 +95,30 @@ const rows=[
  ['J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.','Ich übernehme die Verantwortung für diese Berechnung und die Verwendung ihrer Ergebnisse.','Asumo la responsabilidad de este cálculo y del uso de sus resultados.','I take responsibility for this calculation and the use of its results.']
 ];
 const normalize=s=>s.normalize('NFC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim().toLocaleLowerCase('fr');
-const labels=new Map([...(globalThis.window?.sottasActionLocaleRows??[]),...rows,...workspaceTranslations,...extraTranslations].map(row=>[normalize(row[0]),row]));
+const labels=new Map([...(globalThis.window?.sottasActionLocaleRows??[]),...rows,...workspaceTranslations,...extraTranslations,...(globalThis.window?.sottasSiteLocaleRows??[]),...toolTranslations].map(row=>[normalize(row[0]),row]));
 const glossary=new Map(technicalGlossary.map(([fr,de,en])=>[normalize(fr),{de,en}]));
+const additional=new Map();
+const pending=new Map();
+export function loadInterfaceLanguage(language){
+ if(!['de','en','es'].includes(language))return Promise.resolve();
+ if(!pending.has(language)){
+  pending.set(language,fetch(new URL('./locales/'+language+'.json',import.meta.url)).then(response=>{
+   if(!response.ok)throw Error('Catalogue '+language);
+   return response.json();
+  }).then(rows=>additional.set(language,new Map(Object.entries(rows).map(([key,value])=>[normalize(key),value])))).catch(()=>{pending.delete(language);}));
+ }
+ return pending.get(language);
+}
 const numberedLabels=[
+ [/^(\d+) tronçon\(s\) sans données$/i,['$1 Streckenabschnitte ohne Daten','$1 tramos sin datos','$1 road sections without data']],
+ [/^(\d+) \/ voyage$/i,['$1 je Fahrt','$1 por viaje','$1 per trip']],
+ [/^Affaire (.+)$/i,['Auftrag $1','Expediente $1','Job $1']],
+ [/^Révision (.+)$/i,['Revision $1','Revisión $1','Revision $1']],
+ [/^plateau ([-–.,\d]+ m)$/i,['Ladefläche $1','plataforma $1','deck $1']],
+ [/^porte-à-faux ([-–.,\d]+ m)$/i,['Überhang $1','voladizo $1','overhang $1']],
+ [/^plateau allongé à ([-–.,\d]+ m)$/i,['Ladefläche ausgezogen auf $1','plataforma extendida a $1','deck extended to $1']],
+ [/^CU ([.,\d]+ t)$/i,['Nutzlast $1','carga útil $1','payload $1']],
+ [/^Pièce trop longue \(plateau ([.,\d]+ m) \+ porte-à-faux ([.,\d]+ m)\)$/i,['Bauteil zu lang (Ladefläche $1 + Überhang $2)','Pieza demasiado larga (plataforma $1 + voladizo $2)','Component too long (deck $1 + overhang $2)']],
  [/^Voir la page (\d+)$/i,['Seite $1 ansehen','Ver página $1','View page $1']],
  [/^Annexe (\d+)$/i,['Anhang $1','Anexo $1','Annex $1']],
  [/^Plaque (\d+)$/i,['Blech $1','Chapa $1','Plate $1']],
@@ -114,9 +136,11 @@ export function translatedLabel(text,language=currentLanguage()){
   for(const [pattern,translations] of numberedLabels){
    if(pattern.test(value))return value.replace(pattern,translations[index-1]);
   }
-  return glossary.get(key)?.[language];
+  return glossary.get(key)?.[language]??additional.get(language)?.get(key);
  };
  return text.replace(/^(\s*)(.*?)(\s*)$/s,(_,before,source,after)=>{
+  const icon=source.match(/^([↗⤢✕📄]+\s*)(.+)$/u);
+  if(icon&&direct(icon[2]))return before+icon[1]+direct(icon[2])+after;
   const number=source.match(/^(\d+(?:\.\d+)*\.\s+)(.*)$/);
   const value=number?.[2]??source;
   const exact=direct(value);
@@ -124,13 +148,20 @@ export function translatedLabel(text,language=currentLanguage()){
   const withUnit=value.match(/^(.+?)(\s*\((?:mm|cm|m|mm²|m²|kg|t|kN|kN·m|MPa)\))$/);
   if(withUnit&&direct(withUnit[1]))return before+(number?.[1]??'')+direct(withUnit[1])+withUnit[2]+after;
   const label=value.match(/^(.+?)(\s+·\s+.*)$/s);
-  if(label&&direct(label[1]))return before+(number?.[1]??'')+direct(label[1])+label[2]+after;
+  if(label){
+   const parts=value.split(/(\s+·\s+)/);
+   return before+(number?.[1]??'')+parts.map(part=>part.trim()==='·'?part:translatedLabel(part,language)).join('')+after;
+  }
+  const count=value.match(/^(.+?)(\s*\(\d+\))$/);
+  if(count&&direct(count[1]))return before+direct(count[1])+count[2]+after;
+  const suffix=value.match(/^(.+?)(\s+[-+]?\d[\d.,'’ ]*(?:%|°|mm|cm|m|m²|mm²|kN|MPa)?[.!:]?)$/);
+  if(suffix&&direct(suffix[1]))return before+(number?.[1]??'')+direct(suffix[1])+suffix[2]+after;
   return text;
  });
 }
 
 const attrs=['aria-label','aria-description','title','placeholder','alt','data-ph'];
-const safe=element=>element&&!element.closest('script,style,textarea,code,[data-no-translate],[contenteditable],.user-content');
+const safe=element=>element&&!element.closest('script,style,textarea,code,[data-no-translate],[translate=no],[contenteditable],.user-content,.leaflet-container,#project,.report-cover-data');
 const elementsFor=root=>[...(root.nodeType===1?[root]:[]),...root.querySelectorAll(attrs.map(key=>'['+key+']').join(','))];
 export function localizeReport(root,language=currentLanguage()){
  if(language==='fr'||!root)return;
@@ -177,6 +208,10 @@ async function localTranslation(text,language){
 }
 if(globalThis.window)window.sottasTranslateInterface=localTranslation;
 
+export function preferredReportLanguage(){
+ try{return localStorage.getItem('sottas-report-language')||currentLanguage();}catch{return currentLanguage();}
+}
+const languageFor=el=>el?.closest('.rpage,#cut-print')?preferredReportLanguage():currentLanguage();
 export function localizeTool(root){
  if(!root)return;
  const originals=new WeakMap(),attributes=new WeakMap();
@@ -185,14 +220,14 @@ export function localizeTool(root){
   const current=node.nodeValue,previous=originals.get(node),source=previous?.value===current?previous.source:current;
   const key=source.trim();
   if(!key)return;
-  const label=translatedLabel(key);
+  const language=languageFor(node.parentElement),label=translatedLabel(key,language);
   if(label===key&&!previous&&lang()==='fr')return;
   if(label===key&&lang()!=='fr'&&/[a-zÀ-ÿ]{3}/i.test(key)&&
    node.parentElement.closest('button,legend,label,summary,caption,th,h1,h2,h3,h4,dt,[role="status"],[role="alert"]')&&
    !node.parentElement.closest('a,strong,option,select,svg,[data-case-name],.report-cover-data')){
-   const language=currentLanguage(),translator=window.parent===window?localTranslation:(()=>{try{return window.parent.sottasTranslateInterface??localTranslation;}catch{return localTranslation;}})();
+   const translator=window.parent===window?localTranslation:(()=>{try{return window.parent.sottasTranslateInterface??localTranslation;}catch{return localTranslation;}})();
    translator(key,language).then(result=>{
-    if(!result||result===key||currentLanguage()!==language||node.nodeValue!==current||!node.isConnected)return;
+    if(!result||result===key||languageFor(node.parentElement)!==language||node.nodeValue!==current||!node.isConnected)return;
     const value=source.replace(key,()=>result);
     originals.set(node,{source,value});node.nodeValue=value;
    }).catch(()=>{});
@@ -209,7 +244,7 @@ export function localizeTool(root){
   for(const key of attrs){
    const current=el.getAttribute(key);
    if(!current)continue;
-   const source=saved[key]?.value===current?saved[key].source:current,value=translatedLabel(source);
+   const source=saved[key]?.value===current?saved[key].source:current,value=translatedLabel(source,languageFor(el));
    if(value!==current)el.setAttribute(key,value);
    saved[key]={source,value};
   }
@@ -217,8 +252,8 @@ export function localizeTool(root){
  };
  const walk=node=>{
   if(node.nodeType===Node.TEXT_NODE){translate(node);return;}
-  if(node.nodeType!==Node.ELEMENT_NODE)return;
-  translateAttributes(node);
+  if(![1,11].includes(node.nodeType))return;
+  if(node.nodeType===1)translateAttributes(node);
   node.querySelectorAll(attrs.map(key=>'['+key+']').join(',')).forEach(translateAttributes);
   const tree=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
   while(tree.nextNode())translate(tree.currentNode);
@@ -233,9 +268,11 @@ export function localizeTool(root){
   }
   watch();
  });
- const update=()=>{observer.disconnect();document.documentElement.lang=lang();walk(root);watch();};
+ const update=()=>{observer.disconnect();root.ownerDocument.documentElement.lang=lang();walk(root);watch();};
  update();
  if(window.parent===window)enableLocalTranslation();
- window.addEventListener('storage',event=>{if(event.key==='sottas-language'){embeddedLanguage=null;update();}});
+ const onStorage=event=>{if(event.key==='sottas-language'){embeddedLanguage=null;update();}};
+ window.addEventListener('storage',onStorage);
  window.addEventListener('sottas-locale-change',update);
+ return ()=>{observer.disconnect();window.removeEventListener('storage',onStorage);window.removeEventListener('sottas-locale-change',update);};
 }
