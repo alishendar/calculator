@@ -1,3 +1,4 @@
+import {bindSketch,createSketch,printSketch,sketchEditor} from './note-sketch.mjs';
 import {captureTaskSlot,durationLabel,mountTaskAgenda,plannedLabel,taskSlotFields} from './task-agenda.mjs';
 import {revisionSlot,bindRecordRevisions,bindCalculationVersions} from './calculation-versions.mjs';
 import {participantRows} from './meeting-participants.mjs';
@@ -58,6 +59,7 @@ const attachmentLimit=2*1024*1024;
 export function mountAdministration(host,project,page,save,uid,workspace={}){
  let list=project?.administration?.[page]??[];
  let selected=null;
+ const sketchHistory=new WeakMap();
  let all=page==='taches'&&location.hash.split('/')[1]==='tous';
  let sort=null,direction=0;
  let filters={};
@@ -102,7 +104,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   for(const person of project.administration?.meetingParticipants??[])remember(typeof person==='string'?{name:person}:person);
   const attendance=new Map(participantsOf(record).map(person=>[nameKey(person.name),person]));
   for(const person of attendance.values())remember(person);
-  const points=sourcePoints(record);
+  const points=structuredClone(sourcePoints(record));
   const people=[...roster].map(([key,person])=>({...person,present:attendance.get(key)?.present??false}));
   return {...record,attendance:people.length?people:[{name:'',present:true}],
    points:points.length?points:[{id:uid(),title:'',notes:'',task:false}]};
@@ -148,7 +150,24 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     '<figcaption><button type="button" data-point-download="'+position+'">'+esc(block.file.name)+'</button> '+
     '<button type="button" data-remove-block="'+position+'">Retirer</button></figcaption>'+
     '<label class="field">Légende ou référence d’annexe<input name="'+field+'" value="'+esc(block.caption)+'"></label></figure>';
-  }).join('')+'<label class="field">Joindre des documents ou des images<input type="file" multiple data-point-import></label></div>';
+  }).join('')+'<div class="admin-point-notes"><button type="button" data-add-point-note>Ajouter une note</button><div data-point-notes></div></div>'+
+   '<label class="field">Joindre des documents ou des images<input type="file" multiple data-point-import></label></div>';
+ }
+ function renderPointNotes(group){
+  const pointIndex=Number(group.dataset.pointBlocks),point=selected.points[pointIndex];
+  const pages=group.querySelector('[data-point-notes]');
+  pages.replaceChildren();
+  for(const [index,sketch] of (point.sketches??[]).entries()){
+   const article=document.createElement('article');
+   article.className='visit-sketch admin-point-sketch';
+   article.innerHTML='<div class="row between"><h4>Note '+(index+1)+' · A4</h4><button type="button" data-remove-point-note="'+index+'">Retirer cette note</button></div>'+
+    sketchEditor(sketch,'pv-'+pointIndex+'-'+index,{below:false});
+   pages.append(article);
+   const section=article.querySelector('[data-sketch]');
+   section.querySelectorAll('input[required]').forEach(input=>input.required=false);
+   if(!sketchHistory.has(sketch))sketchHistory.set(sketch,[]);
+   bindSketch(section,sketch,()=>message('Enregistre le PV pour conserver les modifications.'),sketchHistory.get(sketch));
+  }
  }
  function meetingFields(){
   return '<fieldset class="admin-wide admin-meeting"><legend>Participants du projet</legend>'+
@@ -315,6 +334,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   refresh();
   const form=host.querySelector('[data-admin-editor]');
   form?.addEventListener('submit',submit);
+  form?.querySelectorAll('[data-point-blocks]').forEach(renderPointNotes);
   const agenda=host.querySelector('[data-task-agenda]');
   if(agenda){
    form?.querySelector('[data-find-slot]').addEventListener('click',()=>{host.querySelector('[data-agenda-details]').open=true;});
@@ -365,7 +385,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    if(page==='taches')try{captureTaskSlot(record,fields,agendaTasks().filter(task=>task.id!==record.id));}
    catch(error){return message(error.message);}
    if(page==='pv-seances'){
-    if(record.points.some(point=>!point.title&&(point.notes||point.references?.length||point.task||point.missing||point.blocks.some(block=>block.file))))return message('Donne un titre à chaque point renseigné.');
+    if(record.points.some(point=>!point.title&&(point.notes||point.references?.length||point.task||point.missing||point.sketches?.length||point.blocks.some(block=>block.file))))return message('Donne un titre à chaque point renseigné.');
     record.points=record.points.filter(point=>point.title);
     record.attendance=record.attendance.filter(person=>person.name);
     const names=record.attendance.map(person=>nameKey(person.name));
@@ -401,7 +421,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    }
    const next=selected.id?list.map(row=>row.id===record.id?record:row):[...list,record];
    if(!persist(next,page==='pv-seances'?meetingPatch(record):missing?reminderPatch(record):{}))return message('Enregistrement impossible. Vérifier l’espace disponible dans le navigateur.');
-   selected=record;
+   selected=page==='pv-seances'?{...record,points:structuredClone(record.points)}:record;
    render();
    message('Fiche enregistrée.');
   }catch{
@@ -551,6 +571,18 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   }
   const group=el.closest('[data-point-blocks]');
   if(group){
+   if(el.hasAttribute('data-add-point-note')||el.hasAttribute('data-remove-point-note')){
+    const point=selected.points[Number(group.dataset.pointBlocks)],notes=point.sketches??=[];
+    const adding=el.hasAttribute('data-add-point-note');
+    if(adding)notes.push(createSketch('a4'));
+    else notes.splice(Number(el.dataset.removePointNote),1);
+    renderPointNotes(group);
+    message('Enregistre le PV pour conserver les modifications.');
+    const focus=adding?group.querySelector('[data-point-notes]').lastElementChild.querySelector('[data-pad]'):
+     group.querySelector('[data-add-point-note]');
+    focus.focus();
+    return;
+   }
    if(el.hasAttribute('data-remove-block')){
     selected=captureMeeting(new FormData(el.form));
     selected.points[Number(group.dataset.pointBlocks)].blocks.splice(Number(el.dataset.removeBlock),1);
@@ -613,18 +645,21 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   if(el.hasAttribute('data-print-pv')){
-   const tasks=readTasks().filter(task=>task.pvId===selected.id);
-   const attendance=participantsOf(selected);
+   const meeting=list.find(record=>record.id===selected.id);
+   const tasks=readTasks().filter(task=>task.pvId===meeting.id);
+   const attendance=participantsOf(meeting);
    const people=attendance.length?table(['Participant','Entreprise','Métier / fonction','Présence'],attendance.map(person=>[person.name,person.company,person.trade,person.present?'Présent':'Absent'])):'<p>Aucun participant renseigné.</p>';
-   const points=(selected.points??[]).map(point=>'<h3>'+esc(point.title)+'</h3>'+blocksOf(point).map(block=>{
+   const points=sourcePoints(meeting).map((point,pointIndex)=>'<h3>'+esc(point.title)+'</h3>'+blocksOf(point).map(block=>{
     if(!block.file)return '<p style="white-space:pre-wrap">'+esc(block.text)+'</p>';
     const src=imageSource(block.file);
     return '<figure style="break-inside:avoid">'+(src?'<img style="max-width:100%;max-height:180mm" src="'+src+'" alt="'+esc(block.file.name)+'">':'')+
      '<figcaption>Annexe · '+esc(block.file.name)+(block.caption?' · '+esc(block.caption):'')+'</figcaption></figure>';
-   }).join('')+(point.references??[]).map(ref=>'<aside><h4>Point annexé · '+esc(referenceLabel(ref))+'</h4>'+referenceContent(ref)+'</aside>').join('')+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
-   printReport(project,'PV · '+selected.title,'<p>'+esc(selected.date)+'</p><h2>Participants</h2>'+people+
+   }).join('')+(point.sketches??[]).map((sketch,index)=>'<figure class="admin-pv-printed-note"><h4>Note '+(index+1)+'</h4>'+
+    printSketch(sketch,'pv-'+pointIndex+'-'+index)+'</figure>').join('')+
+    (point.references??[]).map(ref=>'<aside><h4>Point annexé · '+esc(referenceLabel(ref))+'</h4>'+referenceContent(ref)+'</aside>').join('')+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
+   printReport(project,'PV · '+meeting.title,'<style>.admin-pv-printed-note{margin:4mm auto;break-inside:avoid;max-width:155mm}.admin-pv-printed-note svg{display:block;max-height:222mm}</style><p>'+esc(meeting.date)+'</p><h2>Participants</h2>'+people+
     '<h2>Échanges et décisions</h2>'+points+'<h2>Actions</h2><ul>'+
-    tasks.map(task=>'<li>'+esc([task.title,task.owner,task.due,status('taches',task)].filter(Boolean).join(' · '))+'</li>').join('')+'</ul>');
+    tasks.map(task=>'<li>'+esc([task.title,task.owner,task.due,status('taches',task)].filter(Boolean).join(' · '))+'</li>').join('')+'</ul>',{record:meeting});
   }
  };
  if(!all)selected=list.find(row=>encodeURIComponent(row.id)===location.hash.split('/')[1])??null;
