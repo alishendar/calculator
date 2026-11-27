@@ -131,3 +131,8 @@
 .admin-point-header{padding:.55rem .7rem;border-inline-start:3px solid var(--red,#bc1327);background:#f2f4f5}
 .admin-point-header .admin-point-heading{margin:0;font-size:1.2rem;font-weight:750}
 .admin-point-followup{display:grid;justify-items:start;gap:.4rem;margin:.65rem 0}
+
+.visit-photo-location,.visit-photo-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .75rem}
+.visit-photo-location .compass-field{grid-column:1 / -1;margin-bottom:.65rem}
+.visit-photo-inputs input{width:100%;min-width:0}
+@media(max-width:550px){.visit-photo-inputs{grid-template-columns:1fr}}

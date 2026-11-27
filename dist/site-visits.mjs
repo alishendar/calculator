@@ -18,9 +18,11 @@ function visitReport(visit,tasks){
  if(visit.photos.length)sections.push('<h2>Photos de la visite</h2>');
  for(const photo of visit.photos){
   const src=/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(photo.src)?photo.src:'';
+  const location=[['Zone',photo.zone],['Orientation',photo.orientation],['Étage',photo.floor]]
+   .filter(([,value])=>value?.trim()).map(([label,value])=>'<strong>'+label+'</strong> · <span translate="no">'+esc(value)+'</span>').join(' · ');
   sections.push('<figure style="margin:4mm 0;break-inside:avoid"><h3>Photo '+numbers.get(photo.id)+'</h3>'+
    (src?'<img style="display:block;max-width:100%;max-height:125mm" src="'+src+'" alt="'+esc(photo.name)+'">':'')+
-   '<figcaption translate="no">'+esc(photo.name)+'</figcaption></figure>'+
+   '<figcaption><div translate="no">'+esc(photo.name)+'</div>'+(location?'<div>'+location+'</div>':'')+'</figcaption></figure>'+
    (photo.comment?'<p translate="no">'+esc(photo.comment)+'</p>':''));
  }
  if(visit.sketches?.length){
@@ -36,7 +38,7 @@ function visitReport(visit,tasks){
  return sections.join('');
 }
 
-export function mountVisits(host,project,update,uid){
+export function mountVisits(host,project,update,uid,compassField){
  const records=project.administration?.visits??[];
  const visit=records.find(v=>encodeURIComponent(v.id)===location.hash.split('/')[1]);
  if(!visit){
@@ -57,7 +59,7 @@ export function mountVisits(host,project,update,uid){
  if(!draft.attendance.length)draft.attendance.push({name:'',company:'',trade:'',present:true});
  let tasks=(project.administration?.taches??[]).filter(t=>t.visitId===visit.id);
  host.innerHTML='<section class="panel"><h2>Visite de chantier</h2><div class="form-grid"><label class="field">Objet de la visite<input data-field="title" value="'+esc(draft.title)+'"></label><label class="field">Date de la visite<input type="date" required data-field="date" value="'+esc(draft.date)+'"></label></div><fieldset class="admin-meeting"><legend>Participants de la visite</legend><div data-attendance></div><button type="button" data-add-person>Ajouter un participant</button></fieldset></section>'+
-  '<section class="panel"><h2>Photos de la visite</h2><div data-photos></div><label class="field">Ajouter des photos<input type="file" multiple accept="image/jpeg,image/png,image/webp" data-files></label></section>'+
+  '<section class="panel"><h2>Photos de la visite</h2><div data-photos></div><div class="visit-photo-inputs"><label class="field">Ajouter des photos<input type="file" multiple accept="image/jpeg,image/png,image/webp" data-files></label><label class="field">Prendre une photo<input type="file" accept="image/*" capture="environment" data-files></label></div></section>'+
   '<section class="panel"><h2>Croquis et notes</h2><button type="button" data-new-sketch>Ajouter un croquis</button><div data-visit-sketches></div></section>'+
   '<p role="status" aria-live="polite" data-status></p><section class="panel"><h2>Tâches de la visite</h2><ul data-tasks></ul><datalist id="visit-people"></datalist></section>'+
   '<div class="row"><button type="button" class="primary" data-print>Imprimer / PDF</button></div>';
@@ -138,10 +140,22 @@ export function mountVisits(host,project,update,uid){
  let speech=null;
  function photoCard(photo){
   const card=document.createElement('figure');card.className='visit-photo';
-  card.innerHTML='<img alt="'+esc(photo.name)+'"><figcaption><label class="field">Commentaire de la photo<textarea></textarea></label><div class="row"><button type="button" data-dictate>Dicter le commentaire</button><button type="button" data-remove>Retirer la photo</button></div><small aria-live="polite"></small></figcaption>';
+  card.innerHTML='<img alt="'+esc(photo.name)+'"><figcaption><div class="visit-photo-location">'+
+   '<label class="field">Zone<input type="text" data-photo-location="zone" value="'+esc(photo.zone)+'"></label>'+
+   '<label class="field">Étage<input type="text" data-photo-location="floor" value="'+esc(photo.floor)+'"></label>'+
+   compassField(photo.orientation??'')+'</div><label class="field">Commentaire de la photo<textarea></textarea></label><div class="row"><button type="button" data-dictate>Dicter le commentaire</button><button type="button" data-remove>Retirer la photo</button></div><small aria-live="polite"></small></figcaption>';
   card.querySelector('img').src=photo.src;
+  for(const input of card.querySelectorAll('[data-photo-location]')){
+   input.oninput=()=>{photo[input.dataset.photoLocation]=input.value;};
+   input.onchange=()=>persist();
+  }
+  const compass=card.querySelector('.compass-field');
+  compass.onchange=()=>{
+   photo.orientation=[...compass.querySelectorAll('input:checked')].map(input=>input.value).join(', ');
+   persist();
+  };
   const field=card.querySelector('textarea'),mic=card.querySelector('[data-dictate]'),hint=card.querySelector('small');
-  field.value=photo.comment;
+  field.value=photo.comment??'';
   field.oninput=()=>{photo.comment=field.value;};
   field.onchange=()=>persist();
   mic.disabled=!Recognition;
@@ -211,19 +225,27 @@ export function mountVisits(host,project,update,uid){
  }
  host.oninput=e=>{updatePerson(e.target);if(e.target.dataset.field)draft[e.target.dataset.field]=e.target.value;};
  host.onchange=e=>{if(updatePerson(e.target)||e.target.dataset.field){people();persist();}};
- $('[data-files]').onchange=async e=>{
-  const input=e.target,files=Array.from(input.files);
-  input.disabled=true;$('[data-print]').disabled=true;
+ const photoInputs=host.querySelectorAll('[data-files]');
+ async function addPhotos(event){
+  const input=event.target,files=Array.from(input.files);
+  if(!files.length)return;
+  photoInputs.forEach(field=>field.disabled=true);
+  $('[data-print]').disabled=true;
   try{
    const added=[];
    for(const file of files)added.push({id:uid(),name:file.name,src:await prepareCoverImage(file),comment:''});
    if(!host.isConnected)return;
    draft.photos.push(...added);
-   if(persist())added.forEach(photo=>$('[data-photos]').append(photoCard(photo)));
+   if(persist()){
+    const cards=added.map(photoCard);
+    $('[data-photos]').append(...cards);
+    if(cards.length===1)cards[0].querySelector('[data-photo-location="zone"]').focus();
+   }
    else draft.photos.splice(draft.photos.length-added.length,added.length);
   }catch(error){status(error.message);}
-  finally{input.disabled=false;input.value='';$('[data-print]').disabled=false;}
- };
+  finally{photoInputs.forEach(field=>field.disabled=false);input.value='';$('[data-print]').disabled=false;}
+ }
+ photoInputs.forEach(input=>input.onchange=addPhotos);
  const observer=new MutationObserver(()=>{if(!host.isConnected){speech?.rec.abort();observer.disconnect();}});
  observer.observe(host.parentNode,{childList:true});
 }
