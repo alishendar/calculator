@@ -261,7 +261,7 @@ function recordSnapshot(record){
  const copy=structuredClone(record);delete copy.history;return copy;
 }
 function recordVersionButtons(group,r){
- return '<div class="row">'+[...(group==='elements'?[['print','Contrôle et rapport']]:[]),['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-record-group="'+group+'" data-record-mode="'+mode+'" data-record-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
+ return '<div class="row">'+[['duplicate','Dupliquer'],['version','Nouvelle version'],...(r.history?.length?[['history','Comparer / rétablir']]:[])].map(([mode,title])=>'<button class="compact" data-record-group="'+group+'" data-record-mode="'+mode+'" data-record-id="'+esc(r.id)+'">'+title+'</button>').join('')+'</div>';
 }
 function showRecordHistory(group,id){
  const active=current()?.[group].find(r=>r.id===id);
@@ -1671,7 +1671,8 @@ async function openEditor(group,id,category,mode,profileAssignment){
  if(sheet&&!sheetMaterials){try{({sheetMaterials}=await import('./sheet-materials.mjs'));}catch{alert('Impossible de charger les matériaux de remplissage.');return;}}
  let designer, readProfile;
  if(designed){try{designer=await import('./sections/designer.mjs')}catch{alert('Impossible de charger le catalogue des sections.');return}}
- const fullPage=group==='elements'||group==='fills';
+ const autoGeometry=group==='elements';
+ const fullPage=autoGeometry||group==='fills';
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
  const ventileZone=elementType==='Façade ventilée';
  const cornerEditor=elementType===cornerKind?await import('./corner-workspace.mjs?v=versions-accueil'):null;
@@ -1684,7 +1685,9 @@ async function openEditor(group,id,category,mode,profileAssignment){
   if(!p.actions.length)terms=info('Ajoutez d’abord une action dans le registre.');
   else terms='<fieldset><legend>Coefficients par action</legend><p class="muted">Un champ vide exclut l’action de la combinaison.</p>'+p.actions.map(a=>'<label class="factor"><span>'+esc(a.name)+' · '+esc(a.zone)+'</span><input type="number" step="any" name="factor-'+esc(a.id)+'" value="'+esc(old?.terms.find(t=>t.action===a.id)?.factor??'')+'"></label>').join('')+'</fieldset>';
  }
- form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':ventileZone?'Zone de façade ventilée':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old?{...old,facadeLocation:old.facadeLocation??(typeof old.facade==='string'?old.facade:'')}:{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px"><button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>'+(original&&!mode?'<button type="button" data-remove>Supprimer</button>'+(elementType&&!ventileZone?'<label class="report-review"><input type="checkbox" data-geometry-review> Contrôle de plausibilité effectué</label><button type="button" data-print-geometry hidden>Imprimer le rapport technique</button>':''):'')+'</div>'+status();
+ form.innerHTML='<div class="row between"><h2 id="editor-title">'+(group==='new'?'Nouveau projet':ventileZone?'Zone de façade ventilée':s.single)+'</h2><button type="button" class="compact" data-close>Fermer</button></div><div class="form-grid">'+fields(editorFields,old?{...old,facadeLocation:old.facadeLocation??(typeof old.facade==='string'?old.facade:'')}:{kind:defaultKind})+'</div>'+(designed?'<div id="profile-designer"></div>':'')+(sheet?sheetMarkup:'')+(glazed?'<div id="glass-builder"></div>':'')+(facadeEditor?'<div data-facade-grid></div>':'')+(cornerEditor?'<div data-corner-geometry></div>':'')+terms+'<div class="row" style="margin-top:16px">'+(!autoGeometry?'<button class="primary"'+(group==='combos'&&!p.actions.length?' disabled':'')+'>Enregistrer</button>':'')+
+  (original&&!mode?'<button type="button" data-remove>Supprimer</button>':'')+
+  (autoGeometry&&!ventileZone?'<button type="button" data-print-geometry'+(!old||old.geometryDraft||mode?' disabled':'')+'>Imprimer la géométrie</button>':'')+'</div>'+status();
  if(designer)readProfile=designer.mountProfileDesigner($('profile-designer'),profileCategory==='tole-pliee',old,lengthUnit(p)??'mm');
  if(elementType){const type=document.createElement('input');type.type='hidden';type.name='kind';type.value=elementType;form.append(type)}
  const readFacade=facadeEditor?.mountFacade(form,p,old??{},{navigation:true});
@@ -1699,12 +1702,14 @@ async function openEditor(group,id,category,mode,profileAssignment){
  const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
  if(old?.geometryDraft)message('Brouillon enregistré · Géométrie à compléter.');
  const printGeometryButton=form.querySelector('[data-print-geometry]');
- const geometryReview=form.querySelector('[data-geometry-review]');
  const recordId=mode==='duplicate'?uid():id??uid();
- if(geometryReview)geometryReview.dataset.doubleContext=JSON.stringify([p.id,"geometry",recordId]);
- if(geometryReview&&old?.geometryDraft)geometryReview.disabled=true;
- if(geometryReview)geometryReview.onchange=()=>{printGeometryButton.hidden=!geometryReview.checked;};
- if(printGeometryButton)printGeometryButton.onclick=()=>geometryReview.checked&&import('./facade-report.mjs?v=junction-2').then(({printGeometry})=>printGeometry(current(),current().elements.find(element=>element.id===id))).catch(error=>message(error.message));
+ if(printGeometryButton)printGeometryButton.onclick=async()=>{
+  try{
+   const {printGeometry}=await import('./facade-report.mjs?v=junction-2');
+   const project=current(),element=project?.elements.find(item=>item.id===recordId);
+   if(project?.id===p.id&&element&&!element.geometryDraft)printGeometry(project,element);
+  }catch(error){message(error.message);}
+ };
  const remove=form.querySelector('[data-remove]');
  if(remove)remove.onclick=()=>{
   const elementVersions=p.elements.flatMap(e=>[e,...(e.history??[])]);
@@ -1715,12 +1720,10 @@ async function openEditor(group,id,category,mode,profileAssignment){
   if(!confirm('Supprimer « '+old.name+' » ?'))return;
   if(changeProject(x=>{x[group]=x[group].filter(r=>r.id!==id)})){ closeEditor();render() }else message(storageError);
  };
- const automatic=group!=='new'&&!mode;
- const autoGeometry=group==='elements'&&automatic;
+ const automatic=autoGeometry||(group!=='new'&&!mode);
  let hasGeometryEdits=false;
  const saveEditor=(close=false)=>{
   if(current()?.id!==p?.id||!form.isConnected)return;
-  if(geometryReview){geometryReview.checked=false;printGeometryButton.hidden=true;}
   const data=values(form);
   const list=editorFields;
   let issue=!data.name&&!profileAssignment?'Saisissez un numéro.':list.some(f=>f.required&&!data[f.key]&&!(profileAssignment&&f.key==='name'))?'Renseignez les champs obligatoires.':'';
@@ -1771,7 +1774,7 @@ async function openEditor(group,id,category,mode,profileAssignment){
   }else if(group==='new')saved=persist({...state,active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
   else saved=changeProject(x=>{const index=x[group].findIndex(r=>r.id===recordId);if(index>=0)x[group][index]=record;else x[group].push(record)});
   if(!saved){message(storageError);return}
-  if(geometryReview)geometryReview.disabled=Boolean(record.geometryDraft);
+  if(printGeometryButton)printGeometryButton.disabled=Boolean(record.geometryDraft);
   if(!close){message(issue?'Brouillon enregistré · '+issue:'Enregistré automatiquement.');return true;}
   closeEditor();
   if(profileAssignment){profileAssignment.refresh();return;}
@@ -1784,16 +1787,14 @@ async function openEditor(group,id,category,mode,profileAssignment){
   if(autoGeometry&&hasGeometryEdits&&!saveEditor())return;
   closeEditor();
  };
- if(autoGeometry)form.querySelector(':scope > .row > button.primary:not([type])')?.remove();
  form.onsubmit=e=>{e.preventDefault();if(!autoGeometry)saveEditor(true);};
- form.oninput=form.onchange=automatic?event=>{
-  if(event.target===geometryReview)return;
+ form.oninput=form.onchange=automatic?()=>{
   if(autoGeometry)hasGeometryEdits=true;
   saveEditor();
  }:null;
  form.onclick=automatic?event=>{
   const action=event.target.closest('button[type=button],svg, [data-facade-cell]');
-  if(action&&!action.closest('[data-close],[data-remove],[data-print-geometry]')){
+  if(action&&!action.closest('[data-close],[data-remove],[data-print-geometry],.geometry-record-nav')){
    if(autoGeometry)hasGeometryEdits=true;
    saveEditor();
   }
@@ -1930,9 +1931,7 @@ $('main').addEventListener('click',e=>{
 
  if(button.dataset.recordMode){
   const {recordGroup:group,recordId:id,recordMode:mode}=button.dataset;
-  if(mode==='print'){
-   openEditor(group,id);
-  }else if(mode==='history')showRecordHistory(group,id);
+  if(mode==='history')showRecordHistory(group,id);
   else openEditor(group,id,undefined,mode);
  }
  else if(button.dataset.importProject)copyLibraryRecord(button);
