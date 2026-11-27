@@ -1199,9 +1199,10 @@ function render(){
   if(boltHost.isConnected)mountBolts(boltHost,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])],page,boltHost.dataset.toolStorage);
  }).catch(error=>{if(boltHost.isConnected)boltHost.textContent='Impossible de charger l’assemblage. '+error.message;});
  const metalHost=$('metal-study-workspace');
- if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=notes-outils'),loadAtelier()]).then(([{mountMetalStudy}])=>{
-  if(metalHost.isConnected)mountMetalStudy(metalHost,p,page,data=>current()?.id===p.id&&
-   changeProject(project=>{project.metalStudies=data;}),uid,window.facadeSiaActions?.()??[]);
+ if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=profil-catalogue'),loadAtelier()]).then(([{mountMetalStudy}])=>{
+  if(metalHost.isConnected)mountMetalStudy(metalHost,p,page,(data,profile)=>current()?.id===p.id&&
+   changeProject(project=>{project.metalStudies=data;if(profile)(project.profiles??=[]).push(profile);}),
+   uid,window.facadeSiaActions?.()??[],options=>openEditor('profiles',null,'marchands','assign-profile',options));
  }).catch(error=>{if(metalHost.isConnected)metalHost.textContent='Impossible de charger cet outil. '+error.message;});
  const chassisHost=$('chassis-workspace');
  if(chassisHost&&p)import('./chassis-workspace.mjs?v=rapport-vues-dxf').then(({mountStorageList})=>{
@@ -1643,7 +1644,7 @@ function mountGlazing(form,old){
  return ()=>{const r=read();return {performances:readPerformance(r.glazing),kind:r.glazing.count===1?'Vitrage simple':'Vitrage isolant',thickness:r.thickness,glazing:r.glazing,glassMass:r.glassMass}};
 }
 
-async function openEditor(group,id,category,mode){
+async function openEditor(group,id,category,mode,profileAssignment){
  const p=current();
  const original=id?p[group].find(x=>x.id===id):null;
  const specificProfile=group==='profiles'&&(category??(original&&libraryCategory(group,original)))==='isolants-specifiques';
@@ -1682,6 +1683,10 @@ async function openEditor(group,id,category,mode){
  const readCorner=cornerEditor?.mountCornerGeometry(form.querySelector('[data-corner-geometry]'),p,old);
  const readGlass=glazed?mountGlazing(form,old??{}):null;
  const readSheet=sheet?sheetEditor(form,old??{}):null;
+ if(profileAssignment){
+  form.elements.name.required=false;
+  form.elements.name.placeholder='Référence de la section si laissée vide';
+ }
  const closeEditor=()=>{if(fullPage){$('editor').append(form);$('geometry-page').hidden=true;$('main').hidden=false;render()}else $('editor').close()};
  const message=text=>{form.querySelector('[role=status]:not([data-dxf-info])').textContent=text};
  if(old?.geometryDraft)message('Brouillon enregistré · Géométrie à compléter.');
@@ -1710,7 +1715,7 @@ async function openEditor(group,id,category,mode){
   if(geometryReview){geometryReview.checked=false;printGeometryButton.hidden=true;}
   const data=values(form);
   const list=editorFields;
-  let issue=!data.name?'Saisissez un numéro.':list.some(f=>f.required&&!data[f.key])?'Renseignez les champs obligatoires.':'';
+  let issue=!data.name&&!profileAssignment?'Saisissez un numéro.':list.some(f=>f.required&&!data[f.key]&&!(profileAssignment&&f.key==='name'))?'Renseignez les champs obligatoires.':'';
   if(issue&&!autoGeometry){message(issue);return;}
   const record={...old,id:recordId};
   if(mode==='duplicate')delete record.history;
@@ -1752,12 +1757,16 @@ async function openEditor(group,id,category,mode){
    if(!record.terms.length){message('Saisissez au moins un coefficient.');return}
   }
   let saved;
-  if(group==='new')saved=persist({...state,active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
+  if(profileAssignment){
+   record.name||=record.sectionName;
+   saved=profileAssignment.commit(record);
+  }else if(group==='new')saved=persist({...state,active:record.id,projects:[...state.projects,{...record,actions:[],combos:[],profiles:[],fills:[],elements:[]}]});
   else saved=changeProject(x=>{const index=x[group].findIndex(r=>r.id===recordId);if(index>=0)x[group][index]=record;else x[group].push(record)});
   if(!saved){message(storageError);return}
   if(geometryReview)geometryReview.disabled=Boolean(record.geometryDraft);
   if(!close){message(issue?'Brouillon enregistré · '+issue:'Enregistré automatiquement.');return true;}
   closeEditor();
+  if(profileAssignment){profileAssignment.refresh();return;}
   if(group==='elements'&&embeddedTools[route()]?.kind===record.kind){if(route()!=='atelier-poutres')location.hash=route()+'/'+record.id;return;}
   if(manualProfile&&!original&&location.hash.endsWith('/new')){location.hash='#profils/isolants-specifiques';return;}
   if(group==='new'&&route()!=='projet')location.hash='projet';

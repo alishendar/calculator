@@ -53,7 +53,7 @@ function sectionProperties(data,profiles){
  return {E:get(profile,'E'),A:get(profile,'area'),I:get(profile,'i'+axis),W:get(profile,'w'+axis)};
 }
 
-export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
+export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCatalogueProfile){
  const canopy=page==='marquises';
  const tabTitles=canopy?tabs.map((title,index)=>({5:'ELU · Résultats 3D',6:'ELS · Déformations 3D'})[index]??title):tabs;
  const title=canopy?'Marquises':'Tôles cassettes à entailles baïonnettes';
@@ -62,15 +62,15 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  let active=!canopy&&location.hash.split('/')[2]==='plausibilite'?8:0;
  const actions=[...new Map([...siaActions,...(project.actions??[])].map(action=>[action.id,action])).values()];
  const areaActions=actions.filter(item=>item.unit==='kN/m²');
- const profiles=project.profiles??[];
+ let profiles=project.profiles??[];
  let loadState='ELU';
  const resultView={yaw:32,tilt:25,global:true,local:true,basis:'local',amp:''};
  let frameSelected='',frameAngle=32;
- const camera={elevation:25,box:[0,0,800,410]};
+ const camera={elevation:25,box:[0,0,800,410],profileCreation:Boolean(openCatalogueProfile)};
  const frameScope='Ossature spatiale élastique au premier ordre. Liaisons panne–traverse selon les mouvements relatifs bloqués dans le repère choisi. Appuis selon la géométrie saisie. Pression verticale répartie selon la portance de couverture sélectionnée, poids propre des barres calculé à partir des masses linéiques. Le poids des tirants est réparti entre leurs deux extrémités. Stabilité, assemblages et résistances des ancrages à justifier séparément.';
  const scopeNote=()=>'<p class="muted">'+(canopy&&record?.frame?frameScope:scope[page])+'</p>';
- function persist(updated){
-  if(!save({...project.metalStudies,[page]:updated}))return false;
+ function persist(updated,profile){
+  if(!save({...project.metalStudies,[page]:updated},profile))return false;
   records=updated;
   return true;
  }
@@ -269,6 +269,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   select('support','Conditions d’appui',[['fixed','Encastrement au mur · nez libre'],['tie','Rotule au mur · tirant supérieur'],['column','Rotule au mur · poteau inférieur']])+
   number('length','Saillie (mm)')+number('width','Largeur tributaire par profil (mm)'))+'</fieldset><fieldset class="geometry-card"><legend>Profilé porteur</legend>'+group(
   select('profile','Profil du projet',[['','Propriétés manuelles'],...profiles.map(p=>[p.id,p.name])])+
+  (openCatalogueProfile?'<div class="admin-wide"><button type="button" data-new-canopy-profile>Nouveau profilé du catalogue</button></div>':'')+
   (record.profile?select('axis','Axe de flexion',[['y','Y'],['z','Z']]):number('E','Module E (MPa)')+number('I','Inertie I (mm⁴)')+number('W','Module de section W (mm³)')+number('A','Aire A (mm²)'))+
   number('strength','Résistance élastique de calcul de la section (MPa)')+number('deflectionLimit','Flèche admissible (mm)')
   )+(record.profile?profileSummary():'')+'</fieldset>'+
@@ -873,6 +874,36 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  host.onpointercancel=()=>{orbit=null;suppressClick=false;};
  host.onclick=async event=>{
   if(suppressClick)return;
+  const createProfile=event.target.closest('[data-new-canopy-profile]');
+  if(createProfile&&canopy&&openCatalogueProfile){
+   const studyId=record.id,memberId=createProfile.dataset.newCanopyProfile;
+   await openCatalogueProfile({
+    commit(candidate){
+     if(!host.isConnected||record.id!==studyId)return false;
+     const matching=profiles.find(item=>Object.keys(candidate).every(key=>key==='id'||candidate[key]===item[key]));
+     const profile=matching??candidate;
+     const next={...record,reviewed:false};
+     if(memberId){
+      const frame=structuredClone(record.frame),member=frame?.rows.find(item=>item.id===memberId);
+      if(!member)return false;
+      member.profile=profile.id;
+      delete member.properties;
+      next.frame=frame;
+     }else next.profile=profile.id;
+     if(!persist(records.map(item=>item.id===studyId?next:item),matching?undefined:profile))return false;
+     if(!matching)profiles=[...profiles,profile];
+     record=next;
+     frameSelected=memberId;
+     return true;
+    },
+    refresh(){
+     render();
+     host.querySelector('[data-new-canopy-profile]')?.focus({preventScroll:true});
+     host.querySelector('[data-study-status]').textContent='Profilé du projet affecté.';
+    }
+   });
+   return;
+  }
   if(event.target.closest('[data-show-joint]')){camera.focusJoint=event.target.closest('[data-joint]').dataset.joint;redrawScene();return;}
   if(event.target.closest('[data-camera-fit]')){frameAngle=32;camera.elevation=25;camera.box=[0,0,800,410];redrawScene();return;}
   if(event.target.closest('[data-start-frame]')){
