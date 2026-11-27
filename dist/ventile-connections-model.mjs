@@ -101,36 +101,76 @@ export function placementQuality(joint,points,settings){
  return '';
 }
 
+function alignedPositions(min,max,count,pitch,step){
+ const lo=Math.ceil((min-EPS)/step),hi=Math.floor((max+EPS)/step);
+ const spacing=Math.ceil(pitch/step);
+ const length=(count-1)*spacing;
+ if(hi-lo<length)return [];
+ const start=Math.max(lo,Math.min(hi-length,Math.round(((min+max)/step-length)/2)));
+ return Array.from({length:count},(_,i)=>(start+i*spacing)*step);
+}
+
 export function proposeFasteners(joint,settings){
+ if(!(settings.diameter>0&&settings.pitch>=settings.diameter)
+    ||(joint.slotted&&!(settings.slotLength>settings.diameter)))return [];
  const pads=placementPads(joint,settings);
- const sample=(a,b)=>Array.from({length:9},(_,i)=>a+(b-a)*i/8);
- const candidates=pads.flatMap(p=>sample(p.y0,p.y1).flatMap(y=>sample(p.z0,p.z1).map(z=>({y,z}))));
- if(!candidates.length)return [];
- const extra=joint.slotted?Math.max(0,settings.slotLength-settings.diameter):0;
- const centerY=(Math.min(...joint.pads.map(p=>p.y0))+Math.max(...joint.pads.map(p=>p.y1)))/2;
- const centerZ=(Math.min(...joint.pads.map(p=>p.z0))+Math.max(...joint.pads.map(p=>p.z1)))/2;
- const ordered=candidates.slice().sort((a,b)=>Math.hypot(a.y-centerY,a.z-centerZ)-Math.hypot(b.y-centerY,b.z-centerZ));
- if(settings.count===1&&Math.abs(joint.MzLocal)<EPS)return [ordered[0]];
- let best,bestScore=Infinity;
- for(const first of [...ordered.slice(0,9),...ordered.slice(-12)]){
-  const points=[first];
-  while(points.length<settings.count){
-   let candidate,furthest=-Infinity;
-   for(const next of candidates){
-    const value=Math.min(...points.map(point=>gap(next,point,extra)));
-    if(value>furthest){candidate=next;furthest=value;}
-   }
-   if(furthest+EPS<settings.pitch)break;
-   points.push(candidate);
-  }
-  if(points.length!==settings.count)continue;
-  const loads=screwDemand(joint,points);
-  if(!loads)continue;
-  const center=points.reduce(([y,z],p)=>[y+p.y/points.length,z+p.z/points.length],[0,0]);
-  const score=Math.max(...loads.map(item=>item.N))*1000+Math.hypot(center[0]-centerY,center[1]-centerZ);
-  if(score<bestScore){best=points;bestScore=score;}
+ if(!pads.length||!Number.isInteger(settings.count)||settings.count<1)return [];
+ const horizontal=joint.geometry?.[1]?.horizontal??false;
+ const along=horizontal?'z':'y',across=horizontal?'y':'z';
+ const alongPitch=settings.pitch+(joint.slotted?Math.max(0,settings.slotLength-settings.diameter):0);
+ const count=settings.count;
+ const intervals=(axis)=>pads.map(p=>[p[axis+'0'],p[axis+'1']]);
+ const sides=intervals(across),lengths=intervals(along);
+ const center=axis=> (Math.min(...joint.pads.map(p=>p[axis+'0']))+Math.max(...joint.pads.map(p=>p[axis+'1'])))/2;
+ const middleAcross=center(across),middleAlong=center(along);
+ // Les extrémités des plats délimitent les plages où une même rangée peut traverser plusieurs plats.
+ const bands=new Map();
+ for(const [low] of lengths)for(const [,high] of lengths){
+  if(high<low)continue;
+  const lanes=sides.filter((_,i)=>lengths[i][0]<=low+EPS&&lengths[i][1]>=high-EPS)
+   .sort((a,b)=>a[0]-b[0])
+   .reduce((merged,[a,b])=>{
+    if(merged.at(-1)?.[1]>=a-EPS)merged.at(-1)[1]=Math.max(merged.at(-1)[1],b);
+    else merged.push([a,b]);
+    return merged;
+   },[]);
+  if(lanes.length)bands.set(low+':'+high,{low,high,lanes});
  }
- return best??[];
+ let best=[],bestScore=Infinity;
+ for(const step of [5,1])for(const {low,high,lanes} of bands.values()){
+  const capacities=lanes.map(([a,b])=>Math.max(0,1+Math.floor((Math.floor((b+EPS)/step)-Math.ceil((a-EPS)/step))/Math.ceil(settings.pitch/step))));
+  const active=lanes.map((_,i)=>i).filter(i=>capacities[i]>0).sort((i,j)=>Math.abs((lanes[i][0]+lanes[i][1])/2-middleAcross)-Math.abs((lanes[j][0]+lanes[j][1])/2-middleAcross));
+  for(let columns=1;columns<=count;columns++){
+   if(columns>capacities.reduce((sum,n)=>sum+n,0))break;
+   const nRows=Math.ceil(count/columns);
+   const ys=alignedPositions(low,high,nRows,alongPitch,step);
+   if(!ys.length)continue;
+   const used=Array(lanes.length).fill(0);
+   for(let remaining=columns;remaining>0;){
+    for(const i of active){
+     if(used[i]>=capacities[i])continue;
+     used[i]++;
+     if(--remaining===0)break;
+    }
+   }
+   const xs=lanes.flatMap(([a,b],i)=>used[i]?alignedPositions(a,b,used[i],settings.pitch,step):[]);
+   if(xs.length!==columns)continue;
+   const points=xs.flatMap((x,i)=>{
+    const rows=Math.floor(count/columns)+(i<count%columns?1:0);
+    const start=Math.round((nRows-rows)/2)*(i%2);
+    return ys.slice(start,start+rows).map(y=>({[across]:x,[along]:y}));
+   });
+   if(placementQuality(joint,points,settings)||!screwDemand(joint,points))continue;
+   const covered=pads.filter(pad=>points.some(point=>contains(pad,point))).length;
+   const mean=axis=>points.reduce((sum,point)=>sum+point[axis],0)/count;
+   const centering=Math.hypot(mean(across)-middleAcross,mean(along)-middleAlong);
+   const offset=points.reduce((sum,p)=>sum+Math.min(...pads
+    .filter(pad=>contains(pad,p)).map(pad=>Math.abs(p[across]-(pad[across+'0']+pad[across+'1'])/2))),0)/count;
+   const score=(pads.length-covered)*1e6+centering+offset+(step===5?0:2);
+   if(score<bestScore){bestScore=score;best=points;}
+  }
+ }
+ return best.sort((a,b)=>b.y-a.y||a.z-b.z);
 }
 
 // ETA-10/0200, 23.03.2018, annexe 146, p. 159. Les suffixes indiquent les montages de l’ETA.
@@ -183,4 +223,3 @@ export function screwCatalogue(snapshot,joint,settings){
  if(n===null)return [];
  return [{product:products.join(' / '),page,annex,t1,t2,n,v:null,pullOutOnly:true}];
 }
-

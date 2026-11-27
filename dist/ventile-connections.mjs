@@ -72,7 +72,7 @@ function check(snapshot,joint,s){
  const shapeIssue=joint.slotted&&Math.abs(joint.Vy)>1e-7?'Le modèle transmet un cisaillement à ce point déclaré dilatant. Vérifie le modèle avant le contrôle en traction seule.':
   joint.splice?'Croisement à un raccord de filière. Il faut préciser le détail de la liaison avant de vérifier les vis.':
   !joint.pads.length?'Le croisement ne présente aucun recouvrement des plats en contact.':
-  !points.length?'Aucun placement trouvé pour ces distances et ce nombre de fixations.':placementQuality(joint,points,s);
+  !points.length?'Aucun placement automatique aligné en millimètres entiers pour ces distances et ce nombre de fixations.':placementQuality(joint,points,s);
  const loads=shapeIssue?null:screwDemand(joint,points);
  const catalogue=screwCatalogue(snapshot,joint,s);
  const gamma=Number(s.gamma);
@@ -178,6 +178,7 @@ export function mountVentileConnections(host,model,config={},selected='',save){
    number('edge','Distance minimale au bord (mm)',s.edge,'min="0"')+number('pitch','Entraxe minimal (mm)',s.pitch,'min="0"')+
     (joint.slotted?number('slotLength','Longueur de l’oblong (mm)',s.slotLength,'min="1"'):'')+'</div>'+
    '<button type="button" data-auto-connection>Reproposer le placement</button>'+
+   '<p>Placement automatique aligné et centré sur les plats de contact. Les coordonnées proposées sont en millimètres entiers.</p>'+
    '<div data-connection-coordinates>'+coordinateTable(s,result.points)+'</div>'+
    '<details data-connection-material'+(s.manualReference||s.slotHeadReference?' open':'')+'><summary>Caractéristiques certifiées et résistances du montage</summary><div class="form-grid">'+
    field('grade2','Nuance certifiée F2 / composant I',s.grade2)+field('grade1','Nuance certifiée F1 / composant II',s.grade1)+
