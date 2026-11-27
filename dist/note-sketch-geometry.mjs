@@ -31,3 +31,5 @@ export function lassoHits(points,polygon,closed=false){
  return path.slice(1).some((p,i)=>polygon.some((a,j)=>segmentsTouch(path[i],p,a,polygon[(j+1)%polygon.length])));
 }
 
+
+export const lassoContains=(corners,polygon)=>polygon.length>=3&&corners.every(p=>inside(p,polygon));

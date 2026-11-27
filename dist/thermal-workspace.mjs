@@ -448,7 +448,7 @@ export function mountThermal(host,project){
     if(!persist())return;
     details.dataset.mounted='1';
     const destination=details.querySelector('[data-reference-content]');
-    mountAnnexes(destination,project.id,details.dataset.thermalAttachments,{heading:'',paste:true}).catch(error=>{
+    mountAnnexes(destination,project.id,details.dataset.thermalAttachments,{heading:'',paste:true,notes:false}).catch(error=>{
      delete details.dataset.mounted;
      destination.textContent=error.message;
     });

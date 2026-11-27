@@ -1,3 +1,4 @@
+import {copyNotes,mountCalculationNotes,notesMarkup} from './personal-notes.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const types=['application/pdf','image/png','image/jpeg','image/webp'];
 const isPDF=file=>file.type==='application/pdf'||(!file.type&&/\.pdf$/i.test(file.name));
@@ -36,6 +37,7 @@ export async function copyAnnexes(project,from,to){
  if(records.length)await storage('readwrite',store=>{
   for(const record of records)store.add({...record,id:crypto.randomUUID(),scope:scope(project,to)});
  });
+ await copyNotes(project,from,to);
 }
 const dataURL=file=>new Promise((resolve,reject)=>{
  const reader=new FileReader();
@@ -55,7 +57,8 @@ async function pdfPage(pdf,n,pixelLimit,maxScale,intent){
 }
 export const annexStyle='<style>@page annex-landscape{size:A4 landscape;margin:13mm}@page annex-portrait{size:A4 portrait;margin:13mm}.annex-print-page{break-before:page}.annex-print-page.landscape{page:annex-landscape}.annex-print-page.portrait{page:annex-portrait}.annex-print-page img{display:block;max-width:100%;max-height:230mm;object-fit:contain;margin:auto}.annex-print-page.landscape img{max-height:150mm}.annex-print-page p{white-space:pre-wrap;overflow-wrap:anywhere;margin:3mm 0}</style>';
 export async function annexMarkup(project,id){
- return annexRecordsMarkup(await readAnnexes(project,id));
+ const [records,notes]=await Promise.all([readAnnexes(project,id),notesMarkup(project,id,{heading:String(id).startsWith('drawing:')?'Notes des consignes au dessin':'Notes des annexes'})]);
+ return notes+await annexRecordsMarkup(records);
 }
 export async function previewAnnexPDF(file,{detailed=false}={}){
  if(!isPDF(file))throw Error('Choisis un rapport PDF.');
@@ -105,7 +108,16 @@ export async function addAnnexFiles(project,id,files){
    await storage('readwrite',store=>{for(const record of batch)store.put(record);});
  return batch;
 }
-export async function mountAnnexes(host,project,id,{heading='Plans et annexes',paste=false}={}){
+export async function mountAnnexes(host,project,id,{heading='Plans et annexes',paste=false,notes=true}={}){
+ if(notes){
+  const files=document.createElement('div'),section=document.createElement('section'),editor=document.createElement('div');
+  section.className='annex-notes-section';
+  const title=document.createElement('h3');
+  title.textContent=String(id).startsWith('drawing:')?'Notes des consignes au dessin':'Notes des annexes';
+  section.append(title,editor);host.replaceChildren(files,section);
+  mountCalculationNotes(editor,project,id).catch(error=>{if(editor.isConnected)editor.textContent='Impossible de charger les notes. '+error.message;});
+  host=files;
+ }
  let records=await readAnnexes(project,id),busy=false;
  const pages=new Map();
  if(!host.isConnected)return;

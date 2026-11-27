@@ -1,4 +1,4 @@
-.note-layout{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.note-list{display:grid;gap:.4rem;margin-top:1rem}.note-list button{text-align:left;overflow-wrap:anywhere}.note-list small{display:block}.note-list [aria-current=true]{border-left:4px solid #bb1535}.note-layout .note-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.note-tools input[type=color]{width:2.6rem;height:2rem;padding:2px}.note-tools input[type=number]{width:4rem}.note-paper{border:1px solid #a9b9bf;padding:1rem;background:white}.note-text{min-height:5rem;overflow-wrap:anywhere;overflow-x:auto}.note-text:first-child{min-height:18rem}.note-text table{width:100%;border-collapse:collapse}.note-text td,.note-text th{min-width:2rem;padding:.4rem;border:1px solid #9aaab5}.note-text ol,.note-text ul{padding-inline-start:2rem}.note-text ul{list-style:disc}.note-text ol{list-style:decimal}.note-pad{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #b5c3cc}@media(max-width:760px){.note-layout{grid-template-columns:1fr}.note-list{max-height:13rem;overflow:auto}}
+.note-layout{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.note-list{display:grid;gap:.4rem;margin-top:1rem}.note-list button{text-align:left;overflow-wrap:anywhere}.note-list small{display:block}.note-list [aria-current=true]{border-left:4px solid #bb1535}.note-layout .note-tools,.visit-sketch .note-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.note-tools input[type=color]{width:2.6rem;height:2rem;padding:2px}.note-tools input[type=number]{width:4rem}.note-pad{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #b5c3cc}@media(max-width:760px){.note-layout{grid-template-columns:1fr}.note-list{max-height:13rem;overflow:auto}}
 
 .sketch-board{position:relative;container-type:inline-size;overflow:hidden}
 .sketch-board .note-pad{box-sizing:border-box;border:0;outline:1px solid #b5c3cc;outline-offset:-1px}
@@ -8,10 +8,27 @@
 .sketch-hint{margin:.25rem 0 .55rem;color:#3e5867;font-size:.9rem}
 .note-tools [data-sketch-tool][aria-pressed="true"]{background:#e3f0f3;border-color:#226b7c;color:#174558}
 .sketch-labels{position:absolute;inset:0;pointer-events:none}
-.sketch-labels .sketch-label{position:absolute;width:27.333%;height:auto;min-height:0;max-height:100%;overflow:auto;resize:none;box-sizing:border-box;padding:0;border:0;border-radius:0;background:#ffffffc4;color:#203c50;font:clamp(11px,2.11cqw,24px)/1.25 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+.sketch-labels .sketch-label{position:absolute;width:27.333%;height:auto;min-height:0;max-height:100%;overflow:auto;box-sizing:border-box;padding:0;border:0;border-radius:0;background:transparent;color:#203c50;font:clamp(11px,2.11cqw,24px)/1.25 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
 [data-tool="text"] .sketch-label{pointer-events:auto;outline:1px dashed #718996;outline-offset:2px}
 [data-text-below]{margin:.65rem 0}
-[data-sketch]+.note-text{border-top:1px solid #d4dce1;padding-top:.65rem}
+
 
 .sketch-labels>.site-field-help{display:none}
-.sketch-board:not([data-tool="text"]) .sketch-label:placeholder-shown{visibility:hidden}
+.sketch-board:not([data-tool="text"]) .sketch-label:empty{visibility:hidden}
+
+.visit-sketch{margin-top:1rem;padding:1rem;border:1px solid #bac9ce}
+
+.annex-notes-section{border-top:1px solid #cad5d9;margin-top:1rem;padding-top:1rem}.annex-notes-section h3{margin-bottom:.65rem}
+
+.note-tools [data-sketch-files]{width:auto;max-width:100%}
+
+.sketch-a4{width:100%;max-width:210mm;margin-inline:auto;background:white}
+.note-sheet{margin-top:1rem;padding:1rem 0;border-top:1px solid #cad5d9}
+.note-sheet h3{font-size:1rem}
+.sketch-label :is(ul,ol){margin:.15em 0;padding-inline-start:1.45em}
+.sketch-label ul{list-style:disc}
+.sketch-label ol{list-style:decimal}
+.sketch-label table{width:100%;border-collapse:collapse;table-layout:fixed}
+.sketch-label :is(td,th){border:1px solid #9aafb7;padding:.18em}
+.sketch-label input[type=checkbox]{width:1em!important;height:1em!important;min-width:0!important;min-height:0!important;margin:0 .25em 0 0;pointer-events:auto}
+.sketch-board [data-labels] :is(.site-field-help){display:none}

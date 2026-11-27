@@ -1,3 +1,4 @@
+import {bindSketch,createSketch,printSketch,sketchEditor} from './note-sketch.mjs';
 import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {participantRows} from './meeting-participants.mjs';
 import {esc,printReport,table} from './facade-report.mjs';
@@ -22,6 +23,13 @@ function visitReport(visit,tasks){
    '<figcaption translate="no">'+esc(photo.name)+'</figcaption></figure>'+
    (photo.comment?'<p translate="no">'+esc(photo.comment)+'</p>':''));
  }
+ if(visit.sketches?.length){
+  sections.push('<h2>Croquis et notes</h2>');
+  for(const [i,sketch] of visit.sketches.entries()){
+   sections.push('<figure style="margin:4mm 0;break-inside:avoid"><h3 translate="no">'+esc(sketch.title||'Croquis '+(i+1))+'</h3>'+printSketch(sketch,i)+
+    (sketch.comment?'<figcaption style="white-space:pre-wrap" translate="no">'+esc(sketch.comment)+'</figcaption>':'')+'</figure>');
+  }
+ }
  if(tasks.length)sections.push('<h2>Tâches de la visite</h2>',table(
   ['Photo','Tâche','Responsable','Échéance','Détail de la tâche','État'],
   tasks.map(t=>[numbers.get(t.visitPhotoId)??'—',t.title,t.owner,t.due,t.notes,t.done?'Terminée':'À faire'])));
@@ -44,11 +52,13 @@ export function mountVisits(host,project,update,uid){
   return;
  }
  const draft=structuredClone(visit);
+ draft.sketches??=[];
  draft.attendance??=names(draft.attendees).map(name=>({name,company:'',trade:'',present:true}));
  if(!draft.attendance.length)draft.attendance.push({name:'',company:'',trade:'',present:true});
  let tasks=(project.administration?.taches??[]).filter(t=>t.visitId===visit.id);
  host.innerHTML='<section class="panel"><h2>Visite de chantier</h2><div class="form-grid"><label class="field">Objet de la visite<input data-field="title" value="'+esc(draft.title)+'"></label><label class="field">Date de la visite<input type="date" required data-field="date" value="'+esc(draft.date)+'"></label></div><fieldset class="admin-meeting"><legend>Participants de la visite</legend><div data-attendance></div><button type="button" data-add-person>Ajouter un participant</button></fieldset></section>'+
   '<section class="panel"><h2>Photos de la visite</h2><div data-photos></div><label class="field">Ajouter des photos<input type="file" multiple accept="image/jpeg,image/png,image/webp" data-files></label></section>'+
+  '<section class="panel"><h2>Croquis et notes</h2><button type="button" data-new-sketch>Ajouter un croquis</button><div data-visit-sketches></div></section>'+
   '<p role="status" aria-live="polite" data-status></p><section class="panel"><h2>Tâches de la visite</h2><ul data-tasks></ul><datalist id="visit-people"></datalist></section>'+
   '<div class="row"><button type="button" class="primary" data-print>Imprimer / PDF</button></div>';
  const $=s=>host.querySelector(s),status=text=>{$('[data-status]').textContent=text;};
@@ -62,6 +72,30 @@ export function mountVisits(host,project,update,uid){
   status(ok?'Enregistré sur cet appareil.':'Enregistrement impossible. Vérifie l’espace disponible dans ce navigateur.');
   return ok;
  }
+ const sketches=$('[data-visit-sketches]');
+ function addSketchEditor(sketch,index){
+  const article=document.createElement('article');
+  article.className='visit-sketch';
+  article.innerHTML='<label class="field">Titre du croquis<input placeholder="Croquis '+(index+1)+'"></label>'+
+   sketchEditor(sketch,index)+'<label class="field">Notes sous le croquis<textarea aria-label="Notes sous le croquis" rows="3"></textarea></label>';
+  const title=article.querySelector('input'),comment=article.querySelector('textarea');
+  title.value=sketch.title??'';
+  comment.value=sketch.comment??'';
+  title.oninput=()=>{sketch.title=title.value;};
+  comment.oninput=()=>{sketch.comment=comment.value;};
+  title.onchange=comment.onchange=()=>persist();
+  article.querySelector('[data-text-below]').onclick=()=>comment.focus();
+  sketches.append(article);
+  bindSketch(article.querySelector('[data-sketch]'),sketch,()=>persist(),[]);
+  return title;
+ }
+ draft.sketches.forEach(addSketchEditor);
+ $('[data-new-sketch]').onclick=()=>{
+  const sketch=createSketch(),index=draft.sketches.length;
+  draft.sketches.push(sketch);
+  if(persist())addSketchEditor(sketch,index).focus();
+  else draft.sketches.pop();
+ };
  const participants=$('[data-attendance]');
  participants.innerHTML=participantRows(draft.attendance);
  $('[data-add-person]').onclick=()=>{
