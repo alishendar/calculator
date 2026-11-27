@@ -90,3 +90,5 @@
 @media(max-width:900px){.wide-study-page .metal-study-layout{grid-template-columns:minmax(0,1fr)}}
 
 .facade-sidebar button.sandwich-sidebar-title{background:transparent;border:0;color:inherit;min-height:0;padding:8px 14px 30px;text-align:left;width:100%}
+
+.facade-check-reservation{margin:.65rem 0 .15rem;color:#734a13}

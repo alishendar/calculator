@@ -171,9 +171,12 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
   folder===sharedBookId?notes.filter(item=>item.readOnly||item.folder===sharedBookId).sort(comparisons[sort]):selectedNotes(folder);
  let note=visibleNotes()[0],creationParent=null;
  const expanded=new Set([...folders.filter(record=>!record.parent).map(record=>record.id),sharedBookId]);
+ const collapsedSections=new Set();
  try{
   const saved=JSON.parse(localStorage.getItem(sortKey+':expanded')||'null');
   if(Array.isArray(saved)){expanded.clear();saved.forEach(id=>expanded.add(id));if(!saved.includes(toolBook)&&!folders.some(item=>item.id===sharedBookId))expanded.add(sharedBookId);}
+  const collapsed=JSON.parse(localStorage.getItem(sortKey+':collapsed-sections')||'null');
+  if(Array.isArray(collapsed))collapsed.forEach(id=>collapsedSections.add(id));
  }catch{}
  host.innerHTML=single?'<section data-editor></section>':'<div class="note-layout"><aside class="panel">'+btn('new','Ajouter une note')+
 
@@ -200,10 +203,21 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
    '" draggable="'+(!item.readOnly)+'" aria-current="'+(item===note)+'">'+esc(noteName(item))+
    '<small>'+esc(item.date)+(item.readOnly?' · Lecture seule':'')+'</small></button>').join('')+'</div>';
  }
+ function sectionBranch(child){
+  const open=!collapsedSections.has(child.id);
+  const arrow='<button type="button" class="note-disclosure" data-section-toggle aria-expanded="'+open+'" aria-label="'+
+   esc((open?'Replier la section ':'Déplier la section ')+child.name)+'">'+(open?'▾':'▸')+'</button>';
+  const mark='<span class="note-section-mark" style="--folder-color:'+color(child.id)+'" aria-hidden="true"></span>';
+  return '<div class="note-section"><div class="note-book-row">'+arrow+folderButton(child.id,child.name,mark)+'</div>'+
+   (open?noteList(selectedNotes(child.id)):'')+'</div>';
+ }
  function tree(){
   if(single)return;
   const container=host.querySelector('.note-folders');
-  try{localStorage.setItem(sortKey+':expanded',JSON.stringify([...expanded]));}catch{}
+  try{
+   localStorage.setItem(sortKey+':expanded',JSON.stringify([...expanded]));
+   localStorage.setItem(sortKey+':collapsed-sections',JSON.stringify([...collapsedSections]));
+  }catch{}
   const visibleBooks=books();
   if(!manualToolBook)visibleBooks.unshift({id:sharedBookId,name:toolBookName});
   container.innerHTML=folderButton('all','Toutes les notes','')+folderButton('','Sans section','')+noteList(selectedNotes(''))+
@@ -215,8 +229,7 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
     if(shared)children.push(...sharedGroups.filter(name=>sharedSections.get(name)===toolFolder(name)).map(name=>({id:toolFolder(name),name})));
     return '<div class="note-book"><div class="note-book-row"><button type="button" class="note-disclosure" data-book-toggle="'+esc(book.id)+'" aria-expanded="'+open+'" aria-label="'+esc((open?'Replier ':'Déplier ')+name)+'">'+(open?'▾':'▸')+'</button>'+
      folderButton(book.id,name,symbol)+'</div>'+
-     (open?'<div class="note-sections">'+noteList(selectedNotes(book.id))+ordered(children).map(child=>folderButton(child.id,child.name,
-      '<span class="note-section-mark" style="--folder-color:'+color(child.id)+'" aria-hidden="true"></span>')+noteList(selectedNotes(child.id))).join('')+
+     (open?'<div class="note-sections">'+noteList(selectedNotes(book.id))+ordered(children).map(sectionBranch).join('')+
       (virtual?(sharedGroups.length?'':'<p>Aucune note partagée.</p>'):
        '<button type="button" class="note-new-folder" data-start-folder="'+esc(book.id)+'">＋ Nouvelle section</button>'+creationForm(book.id))+'</div>':'')+'</div>';
    }).join('')+'<button type="button" class="note-new-folder" data-start-folder="">＋ Nouveau carnet</button>'+creationForm('');
@@ -229,7 +242,7 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
    await writeNote({...item,folder:id,changed});
    item.folder=id;item.changed=changed;
    if(folder!=='all')folder=id;
-   const destination=folders.find(f=>f.id===id);if(destination?.parent)expanded.add(destination.parent);
+   const destination=folders.find(f=>f.id===id);if(destination?.parent){expanded.add(destination.parent);collapsedSections.delete(id);}
    note=item;render();
    host.querySelector('[data-folder-status]').textContent='Note déplacée.';
   }catch{host.querySelector('[data-folder-status]').textContent='Impossible de déplacer la note.';}
@@ -368,6 +381,13 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
  };
  host.onclick=e=>{
   const t=e.target.closest('button');if(!t)return;
+  if(t.hasAttribute('data-section-toggle')){
+   const id=t.nextElementSibling.dataset.noteFolder;
+   if(collapsedSections.has(id))collapsedSections.delete(id);else collapsedSections.add(id);
+   tree();
+   [...host.querySelectorAll('[data-section-toggle]')].find(button=>button.nextElementSibling.dataset.noteFolder===id)?.focus();
+   return;
+  }
   if(t.hasAttribute('data-book-toggle')){
    const id=t.dataset.bookToggle;if(expanded.has(id))expanded.delete(id);else expanded.add(id);
    tree();host.querySelector('[data-book-toggle="'+id+'"]')?.focus();return;
@@ -383,11 +403,12 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
    if(chosen)expanded.add(chosen.parent||chosen.id);
    else if(folder===sharedBookId||sharedGroups.some(name=>toolFolder(name)===folder))expanded.add(sharedBookId);
    else if(folder==='all')for(const book of [sharedBookId,...books().map(item=>item.id)])expanded.add(book);
+   collapsedSections.delete(folder);
    note=visibleNotes().includes(note)?note:visibleNotes()[0];render();return;
   }
   if(t.dataset.id){note=notes.find(n=>n.id===t.dataset.id);folder=noteFolder(note);render();return;}
   const action=t.dataset.act;
-  if(action==='new'){note={id:noteId(),scope,folder:folders.some(item=>item.id===folder)?folder:'',theme:'',date:noteDate(),blocks:[newPage()]};notes.unshift(note);folder=note.folder;render();save();host.querySelector('.note-properties').open=true;host.querySelector('[data-theme]').focus();return;}
+  if(action==='new'){note={id:noteId(),scope,folder:folders.some(item=>item.id===folder)?folder:'',theme:'',date:noteDate(),blocks:[newPage()]};notes.unshift(note);folder=note.folder;collapsedSections.delete(folder);render();save();host.querySelector('.note-properties').open=true;host.querySelector('[data-theme]').focus();return;}
   if(action==='save'){save();return;}
   if(action==='print'){
    const win=open('','_blank');

@@ -495,11 +495,16 @@ export function mountCalculation(host,project,availableActions,save){
     const {profile:p,error}=profileForBar(m);
     const connection=p?.calculatedConnection;
     const rigidity=error?'<p>'+esc(error)+'</p>':connection?'<p>'+esc(connection.method)+' · L = '+fmt(connection.lengthMm,1)+' mm · Iy = '+fmt(p.iy,0)+' mm⁴ · Iz = '+fmt(p.iz,0)+' mm⁴</p>'+connection.warnings.map(w=>'<p>'+esc(w)+'</p>').join(''):'';
-    const title=status=>'<article class="facade-member-recap"><h3>'+esc(m.name)+' <span class="facade-check-status '+status+'">'+
-     {passed:'✓ OK',failed:'✕ Non conforme',pending:'! À vérifier'}[status]+'</span></h3><h4>Situation de la barre</h4>'+
+    const title=(status,reservations=[])=>{
+     const caption={passed:reservations.length?'✓ Sous les limites calculées':'✓ OK',failed:'✕ Non conforme',pending:'! Contrôle incomplet'}[status];
+     const notes=reservations.length?'<p class="facade-check-reservation"><strong>Réserves du contrôle</strong></p><ul>'+
+      reservations.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ul>':'';
+     return '<article class="facade-member-recap"><h3>'+esc(m.name)+' <span class="facade-check-status '+status+'">'+
+      caption+'</span></h3>'+notes+'<h4>Situation de la barre</h4>'+
      memberSituation(m,members,project,status)+
      table(['Section','Nuance','Longueur ('+unit(project)+')','Rotation'],[[p?.name??'Profilé à définir',p?.material,length(project,m.end-m.start),fmt(Number(m.rotation)||0)+'°']])+
      rigidity;
+    };
 
     const profilePlots=status=>cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project,status)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
     const steel=elasticSteelResistance(p),aluminium=aluminiumSectionResistance(p);
@@ -519,16 +524,27 @@ export function mountCalculation(host,project,availableActions,save){
       capacity.grossShearAxes?.includes(n)?'Indicatif · aire totale':'');
      return [n+' ('+units[i]+')',fmt(critical?.d),critical?.c.name??'—',rd>0?fmt(rd):'—',ratio==null?'—':fmt(100*ratio,1)+' %',ratio==null?(critical&&critical.d<=1e-9?'Non sollicité':'À vérifier séparément'):ratio>1?'Dépassé':indicative?indicative:broken.length?'Partiel':'Dans la limite ✓'];
     });
-    const status=rows.some(row=>row[5]==='Dépassé')?'failed':
-     aluminium?.conditional||broken.length||!available.length||rows.some(row=>row[5]==='À vérifier séparément')?'pending':'passed';
-    return title(status)+profilePlots(status)+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
+    const reservations=[];
+    if(aluminium?.conditional)reservations.push('Renseigne les données matière dans la fiche du profilé. Les résistances affichées supposent un profilé filé non soudé avec une paroi de 25 mm au plus.');
+    if(broken.length)reservations.push('Cas ELU sans résultat : '+broken.map(([c])=>c.name).join(', ')+'.');
+    if(!available.length)reservations.push('Aucun effort ELU disponible pour cette barre.');
+    const unchecked=rows.filter(row=>row[5]==='À vérifier séparément').map(row=>row[0].split(' ')[0]);
+    if(available.length&&unchecked.length)reservations.push('Résistance à vérifier séparément : '+unchecked.join(', ')+'.');
+    const indicative=rows.filter(row=>row[5].startsWith('Indicatif')).map(row=>row[0].split(' ')[0]);
+    if(indicative.length)reservations.push('Aires de cisaillement indicatives : '+indicative.join(', ')+'.');
+    if(aluminium&&connection?.warnings?.some(warning=>warning.includes('Iyz ≠ 0'))&&available.some(({e})=>Math.abs(e[4])>1e-9||Math.abs(e[5])>1e-9)){
+     reservations.push('La résistance en flexion est comparée axe par axe. La section non symétrique demande aussi une vérification de l’interaction des moments.');
+    }
+    const failed=rows.some(row=>row[5]==='Dépassé');
+    const checked=rows.some(row=>row[4]!=='—');
+    const status=failed?'failed':checked?'passed':'pending';
+    return title(status,reservations)+profilePlots(status)+'<h4>Contrôle statique</h4><p>Section et nuance issues de la fiche profilé · fyd = '+fmt(capacity.fd)+' MPa · γM1 = '+fmt(capacity.gammaM1??capacity.gammaM)+'.</p>'+
      '<p>Efforts à l’axe neutre. W<sub>y</sub> = I<sub>y</sub> / c<sub>z</sub> et W<sub>z</sub> = I<sub>z</sub> / c<sub>y</sub>, avec c mesuré du centre de gravité à la fibre extérieure.</p>' +
      table(['Axe','Inertie (mm⁴)','Distance équivalente I/W (mm)','Module utilisé (mm³)'],['y','z'].map(axis=>{
       const inertia=Number(p?.['i'+axis]),modulus=Number(p?.['w'+axis]);
       return [axis,fmt(inertia),fmt(inertia>0&&modulus>0?inertia/modulus:NaN),fmt(modulus)];
      }))+
      (capacity.validatedShearAreas?'<p>Aires DXF validées utilisées · A<sub>v,y</sub> = '+fmt(capacity.validatedShearAreas.Avy)+' mm² · A<sub>v,z</sub> = '+fmt(capacity.validatedShearAreas.Avz)+' mm².</p>':'')+
-     (aluminium?.conditional?'<p>Résultat indicatif pour un profilé filé non soudé, avec une épaisseur de paroi au plus égale à 25 mm. Confirmer les données dans la fiche du profilé.</p>':'')+
      (aluminium?.dxfShearAxes.length?'<p>Les aires de cisaillement DXF sont estimées d’après les parois parallèles à chaque axe.</p>':'')+
      (aluminium?.grossShearAxes.length?'<p>Cisaillement indicatif sur aire totale en l’absence de l’aire de cisaillement dans la direction concernée.</p>':'')+table(['Effort','Ed','Cas ELU','Rd','Ed / Rd','Comparaison'],rows,row=>row[5]==='Dépassé').replaceAll('<td>Dans la limite ✓</td>','<td><span class="facade-check-status passed">✓ Dans la limite</span></td>')+'</article>';
    }).join('')+'</div>';
