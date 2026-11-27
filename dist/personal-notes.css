@@ -90,3 +90,7 @@
 
 .shared-note .note-print-sheet svg{display:block;width:100%;max-width:210mm;height:auto;margin:1rem auto;background:white;border:1px solid #aebfc5}
 .shared-note .note-print-sheet{margin-top:1rem}
+
+.visit-sketch-heading{margin-bottom:.6rem}
+.visit-sketch-heading .field{flex:1;margin:0}
+.visit-sketch-heading [data-remove-visit-sketch]{align-self:flex-end}

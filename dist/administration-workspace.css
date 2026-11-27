@@ -126,3 +126,8 @@
 .admin-point-sketch h4{margin:.25rem 0}
 .admin-point-sketch [data-sketch-toolbar]{position:sticky;top:1rem;max-height:calc(100dvh - 2rem);overflow:auto}
 @media(max-width:860px){.admin-point-sketch [data-sketch-toolbar]{position:static;max-height:none}}
+
+.admin-meeting-point + .admin-meeting-point{margin-top:1rem}
+.admin-point-header{padding:.55rem .7rem;border-inline-start:3px solid var(--red,#bc1327);background:#f2f4f5}
+.admin-point-header .admin-point-heading{margin:0;font-size:1.2rem;font-weight:750}
+.admin-point-followup{display:grid;justify-items:start;gap:.4rem;margin:.65rem 0}

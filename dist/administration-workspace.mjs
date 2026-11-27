@@ -151,6 +151,13 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     '<button type="button" data-remove-block="'+position+'">Retirer</button></figcaption>'+
     '<label class="field">Légende ou référence d’annexe<input name="'+field+'" value="'+esc(block.caption)+'"></label></figure>';
   }).join('')+'<div class="admin-point-notes"><button type="button" data-add-point-note>Ajouter une note</button><div data-point-notes></div></div>'+
+   '<div class="admin-point-followup">'+
+    '<label class="row"><input type="checkbox" data-point-task name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter aux tâches</label>'+
+    '<label class="row"><input type="checkbox" name="point-missing-'+index+'"'+(point.missing?' checked':'')+'> Ajouter aux documents manquants</label>'+
+   '</div>'+
+    '<div class="admin-task-parameters form-grid" data-point-task-fields'+(point.task?'':' hidden')+'>'+
+    '<label class="field">Échéance<input type="date" name="point-due-'+index+'" value="'+esc(point.due)+'"></label>'+
+    '<label class="field">Responsable<input name="point-owner-'+index+'" value="'+esc(point.owner)+'"></label></div>'+
    '<label class="field">Joindre des documents ou des images<input type="file" multiple data-point-import></label></div>';
  }
  function renderPointNotes(group){
@@ -175,14 +182,10 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    participantRows(selected.attendance)+
    '<button type="button" data-add-participant>Ajouter un participant</button></fieldset>'+
    '<fieldset class="admin-wide admin-meeting"><legend>Échanges et décisions</legend>'+
-   selected.points.map((point,index)=>'<section class="admin-meeting-point" data-meeting-point="'+esc(point.id)+'"><div class="row between">'+
-    '<label class="row"><input type="checkbox" data-point-task name="point-task-'+index+'"'+(point.task?' checked':'')+'> Ajouter aux tâches</label>'+
-    '<label class="row"><input type="checkbox" name="point-missing-'+index+'"'+(point.missing?' checked':'')+'> Ajouter aux documents manquants</label>'+
+   selected.points.map((point,index)=>'<section class="admin-meeting-point" data-meeting-point="'+esc(point.id)+'" aria-labelledby="pv-point-'+index+'"><div class="row between admin-point-header">'+
+    '<h3 class="admin-point-heading" id="pv-point-'+index+'">Point '+(index+1)+'</h3>'+
     '<button type="button" data-remove-point="'+index+'">Retirer le point</button></div>'+
-    '<label class="field">Titre du point '+(index+1)+'<input name="point-title-'+index+'" value="'+esc(point.title)+'"></label>'+
-    '<div class="admin-task-parameters form-grid" data-point-task-fields'+(point.task?'':' hidden')+'>'+
-    '<label class="field">Échéance<input type="date" name="point-due-'+index+'" value="'+esc(point.due)+'"></label>'+
-    '<label class="field">Responsable<input name="point-owner-'+index+'" value="'+esc(point.owner)+'"></label></div>'+
+    '<label class="field">Titre du point<input name="point-title-'+index+'" value="'+esc(point.title)+'"></label>'+
     '<p class="muted">Colle une capture dans le texte pour l’insérer à cet endroit.</p>'+pointBlocks(point,index)+pointReferences(point,index)+'</section>').join('')+
    '<button type="button" data-add-point>Ajouter un point</button>'+
    '<p class="muted">Les points cochés sont ajoutés à Mes tâches à l’enregistrement. Les tâches déjà créées restent accessibles depuis Mes tâches.</p></fieldset>';

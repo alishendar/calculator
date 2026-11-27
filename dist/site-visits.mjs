@@ -73,10 +73,13 @@ export function mountVisits(host,project,update,uid){
   return ok;
  }
  const sketches=$('[data-visit-sketches]');
- function addSketchEditor(sketch,index){
+ let nextSketchIndex=0;
+ function addSketchEditor(sketch){
+  const index=nextSketchIndex++;
   const article=document.createElement('article');
   article.className='visit-sketch';
-  article.innerHTML='<label class="field">Titre du croquis<input placeholder="Croquis '+(index+1)+'"></label>'+
+  article.innerHTML='<div class="row between visit-sketch-heading"><label class="field">Titre du croquis<input data-visit-sketch-title placeholder="Croquis '+(draft.sketches.indexOf(sketch)+1)+'"></label>'+
+   '<button type="button" data-remove-visit-sketch>Supprimer le croquis</button></div>'+
    sketchEditor(sketch,index)+'<label class="field">Notes sous le croquis<textarea aria-label="Notes sous le croquis" rows="3"></textarea></label>';
   const title=article.querySelector('input'),comment=article.querySelector('textarea');
   title.value=sketch.title??'';
@@ -85,15 +88,28 @@ export function mountVisits(host,project,update,uid){
   comment.oninput=()=>{sketch.comment=comment.value;};
   title.onchange=comment.onchange=()=>persist();
   article.querySelector('[data-text-below]').onclick=()=>comment.focus();
+  article.querySelector('[data-remove-visit-sketch]').onclick=()=>{
+   const at=draft.sketches.indexOf(sketch);
+   if(at<0)return;
+   const hasContent=sketch.title?.trim()||sketch.comment?.trim()||sketch.strokes?.length||sketch.labels?.length||sketch.images?.length;
+   if(hasContent&&!confirm('Supprimer ce croquis et son contenu ?'))return;
+   draft.sketches.splice(at,1);
+   if(!persist()){draft.sketches.splice(at,0,sketch);return;}
+   article.remove();
+   const titles=[...sketches.querySelectorAll('[data-visit-sketch-title]')];
+   titles.forEach((field,i)=>{field.placeholder='Croquis '+(i+1);});
+   (titles[at]??titles.at(-1)??$('[data-new-sketch]')).focus();
+   status('Croquis supprimé.');
+  };
   sketches.append(article);
   bindSketch(article.querySelector('[data-sketch]'),sketch,()=>persist(),[]);
   return title;
  }
  draft.sketches.forEach(addSketchEditor);
  $('[data-new-sketch]').onclick=()=>{
-  const sketch=createSketch(),index=draft.sketches.length;
+  const sketch=createSketch();
   draft.sketches.push(sketch);
-  if(persist())addSketchEditor(sketch,index).focus();
+  if(persist())addSketchEditor(sketch).focus();
   else draft.sketches.pop();
  };
  const participants=$('[data-attendance]');
