@@ -1,1 +1,17 @@
 .note-layout{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.note-list{display:grid;gap:.4rem;margin-top:1rem}.note-list button{text-align:left;overflow-wrap:anywhere}.note-list small{display:block}.note-list [aria-current=true]{border-left:4px solid #bb1535}.note-layout .note-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.note-tools input[type=color]{width:2.6rem;height:2rem;padding:2px}.note-tools input[type=number]{width:4rem}.note-paper{border:1px solid #a9b9bf;padding:1rem;background:white}.note-text{min-height:5rem;overflow-wrap:anywhere;overflow-x:auto}.note-text:first-child{min-height:18rem}.note-text table{width:100%;border-collapse:collapse}.note-text td,.note-text th{min-width:2rem;padding:.4rem;border:1px solid #9aaab5}.note-text ol,.note-text ul{padding-inline-start:2rem}.note-text ul{list-style:disc}.note-text ol{list-style:decimal}.note-pad{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #b5c3cc}@media(max-width:760px){.note-layout{grid-template-columns:1fr}.note-list{max-height:13rem;overflow:auto}}
+
+.sketch-board{position:relative;container-type:inline-size;overflow:hidden}
+.sketch-board .note-pad{box-sizing:border-box;border:0;outline:1px solid #b5c3cc;outline-offset:-1px}
+.sketch-selection{fill:#00789118;stroke:#087b8e;stroke-width:1.7;stroke-dasharray:5 4}
+[data-selection]{cursor:move}
+[data-tool="text"] .note-pad{cursor:text}
+.sketch-hint{margin:.25rem 0 .55rem;color:#3e5867;font-size:.9rem}
+.note-tools [data-sketch-tool][aria-pressed="true"]{background:#e3f0f3;border-color:#226b7c;color:#174558}
+.sketch-labels{position:absolute;inset:0;pointer-events:none}
+.sketch-labels .sketch-label{position:absolute;width:27.333%;height:auto;min-height:0;max-height:100%;overflow:auto;resize:none;box-sizing:border-box;padding:0;border:0;border-radius:0;background:#ffffffc4;color:#203c50;font:clamp(11px,2.11cqw,24px)/1.25 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+[data-tool="text"] .sketch-label{pointer-events:auto;outline:1px dashed #718996;outline-offset:2px}
+[data-text-below]{margin:.65rem 0}
+[data-sketch]+.note-text{border-top:1px solid #d4dce1;padding-top:.65rem}
+
+.sketch-labels>.site-field-help{display:none}
+.sketch-board:not([data-tool="text"]) .sketch-label:placeholder-shown{visibility:hidden}
