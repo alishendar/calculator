@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {etaPresets,etaSuggestions,etaReferenceTables} from './eta-fasteners.mjs?v=diametres-eta';
 import {reportLoad} from './report-opening.mjs';
@@ -296,8 +297,8 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   ?'<figure class="bolt-situation-figure"><img src="'+esc(data.situationImage)+'" alt="Situation de l’assemblage" style="display:block;max-width:100%;max-height:105mm;object-fit:contain"><figcaption>'+
    esc(data.situationCaption?.trim()||'Situation de l’assemblage')+'</figcaption></figure>':'';
  let readingSituationImage=false;
- const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes','Compatibilité des matériaux'];
- const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,6,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
+ const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes','Compatibilité des matériaux','Notes'];
+ const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,6,7,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
  const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1>'+(storageKey?'':'<div data-calculation-versions></div>')+content+'</div></div>';
  function actionPane(){
   const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
@@ -713,7 +714,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    });
    return;
   }
-  if([0,1,2,4,5].includes(tab)){
+  if([0,1,2,4,5,7].includes(tab)){
    const panes={
     0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>'+
      '<label class="field">Image de la situation<input type="file" data-situation-image accept="image/png,image/jpeg,image/webp"></label>'+
@@ -722,10 +723,12 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     1:actionPane,
     2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et fixations. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
     4:()=>(variant?'<p>'+etaNotice+'</p>':'')+plausibilityMarkup(attestation())+(validationFor(attestation())?reportButtons('data-print',{archive:Boolean(project?.id)}):''),
+    7:()=>'<h2>Notes</h2><div data-tool-notes></div>',
     5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
    };
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
    bindVersions();
+   mountToolNotes(host.querySelector('[data-tool-notes]'),project,annexId,tool,data.name);
    const annex=host.querySelector('[data-annex]');
    if(annex)mountAnnexes(annex,project.id,annexId).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;

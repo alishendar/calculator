@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {addLoadCaseButtons,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
@@ -11,7 +12,7 @@ import {aluminiumSectionResistance,elasticSteelResistance} from './sections/resi
 import {facadeLoads,analyseFacade,torsionConstant} from './facade-analysis.mjs?v=rotules-sans-torsion';
 import {esc,fmt,table,geometryView,geometryReport,printReport,reportButtons,label,length,unit} from './facade-report.mjs?v=junction-2';
 
-const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Plans et annexes','Contrôle de plausibilité','ELU · Réactions d’appui'];
+const tabs=['Élément à contrôler','Actions SIA','Cas de charges ELU / ELS','Répartition des charges','ELU · Résultats statiques 3D','ELU · Contrôle des profilés','ELS · Résultats statiques 3D','Plans et annexes','Contrôle de plausibilité','ELU · Réactions d’appui','Notes'];
 const effortNames=['N','Vy','Vz','Mt','My','Mz'];
 const globalEffortNames=['FX','FY','FZ','MX','MY','MZ'];
 const zones=['Rx','Ry','Rz','Mx','My','Mz'];
@@ -580,15 +581,17 @@ export function mountCalculation(host,project,availableActions,save){
     case 3:try{return distribution(results().basis)}catch(error){return '<p>'+esc(error.message)+'</p>'}
     case 9:case 4:case 6:return runSection(resultState());
     case 5:try{return checks(results())}catch(error){return '<p>'+esc(error.message)+'</p>'}
+    case 10:return '<div data-tool-notes></div>';
     case 7:return '<div data-facade-annexes></div>';
     case 8:return plausibilityMarkup(plausibility())+(validationFor(plausibility())?reportButtons('data-print-calculation'):'');
    }
   };
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+[0,1,2,3,4,5,9,6,7,8].map(i=>button(tabs[i],'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a href="#calcul-facade" class="facade-sidebar-title">Calcul statique<span>Éléments de façade</span></a><nav aria-label="Étapes du calcul">'+[0,1,2,3,4,5,9,6,10,7,8].map(i=>button(tabs[i],'data-step="'+i+'"'+(step===i?' aria-current="step"':''))).join('')+'</nav></aside>'+
    '<div class="facade-content"><div class="facade-toolbar"><span>'+esc(project.name)+'</span></div>'+
    '<h1>'+tabs[step]+'<span aria-hidden="true">.</span></h1><section class="panel"><p role="status">'+esc(message)+'</p>'+content()+'</section></div></div>';
 
   if(step===0)host.querySelector('.panel').append(geometry.form);
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,id,'Calcul des éléments de façade',label(element()));
   const annexHost=host.querySelector('[data-facade-annexes]');
   if(annexHost)mountAnnexes(annexHost,project.id,id,{paste:true}).catch(error=>{if(annexHost.isConnected)annexHost.textContent=error.message;});
   const tabsNav=host.querySelector('nav');

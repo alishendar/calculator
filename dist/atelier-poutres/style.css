@@ -73,6 +73,7 @@
 .beam-layout .results{margin-top:18px}
 @media screen {
 .beam-layout[data-active-pane=study] [data-beam-pane]:not([data-beam-pane~=study]),
+.beam-layout[data-active-pane=notes] [data-beam-pane]:not([data-beam-pane~=notes]),
 .beam-layout[data-active-pane=annexes] [data-beam-pane]:not([data-beam-pane~=annexes]),
 .beam-layout[data-active-pane=review] [data-beam-pane]:not([data-beam-pane~=review]),
 .beam-layout[data-active-pane=general] [data-beam-pane]:not([data-beam-pane~=general]),

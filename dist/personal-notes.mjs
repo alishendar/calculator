@@ -39,6 +39,14 @@ async function readNotebook(scope){
  try{return await transaction(db,'readonly',store=>scope?store.index('scope').getAll(scope):store.getAll());}
  finally{db.close();}
 }
+async function readPublishedNotes(){
+ const db=await database(true);
+ try{
+  const records=await transaction(db,'readonly',store=>store.getAll());
+  return records.filter(record=>record.shareInPersonal===true&&record.source&&record.kind!=='folder')
+   .map(record=>upgradeNote({...record,readOnly:true}));
+ }finally{db.close();}
+}
 async function writeNote(note){
  const db=await database(Boolean(note.scope));
  try{await transaction(db,'readwrite',store=>store.put(note));}
@@ -60,17 +68,31 @@ export async function notesMarkup(project,id,{heading='Notes des annexes'}={}){
   '<article><h3>'+esc(note.theme||'Note '+(i+1))+'</h3><p>'+esc(note.date)+'</p>'+noteContents(note)+'</article>'
  ).join('')+'</section>':'';
 }
-export function mountCalculationNotes(host,project,id){
+export function mountCalculationNotes(host,project,id,options={}){
  if(!document.querySelector('link[href*="personal-notes.css"]')){
   const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./personal-notes.css',import.meta.url).href;
   document.head.append(link);
  }
- return mountNotes(host,{scope:noteScope(project,id)});
+ return mountNotes(host,{...options,scope:noteScope(project,id)});
 }
-export async function mountNotes(host,{scope=null}={}){
- const records=await readNotebook(scope);
+export function mountToolNotes(host,project,studyId,tool,study='',{legacyKey,legacyText}={}){
+ if(!host)return;
+ if(!project?.id){host.textContent='Sélectionne un projet pour enregistrer des notes.';return;}
+ return mountCalculationNotes(host,project.id,legacyKey??JSON.stringify(['notes',tool,studyId]),{
+  source:{tool,project:project.name||project.number||'',study},legacyText
+ }).catch(error=>{if(host.isConnected)host.textContent='Impossible de charger les notes. '+error.message;});
+}
+export async function mountNotes(host,{scope=null,source=null,legacyText=''}={}){
+ const [records,published]=await Promise.all([readNotebook(scope),scope?[]:readPublishedNotes()]);
  if(!host.isConnected)return;
- const notes=records.filter(r=>r.kind!=='folder').map(upgradeNote);
+ const legacyId='legacy:'+scope;
+ if(scope&&legacyText?.trim()&&!records.some(record=>record.id===legacyId)){
+  const note={id:legacyId,scope,theme:'Consignes existantes',date:'',changed:Date.now(),source,
+   blocks:[{...newPage(),labels:[{x:34,y:34,width:832,html:esc(legacyText).replace(/\r?\n/g,'<br>')}]}]};
+  await writeNote(note);records.push(note);
+ }
+ if(!host.isConnected)return;
+ const notes=[...records.filter(r=>r.kind!=='folder').map(upgradeNote),...published];
  const folders=records.filter(r=>r.kind==='folder');
  const sketchHistory=new WeakMap();
  const sorts={'recent':'Dernière modification','date-desc':'Date décroissante','date-asc':'Date croissante','theme':'Thème A–Z'};
@@ -84,7 +106,7 @@ export async function mountNotes(host,{scope=null}={}){
   'date-asc':(a,b)=>String(a.date).localeCompare(String(b.date)),
   theme:(a,b)=>String(a.theme).localeCompare(String(b.theme),'fr')
  };
- const visibleNotes=()=>notes.filter(n=>folder==='all'||(n.folder||'')===folder).sort(comparisons[sort]);
+ const visibleNotes=()=>notes.filter(n=>folder==='all'||(n.readOnly?folder==='tool-notes':(n.folder||'')===folder)).sort(comparisons[sort]);
  let note=visibleNotes()[0],creationParent=null;
  const expanded=new Set(folders.filter(record=>!record.parent).map(record=>record.id));
  try{
@@ -113,7 +135,7 @@ export async function mountNotes(host,{scope=null}={}){
  function tree(){
   const container=host.querySelector('.note-folders');
   try{localStorage.setItem(sortKey+':expanded',JSON.stringify([...expanded]));}catch{}
-  container.innerHTML=folderButton('all','Toutes les notes','')+folderButton('','Sans section','')+
+  container.innerHTML=folderButton('all','Toutes les notes','')+(!scope?folderButton('tool-notes','Notes des outils',''):'')+folderButton('','Sans section','')+
    books().map(book=>{
     const open=expanded.has(book.id),tint=color(book.id);
     const symbol='<span class="note-book-icon" style="--folder-color:'+tint+'" aria-hidden="true"></span>';
@@ -125,11 +147,12 @@ export async function mountNotes(host,{scope=null}={}){
    }).join('')+'<button type="button" class="note-new-folder" data-start-folder="">＋ Nouveau carnet</button>'+creationForm('');
  }
  function list(){
-  host.querySelector('.note-list').innerHTML=visibleNotes().map(n=>'<button type="button" data-id="'+esc(n.id)+'" draggable="true" aria-current="'+(n===note)+'">'+esc(n.theme||'Sans thème')+'<small>'+esc(n.date)+'</small></button>').join('')||
+  host.querySelector('.note-list').innerHTML=visibleNotes().map(n=>'<button type="button" data-id="'+esc(n.id)+'" draggable="'+(!n.readOnly)+'" aria-current="'+(n===note)+'">'+esc(n.theme||'Sans thème')+
+   '<small>'+esc(n.date)+(n.readOnly?' · '+esc(n.source.tool)+' · Lecture seule':'')+'</small></button>').join('')||
    '<p>Aucune note ici.</p>';
  }
  async function moveNote(item,id){
-  if(!item||id==='all'||(id&&!folders.some(f=>f.id===id))||(item.folder||'')===id)return;
+  if(!item||item.readOnly||id==='all'||id==='tool-notes'||(id&&!folders.some(f=>f.id===id))||(item.folder||'')===id)return;
   await pendingSave;
   try{
    const changed=Date.now();
@@ -163,12 +186,13 @@ export async function mountNotes(host,{scope=null}={}){
  host.ondragstart=event=>{
   const button=event.target.closest('.note-list [data-id]');
   if(!button)return;
-  dragged=notes.find(n=>n.id===button.dataset.id);
+  dragged=notes.find(n=>n.id===button.dataset.id&&!n.readOnly);
+  if(!dragged){event.preventDefault();return;}
   event.dataTransfer.setData('text/plain',dragged.id);event.dataTransfer.effectAllowed='move';
  };
  host.ondragover=event=>{
   const target=event.target.closest('[data-note-folder]');
-  if(!dragged||!target||target.dataset.noteFolder==='all')return;
+  if(!dragged||!target||['all','tool-notes'].includes(target.dataset.noteFolder))return;
   event.preventDefault();event.dataTransfer.dropEffect='move';target.classList.add('is-drop-target');
  };
  host.ondragleave=event=>event.target.closest('[data-note-folder]')?.classList.remove('is-drop-target');
@@ -181,8 +205,11 @@ export async function mountNotes(host,{scope=null}={}){
  host.onchange=event=>{
   if(event.target.hasAttribute('data-note-sort')){sort=event.target.value;try{localStorage.setItem(sortKey,sort);}catch{}list();}
   if(event.target.hasAttribute('data-note-destination'))moveNote(note,event.target.value);
+  if(event.target.hasAttribute('data-note-publish')&&source&&note&&!note.readOnly){note.shareInPersonal=event.target.checked;save();}
  };
  function save(){
+  if(!note||note.readOnly)return;
+  if(source)note.source=source;
   const version=++revision,status=host.querySelector('[data-note-status]');
   note.changed=Date.now();status.textContent='Enregistrement…';
   const record=structuredClone(note);
@@ -191,20 +218,76 @@ export async function mountNotes(host,{scope=null}={}){
    ()=>{if(version===revision)status.textContent='Enregistrement impossible sur cet appareil.';}
   );
  }
+ let addPageToView,activePage,activatePage,disposePageView=()=>{};
  function render(){
+  disposePageView();
   tree();list();
   const editor=host.querySelector('[data-editor]');
   if(!note){editor.textContent='Ajoute une note pour commencer.';return;}
-  editor.innerHTML='<div class="form-grid"><label class="field">Thème<input data-theme value="'+esc(note.theme)+'"></label>'+
-   '<label class="field">Date<input type="date" data-date value="'+esc(note.date)+'"></label>'+
-   '<label class="field">Classer dans<select data-note-destination>'+folderSelect().map(([id,label])=>'<option value="'+esc(id)+'" '+((note.folder||'')===id?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div>'+
-   note.blocks.map((page,index)=>'<section class="note-sheet"><h3>Page '+(index+1)+' · A4</h3>'+sketchEditor(page,index,{below:false})+'</section>').join('')+
-   '<div class="note-tools">'+btn('page','Ajouter une page')+btn('save','Enregistrer')+btn('print','Imprimer la note')+'<span role="status" data-note-status></span></div>';
-  for(const section of editor.querySelectorAll('[data-sketch]')){
-   const sketch=note.blocks[section.dataset.sketch];
-   if(!sketchHistory.has(sketch))sketchHistory.set(sketch,[]);
-   bindSketch(section,sketch,save,sketchHistory.get(sketch));
+  if(note.readOnly){
+   const origin=[note.source.tool,note.source.project,note.source.study].filter(Boolean).map(esc).join(' · ');
+   editor.innerHTML='<article class="shared-note"><h2>'+esc(note.theme||'Note')+'</h2><p>'+esc(note.date)+'</p>'+
+    '<p><strong>Lecture seule</strong> · '+origin+'</p>'+btn('print','Imprimer la note')+noteContents(note)+'<p role="status" data-note-status></p></article>';
+   for(const box of editor.querySelectorAll('input[type=checkbox]'))box.disabled=true;
+   return;
   }
+  editor.innerHTML='<div class="note-sheet-workspace"><div class="note-pages"></div><aside class="note-palette" aria-label="Outils de la note">'+
+   '<div class="note-tools">'+btn('page','Ajouter une page')+btn('save','Enregistrer')+btn('print','Imprimer la note')+'</div>'+
+   (source?'<label class="row"><input type="checkbox" data-note-publish '+(note.shareInPersonal?'checked':'')+'> Afficher dans Mes notes</label>':'')+
+   '<details class="note-properties"><summary>Informations de la note</summary>'+
+   '<label class="field">Thème<input data-theme value="'+esc(note.theme)+'"></label>'+
+   '<label class="field">Date<input type="date" data-date value="'+esc(note.date)+'"></label>'+
+   '<label class="field">Classer dans<select data-note-destination>'+folderSelect().map(([id,label])=>'<option value="'+esc(id)+'" '+((note.folder||'')===id?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></details>'+
+   '<h3 data-active-sheet></h3><div data-note-palette></div><p role="status" data-note-status></p></aside></div>';
+  const deck=editor.querySelector('.note-pages'),palette=editor.querySelector('[data-note-palette]');
+  const sheets=[],events=new AbortController();
+  let scheduled=0;
+  activePage=null;
+  addPageToView=(page,index)=>{
+   const sheet=document.createElement('section');
+   sheet.className='note-sheet';sheet.dataset.notePage=index;
+   sheet.innerHTML='<h3>Page '+(index+1)+' · A4</h3>'+sketchEditor(page,index,{below:false});
+   deck.append(sheet);
+   if(!sketchHistory.has(page))sketchHistory.set(page,[]);
+   const section=sheet.querySelector('[data-sketch]'),controls=bindSketch(section,page,save,sketchHistory.get(page));
+   const entry={...controls,sheet,section,index};sheets.push(entry);
+   return entry;
+  };
+  activatePage=entry=>{
+   if(!entry||activePage===entry)return;
+   const previous=activePage;
+   if(previous)previous.section.prepend(previous.toolbar);
+   activePage=entry;
+   palette.append(entry.toolbar);
+   editor.querySelector('[data-active-sheet]').textContent='Outils · page '+(entry.index+1);
+   if(previous&&previous.preferences().tool!==entry.preferences().tool)entry.setTool(previous.preferences().tool);
+  };
+  function followScroll(){
+   if(scheduled)return;
+   scheduled=requestAnimationFrame(()=>{
+    scheduled=0;
+    if(!deck.isConnected){disposePageView();return;}
+    const target=window.innerHeight*.42;
+    let best,nearest=Infinity;
+    for(const item of sheets){
+     const {top,bottom}=item.sheet.getBoundingClientRect();
+     const distance=Math.max(top-target,target-bottom,0);
+     if(distance<nearest){best=item;nearest=distance;}
+    }
+    if(best)activatePage(best);
+   });
+  }
+  function followFocus(event){
+   const sheet=event.target.closest('[data-note-page]');
+   if(sheet)activatePage(sheets[Number(sheet.dataset.notePage)]);
+  }
+  const signal=events.signal;
+  window.addEventListener('scroll',followScroll,{capture:true,passive:true,signal});
+  window.addEventListener('resize',followScroll,{signal});
+  deck.addEventListener('pointerdown',followFocus,{capture:true,signal});
+  deck.addEventListener('focusin',followFocus,{signal});
+  disposePageView=()=>{events.abort();if(scheduled)cancelAnimationFrame(scheduled);};
+  note.blocks.forEach(addPageToView);activatePage(sheets[0]);followScroll();
  }
  host.oninput=event=>{
   const field=event.target;
@@ -231,7 +314,7 @@ export async function mountNotes(host,{scope=null}={}){
   }
   if(t.dataset.id){note=notes.find(n=>n.id===t.dataset.id);render();return;}
   const action=t.dataset.act;
-  if(action==='new'){note={id:noteId(),scope,folder:folder==='all'?'':folder,theme:'',date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date()),blocks:[newPage()]};notes.unshift(note);render();save();host.querySelector('[data-theme]').focus();return;}
+  if(action==='new'){note={id:noteId(),scope,folder:folder==='all'||folder==='tool-notes'?'':folder,theme:'',date:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Zurich'}).format(new Date()),blocks:[newPage()]};notes.unshift(note);if(folder==='tool-notes')folder='all';render();save();host.querySelector('.note-properties').open=true;host.querySelector('[data-theme]').focus();return;}
   if(action==='save'){save();return;}
   if(action==='print'){
    const win=open('','_blank');
@@ -242,9 +325,13 @@ export async function mountNotes(host,{scope=null}={}){
    win.document.close();win.focus();win.print();return;
   }
   if(action==='page'){
-   note.blocks.push(newPage());render();save();
-   const sheet=[...host.querySelectorAll('.note-sheet')].at(-1);
-   sheet.scrollIntoView({block:'start'});sheet.querySelector('[data-pad]').focus({preventScroll:true});
+   const prefs=activePage?.preferences()??{};
+   const page={...newPage(),penColor:prefs.penColor,penWidth:prefs.penWidth,grid:Boolean(prefs.grid)};
+   note.blocks.push(page);
+   const entry=addPageToView(page,note.blocks.length-1);
+   activatePage(entry);save();
+   entry.sheet.scrollIntoView({block:'start'});
+   entry.board.querySelector('[data-pad]').focus({preventScroll:true});
   }
  };
 

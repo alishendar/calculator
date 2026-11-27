@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 
 import {esc,fmt,geometryView,printReport,reportButtons,table} from './facade-report.mjs';
@@ -213,7 +214,7 @@ export function mountThermal(host,project){
  for(const [key,group] of groups)if(group.count<2)groups.delete(key);
  const printing=location.hash.split('/')[2]==='imprimer';
  let tab=printing?6:0;
- const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes','Contrôle de plausibilité'];
+ const tabs=['Données générales','Élément et géométrie','Valeur U de l’élément','Condensation selon SIA 180','Résultats et rapport','Plans et annexes','Contrôle de plausibilité','Notes'];
  const study=()=>records[element.id]??={values:{},details:[]};
  const general=()=>{
   const data=study().general??={number:element.name??'',name:element.elementName??'',location:element.facade??'',type:''};
@@ -435,10 +436,11 @@ export function mountThermal(host,project){
   }
   if(tab===4)content=results(g);
   if(tab===6)content=plausibilityMarkup(validationContext())+(validationFor(validationContext())?reportButtons('data-thermal-print'):'');
+  if(tab===7)content='<div data-tool-notes></div>';
   if(tab===5)content='<div data-thermal-annex></div>';
   host.innerHTML='<p><strong>'+esc(title(element))+'</strong></p>'+
-   '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+tabs.map((name,i)=>
-    '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+name+'</button>').join('')+
+   '<div class="technical-workspace thermal-workspace"><nav aria-label="Étude thermique">'+[0,1,2,3,4,7,5,6].map(i=>
+    '<button type="button" data-thermal-tab="'+i+'"'+(i===tab?' aria-current="page"':'')+'>'+tabs[i]+'</button>').join('')+
    '</nav><section class="panel">'+(tab===6&&validationContext()?'':'<h2>'+tabs[tab]+'</h2>')+content+'<p data-thermal-status role="status"></p></section></div>';
   updateDetails();
   refreshDiagram();
@@ -454,6 +456,7 @@ export function mountThermal(host,project){
     });
    };
   });
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,annexKey(),'Physique du bâtiment',title(element));
   const annex=host.querySelector('[data-thermal-annex]');
   if(annex)mountAnnexes(annex,project.id,annexKey(),{heading:''}).catch(error=>{annex.textContent=error.message;});
  }

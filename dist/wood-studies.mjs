@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {mountAnnexes,addAnnexFiles} from './plan-annexes.mjs';
 import {mountWorkshop} from './workshop-dom.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
@@ -19,13 +20,15 @@ export function mountWoodStudies(host,project,save,uid){
   '<label class="field">'+title+(key==='situation'||key==='description'?'<textarea name="'+key+'">'+esc(study[key]??'')+'</textarea>':'<input name="'+key+'" value="'+esc(study[key]??'')+'" '+(key==='name'?'required':'')+'>')+'</label>').join('');
  if(active){
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><strong>'+esc(active.name)+'</strong><nav>'+
-   [['info','Informations générales'],...modules,['annexes','Images et PDF']].map(([key,title])=>'<button data-wood-tab="'+key+'">'+title+'</button>').join('')+'</nav></aside>'+
+   [['info','Informations générales'],...modules,['notes','Notes'],['annexes','Images et PDF']].map(([key,title])=>'<button data-wood-tab="'+key+'">'+title+'</button>').join('')+'</nav></aside>'+
    '<div class="facade-content"><section class="panel" data-info><h2>Informations générales</h2><form><div class="form-grid">'+fields(active)+'</div><button>Enregistrer</button><span role="status"></span></form></section>'+
-   '<section class="panel" data-calc></section><section class="panel" data-annexes hidden></section></div></div>';
+   '<section class="panel" data-calc></section><section class="panel" data-wood-notes hidden></section><section class="panel" data-annexes hidden></section></div></div>';
   const info=host.querySelector('[data-info]'),calc=host.querySelector('[data-calc]'),annex=host.querySelector('[data-annexes]');
-  let selected=active.module||'poutres',selectModule;
+  const notePanel=host.querySelector('[data-wood-notes]');
+  let selected=active.module||'poutres',selectModule,notesMounted=false;
   function select(key){
-   selected=key;info.hidden=key!=='info';annex.hidden=key!=='annexes';calc.hidden=!info.hidden||!annex.hidden;
+   selected=key;info.hidden=key!=='info';annex.hidden=key!=='annexes';notePanel.hidden=key!=='notes';calc.hidden=!info.hidden||!annex.hidden||!notePanel.hidden;
+   if(!notePanel.hidden&&!notesMounted){notesMounted=true;notePanel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(notePanel.querySelector('[data-tool-notes]'),project,active.id,'Atelier bois',active.name);}
    for(const btn of host.querySelectorAll('[data-wood-tab]'))btn.setAttribute('aria-current',btn.dataset.woodTab===key?'step':'false');
    if(!calc.hidden)selectModule?.(key);
   }

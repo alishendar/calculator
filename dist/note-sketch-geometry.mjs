@@ -33,3 +33,8 @@ export function lassoHits(points,polygon,closed=false){
 
 
 export const lassoContains=(corners,polygon)=>polygon.length>=3&&corners.every(p=>inside(p,polygon));
+
+export function transformSketchPoint([x,y],[cx,cy],scale,angle){
+ const radians=angle*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
+ return [cx+scale*((x-cx)*cos-(y-cy)*sin),cy+scale*((x-cx)*sin+(y-cy)*cos)];
+}

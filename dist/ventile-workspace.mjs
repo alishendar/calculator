@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {plausibilityMarkup} from './plausibility.mjs';
 import {bindDoubleReview} from './report-workflow.mjs';
 import {esc,reportButtons,archiveReport} from './facade-report.mjs';
@@ -7,7 +8,7 @@ import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 const steps=[
  ['general','Données générales'],['wind','Actions SIA'],['weight','Poids propre'],
  ['frame','Ossature et consoles'],['rails','Contrôle statique des filières'],['cladding','Contrôle statique du revêtement'],
- ['annexes','Plans et annexes'],['review','Contrôle de plausibilité']
+ ['notes','Notes'],['annexes','Plans et annexes'],['review','Contrôle de plausibilité']
 ];
 const calculationTabs=new Set(['wind','weight','cladding','frame','rails']);
 
@@ -53,6 +54,10 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   }
   if(tab==='wind')wind();
   if(tab==='review')review();
+  if(tab==='notes'){
+   panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';
+   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,zone.id,'Façades ventilées',zone.name);
+  }
   if(tab==='annexes'){
    const annexes=document.createElement('div');
    panel.replaceChildren(annexes);

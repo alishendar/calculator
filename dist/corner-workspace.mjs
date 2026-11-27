@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {addLoadCaseButtons,loadCaseName} from './charge-tables.mjs?v=elu-els';
 import {mountFacade} from './facade-editor.mjs?v=stability-2';
@@ -133,7 +134,7 @@ export function mountCornerCalculation(host,project,save){
  }
  const printRequested=location.hash.split('/')[2]==='imprimer';
  let tab=printRequested?3:0,active='',message='';
- const tabs=['Modèle 3D','Cas et charges','Résultats 3D','Contrôle de plausibilité','Plans et annexes','ELU · Réactions d’appui'];
+ const tabs=['Modèle 3D','Cas et charges','Résultats 3D','Contrôle de plausibilité','Plans et annexes','ELU · Réactions d’appui','Notes'];
  const action=(name,data)=>'<button type="button" '+data+'>'+name+'</button>';
  const state=()=>cases().find(c=>c.id===active)??cases()[0];
  const numeric=(value,data)=>'<input type="number" step="any" value="'+esc(value)+'" '+data+'>';
@@ -187,13 +188,14 @@ export function mountCornerCalculation(host,project,save){
     content=c?'<label class="field">Cas de charge ELU<select data-corner-selected>'+options(elu.map(c=>[c.id,c.name]),c.id)+'</select></label>':'<p>Crée un cas ELU.</p>';
     if(c)try{const r=calculate(c);content+=supportReactions(r.bars.map(b=>[r.nodes[b.a],r.nodes[b.b]]),r.reactions.flatMap((values,i)=>r.supports[i]?.length?[{name:nodesNames[i],point:r.nodes[i],values}]:[]));}catch(error){content+='<p>'+esc(error.message)+'</p>';}
    }else if(tab===3)content=plausibilityMarkup(plausibility())+(validationFor(plausibility())?reportButtons('data-corner-print'):'');
-   else content='<div data-corner-annex></div>';
+   else content=tab===6?'<div data-tool-notes></div>':'<div data-corner-annex></div>';
   }catch(error){content='<p>'+esc(error.message)+'</p>';}
-  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+[0,1,2,5,4,3].map(i=>action(tabs[i],'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
+  host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Angle 3D">'+[0,1,2,5,6,4,3].map(i=>action(tabs[i],'data-corner-tab="'+i+'"'+(i===tab?' aria-current="step"':''))).join('')+
    '</nav></aside><section class="facade-content"><div class="facade-toolbar"><label>Élément<select data-corner-element>'+options(elements.map(e=>[e.id,label(e)]),element.id)+'</select></label>'+
    '</div><h1>'+tabs[tab]+'</h1><section class="panel"><p role="status">'+esc(message)+'</p>'+
    '<p>Modèle de barres élastiques 3D à nœuds rigides. Les résultats donnent les efforts et déplacements du modèle.</p>'+content+'</section></section></div>';
 
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,element.id,'Calcul des angles 3D',label(element));
   const annex=host.querySelector('[data-corner-annex]');
   if(annex)mountAnnexes(annex,project.id,element.id).catch(error=>{annex.textContent=error.message;});
  }

@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {mountParapetSheet,parapetCaseSignature} from './parapet-sheet.mjs?v=solveur-disque';
 import {bindCalculationVersions,calculationVersionNumber,calculationRevisions,selectCalculationRevision} from './calculation-versions.mjs';
 import {reportLoad} from './report-opening.mjs';
@@ -278,7 +279,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
  let studies=await database('readonly',store=>store.index('scope').getAll([project.id,kind]));
  if(!host.isConnected)return;
  let draft=null,pane=0,busy=false,pending=Promise.resolve(),sheetKey='',sheetResults=new Map();
- const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS',...(acro?['ELU · Résultats','ELS · Résultats']:[]),'Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion',...(acro?['Consignes au dessin']:[]),'Plans et annexes','Contrôle de plausibilité'];
+ const tabs=['Situation initiale',...(acro?['Tôle et fixation']:[]),'Actions SIA','Cas de charges ELU / ELS',...(acro?['ELU · Résultats','ELS · Résultats']:[]),'Analyse et résultats',...(acro?[]:['Ancrage béton']),'Conclusion','Notes','Plans et annexes','Contrôle de plausibilité'];
  const attestation=()=>({project:project.id,id:draft.id,tool:title,label:draft.name||title,
   href:'#'+kind+'/'+encodeURIComponent(draft.id),dependencies:calculationDependencies(project,null,draft.actions,draft.elements),signature:fingerprint(technicalSignature(draft))});
  const inherited=elementId=>inheritedFacadeLoads(project,elementId,availableActions);
@@ -532,7 +533,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    ...(acro?[sheetAndFixing]:[]),
    ()=>lockedLoads(actionPane()),()=>lockedLoads(casesPane()),
    ...(acro?[()=>sheetResultsPane('ELU'),()=>sheetResultsPane('ELS')]:[]),resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
-   ...(acro?[()=>header('Consignes au dessin')+field('drawing','Dispositions à transmettre au dessinateur',draft.drawing,'textarea')+'<section data-drawing-annexes></section>']:[]),
+   ()=>'<h2>Notes</h2><div data-tool-notes></div>'+(acro?'<details><summary>Plans et images des anciennes consignes</summary><section data-drawing-annexes></section></details>':''),
    ()=>'<div data-technical-annexes></div>',
    ()=> (pendingActions().length?'<p>Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.</p>':'')+sheetReview()+plausibilityMarkup(attestation())+(savedAttestation()?reportButtons('data-print'):'')
   ];
@@ -605,11 +606,16 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     if(img.isConnected){img.src=src;caption.textContent='Aperçu de la première page · '+pages+' page(s)';}
    }).catch(()=>{if(img.isConnected)caption.textContent='Aperçu indisponible.';});
   }
+  const notes=host.querySelector('[data-tool-notes]');
+  if(notes){
+   if(archiveVersion)notes.textContent='Ouvre la version active pour consulter les notes de cette fiche.';
+   else mountToolNotes(notes,project,draft.id,title,draft.name,acro?{legacyKey:'drawing:'+draft.id,legacyText:draft.drawing}:{});
+  }
   for(const annexHost of host.querySelectorAll('[data-technical-annexes],[data-drawing-annexes]')){
    if(archiveVersion){annexHost.textContent='Les annexes sont conservées au niveau de la fiche.';continue;}
    const drawing=annexHost.hasAttribute('data-drawing-annexes');
    const id=drawing?'drawing:'+draft.id:draft.id;
-   mountAnnexes(annexHost,project.id,id,{paste:true,...(drawing?{heading:'Plans et images des consignes'}:{})}).catch(error=>{
+   mountAnnexes(annexHost,project.id,id,{paste:true,...(drawing?{heading:'',notes:false}:{})}).catch(error=>{
     if(annexHost.isConnected)annexHost.textContent='Impossible de charger les annexes. '+error.message;
    });
   }

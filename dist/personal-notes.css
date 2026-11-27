@@ -61,3 +61,33 @@
 .note-section-mark{border-radius:3px 0 0 3px;background:var(--folder-color);width:.35rem;height:1rem;flex:none}
 .note-sections{margin-left:1.9rem;padding-left:.4rem;border-left:1px solid #d6e1e6}
 .note-folders .note-new-folder{color:#226475;padding:.32rem .4rem;font-size:.92rem}
+
+.note-sheet-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,18rem);align-items:start;gap:1rem}
+.note-palette{position:sticky;top:1rem;max-height:calc(100dvh - 2rem);overflow:auto;overscroll-behavior:contain;padding:.65rem;background:#f6f8f8;border:1px solid #cad6d9}
+.note-palette>h3{font-size:1rem;margin:.8rem 0 .35rem}
+.note-palette .note-tools{gap:.3rem;margin:.45rem 0}
+.note-palette .note-tools :is(button,select){max-width:100%;padding:.25rem .45rem;font-size:.82rem;min-height:1.9rem}
+.note-palette .note-tools label{font-size:.82rem}
+.note-palette .note-tools input[type=number]{width:3.4rem}
+.note-palette .note-tools input[type=file]{width:100%;font-size:.78rem;padding:.2rem}
+.note-palette .note-format-tools{padding:.35rem}
+.note-palette [data-note-status]{margin:.5rem 0 0;font-size:.8rem;min-height:1.25em}
+.note-properties summary{cursor:pointer;font-weight:600}
+.note-properties label{margin:.4rem 0}
+.note-pages [data-sketch-toolbar]{display:none}
+.note-sheet{scroll-margin-top:1rem}
+.sketch-labels .sketch-label{transform-origin:top left}
+.note-pad [data-transform]{fill:white;stroke:#087b8e;stroke-width:2.3}
+.note-pad [data-transform=resize]{cursor:nwse-resize}
+.note-pad [data-transform=rotate]{cursor:grab}
+@media(max-width:1150px){.note-sheet-workspace{grid-template-columns:minmax(0,1fr) minmax(13rem,15rem)}}
+@media(max-width:860px){.note-sheet-workspace{grid-template-columns:1fr}.note-palette{grid-row:1;top:0;max-height:min(14rem,31dvh);z-index:2}.note-sheet{scroll-margin-top:min(14rem,31dvh)}}
+
+.visit-sketch [data-sketch]{display:grid;grid-template-columns:minmax(0,1fr) minmax(13rem,18rem);gap:.75rem;align-items:start}
+.visit-sketch [data-sketch-toolbar]{grid-column:2;grid-row:1;background:#f6f8f8;border:1px solid #cad6d9;padding:.55rem}
+.visit-sketch .sketch-board{grid-column:1;grid-row:1}
+.visit-sketch [data-text-below]{grid-column:1;justify-self:start}
+@media(max-width:860px){.visit-sketch [data-sketch]{display:block}}
+
+.shared-note .note-print-sheet svg{display:block;width:100%;max-width:210mm;height:auto;margin:1rem auto;background:white;border:1px solid #aebfc5}
+.shared-note .note-print-sheet{margin-top:1rem}

@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {storedSheetResult} from './sheet-result-store.mjs';
 import {reactionDiagram,bindReactionDiagram} from './parapet-reactions.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
@@ -262,7 +263,7 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
  let d={...defaults};
  if(embedded)d={...d,...structuredClone(embedded.sheet??{})};
  else try{d={...d,...JSON.parse(localStorage.getItem(key))};}catch{}
- const steps=['Élément à contrôler','Actions SIA','Cas de charge ELU / ELS','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité'];
+ const steps=['Élément à contrôler','Actions SIA','Cas de charge ELU / ELS','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Notes'];
  const results=embedded?.results??new Map();
  let running=false;
  const chosen=()=>winds.filter(a=>selectedWinds().includes(a.id));
@@ -492,13 +493,13 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    '<div data-parapet-summary></div>',
    '<p><a href="#actions">Ouvrir Actions SIA du projet</a></p>'+(winds.length?windTable(winds,selectedWinds()):'<p>Aucun cas de vent net prédéfini pour ce projet.</p>'),
    combinationGrid(actionRows(),cases),
-   resultMarkup('ELU'),resultMarkup('ELS'),'<div data-parapet-annex></div>',reviewMarkup()
+   resultMarkup('ELU'),resultMarkup('ELS'),'<div data-parapet-annex></div>',reviewMarkup(),'<div data-tool-notes></div>'
   ][tab];
   const printStyle='<style>@media print{[data-parapet-reactions],[data-parapet-review-card]{display:none!important}}</style>';
   if(embedded){
    host.innerHTML=printStyle+'<h3>'+steps[tab]+'</h3>'+panel+'<p role="status"></p>';
   }else host.innerHTML=printStyle+'<p><a href="#acroteres">Retour aux acrotères</a></p><div class="facade-workspace"><aside class="facade-sidebar"><nav aria-label="Étapes de la tôle d’acrotère">'+
-   steps.map((name,i)=>'<button type="button" data-parapet-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+name+'</button>').join('')+
+   [0,1,2,3,4,7,5,6].map(i=>'<button type="button" data-parapet-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+steps[i]+'</button>').join('')+
    '</nav></aside><section class="panel"><div data-calculation-versions></div><h2>'+steps[tab]+'</h2>'+panel+'<p role="status"></p></section></div>';
   if(!embedded)bindCalculationVersions(host,{read:()=>d,busy:()=>running,refresh:render,write:next=>{
    next.caseReviews={};
@@ -513,6 +514,7 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
    const diagram=host.querySelector('[data-reactions-for="'+CSS.escape(output.dataset.parapetResult)+'"] [data-parapet-reaction-diagram]');
    if(diagram)bindReactionDiagram(diagram,result);
   }
+  if(tab===7)mountToolNotes(host.querySelector('[data-tool-notes]'),project,'tole-acrotere','Tôle d’acrotère');
   if(tab===5){
    const annex=host.querySelector('[data-parapet-annex]');
    if(project)mountAnnexes(annex,project.id,'tole-acrotere',{paste:true}).catch(e=>{annex.textContent=e.message;});

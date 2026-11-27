@@ -1,3 +1,4 @@
+import {mountToolNotes} from '../personal-notes.mjs';
 import {reportOpening,reportOpeningStyle,commonCoverStyle} from '../report-opening.mjs';
 import {esc,printReport} from '../facade-report.mjs';
 import {mountAnnexes,annexMarkup} from '../plan-annexes.mjs';
@@ -303,6 +304,8 @@ mountAnnexes(beamAnnexHost,beamProjectId,beamAnnexId,{heading:'',paste:true}).ca
 });
 let beamInfo={};
 try{beamInfo=JSON.parse(localStorage.getItem(beamInfoKey))??{};}catch{}
+const beamNotes=$('beam-tool-notes');
+if(beamNotes)mountToolNotes(beamNotes,{id:beamProjectId,name:window.parent.sottasActions?.reportProject()?.name},beamAnnexId,'Atelier poutres',beamInfo.title);
 let beamVersionRecord,beamVersionInfo;
  function beamVersionState(){
   const {calculationVersion,...general}=beamInfo;

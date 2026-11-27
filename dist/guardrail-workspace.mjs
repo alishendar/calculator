@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {esc,reportButtons,printReport} from './facade-report.mjs';
 
@@ -6,7 +7,7 @@ import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
 const steps=[['general','Informations générales'],['situation','Situation'],['loads','Charges'],
  ['welds','Soudures'],['base','Platines'],['results','Contrôle statique et résultats'],
- ['annexes','Plans et annexes'],['review','Contrôle de plausibilité']];
+ ['notes','Notes'],['annexes','Plans et annexes'],['review','Contrôle de plausibilité']];
 const calculatorSteps={situation:'situation',loads:4,welds:5,base:6,results:'results'};
 
 export function mountGuardrail(host,project,compassField,storage){
@@ -80,6 +81,10 @@ export function mountGuardrail(host,project,compassField,storage){
    const review=context();
    panel.innerHTML=plausibilityMarkup(review)+(validationFor(review)?reportButtons('data-guardrail-report',{archive:Boolean(project?.id)}):'');
    return;
+  }
+  if(step==='notes'){
+   panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';
+   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,annexId,'Garde-corps',general.name);return;
   }
   if(step==='annexes'){
    panel.innerHTML='<h2>Plans et annexes</h2><div data-guardrail-annexes></div>';

@@ -34,6 +34,10 @@ export function cleanNoteHtml(value){
  }
  return root.innerHTML;
 }
+export function hasNoteContent(html){
+ const root=document.createElement('template');root.innerHTML=html;
+ return Boolean(root.content.textContent.replace(/[\u200b\ufeff]/g,'').trim()||root.content.querySelector('table,input[type="checkbox"]'));
+}
 export const labelHtml=label=>label.html===undefined?esc(label.text).replace(/\r?\n/g,'<br>'):cleanNoteHtml(label.html);
 export const noteTextStyles='.sketch-label sub,.sketch-label sup{font-size:.76em}.sketch-label table{width:100%;border-collapse:collapse;table-layout:fixed}.sketch-label :is(td,th){border:1px solid #9aafb7;padding:.18em}.sketch-label :is(ul,ol){margin:.15em 0;padding-inline-start:1.45em}.sketch-label li{margin:0}.sketch-label ul{list-style:disc}.sketch-label ol{list-style:decimal}.sketch-label input[type=checkbox]{width:1em;height:1em;vertical-align:middle;margin:0 .25em 0 0}';
 

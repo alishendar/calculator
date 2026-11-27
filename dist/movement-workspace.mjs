@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 export function panelsTouch(a,b){
  // Rectangles inclinés dans le plan de façade, extrudés suivant la profondeur.
  const epsilon=1e-7;
@@ -18,7 +19,7 @@ import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestatio
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 
 const tool='Tolérances et mouvements',route='#tolerances-mouvements';
-const tabs=['Général','Situation générale','Pose des éléments','Déformations','Résultats','Plans et annexes','Contrôle de plausibilité'];
+const tabs=['Général','Situation générale','Pose des éléments','Déformations','Résultats','Plans et annexes','Contrôle de plausibilité','Notes'];
 const situations=[['early','À 30 jours'],['final','Final'],['load','Sous charge']];
 const axes=[['x','X · le long de la façade'],['y','Y · hors plan'],['z','Z · vertical']];
 const fmt=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
@@ -480,11 +481,12 @@ export function mountMovement(host,project,save,uid){
    return;
   }
   const panes=[general,details,placement,movements,()=>'<div data-stage-results>'+results(sketchSituation)+'</div>',()=>'<div data-movement-annex></div>',()=>plausibilityMarkup(context())+
-   (validationFor(context())?reportButtons('data-movement-print'):'')];
+   (validationFor(context())?reportButtons('data-movement-print'):''),()=>'<div data-tool-notes></div>'];
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="'+route+'">'+esc(label(study))+'<span>Tous les contrôles</span></a><nav aria-label="Étapes du contrôle">'+
-   tabs.map((tab,i)=>'<button type="button" data-movement-tab="'+i+'"'+(active===i?' aria-current="step"':'')+'>'+esc(tab)+'</button>').join('')+'</nav></aside>'+
+   [0,1,2,3,4,7,5,6].map(i=>'<button type="button" data-movement-tab="'+i+'"'+(active===i?' aria-current="step"':'')+'>'+esc(tabs[i])+'</button>').join('')+'</nav></aside>'+
    '<div class="facade-content"><section class="panel">'+(active===6?'':'<h2>'+tabs[active]+'</h2>')+(active===1?'<div data-slab-views>'+slabViews(null)+'</div>':'')+panes[active]()+
    ([2,3,4].includes(active)?sketchPane():'')+'<p data-movement-status role="status"></p></section></div></div>';
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,study.id,'Tolérances et mouvements',label(study));
   const annex=host.querySelector('[data-movement-annex]');
   if(annex)mountAnnexes(annex,project.id,'mouvements-'+study.id).catch(error=>{annex.textContent=error.message;});
  }

@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,copyAnnexes} from './plan-annexes.mjs';
@@ -549,7 +550,7 @@ export function mountInstallationStudies(host,project,save){
    record.stages.map((item,index)=>paneButton(item.id,'Étape '+(index+1)+(stageLabel(item,index)==='Étape '+(index+1)?'':' · '+stageLabel(item,index)),
     'data-stage="'+esc(item.id)+'"')).join('')+
    '<button type="button" data-add-stage>+ Nouvelle étape de pose</button>'+
-   paneButton('annexes','Plans et annexes','data-pane="annexes"')+paneButton('check','Contrôle de plausibilité','data-pane="check"')+
+   paneButton('notes','Notes','data-pane="notes"')+paneButton('annexes','Plans et annexes','data-pane="annexes"')+paneButton('check','Contrôle de plausibilité','data-pane="check"')+
    '</nav></aside><div class="facade-content" data-installation-content></div></div>';
   const content=host.querySelector('[data-installation-content]');
   if(pane==='situation'||pane==='stage'){
@@ -581,6 +582,7 @@ export function mountInstallationStudies(host,project,save){
    const panel=content.firstElementChild;
    if(pane==='general')general(panel);
    if(pane==='check')review(panel);
+   if(pane==='notes'){panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(panel.querySelector('[data-tool-notes]'),project,record.id,'Pose des éléments',record.name);}
    if(pane==='annexes')mountAnnexes(panel,project.id,record.annexKey??'pose:'+record.id,{paste:true}).catch(error=>{if(panel.isConnected)panel.textContent=error.message;});
   }
   for(const button of host.querySelectorAll('[data-pane]'))button.onclick=()=>selectPane(button.dataset.pane);

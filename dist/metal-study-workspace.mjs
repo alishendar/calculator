@@ -1,3 +1,4 @@
+import {mountToolNotes} from './personal-notes.mjs';
 import {mountCalculationNotes,notesMarkup} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {initialFrame,changeCarrier,addMember,dimensionFields,setDimension,frameView,calculateFrame,frameResults} from './canopy-frame.mjs';
@@ -17,7 +18,7 @@ import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestatio
 import {foldedSheetSolve} from './cassette-shell.mjs?v=solveur-disque';
 import {canopyResponse,cassetteSelfWeight,pressureCombination} from './metal-study-model.mjs';
 
-const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts','ELU · Réactions d’appui','ELU · Contrôle des profilés'];
+const tabs=['Données générales','Actions SIA','Cas de charges ELU / ELS','Géométrie','Répartition des charges','ELU · Résultats','ELS · Résultats','Plans et annexes','Contrôle de plausibilité','Contrôle des renforts','Renforts','ELU · Réactions d’appui','ELU · Contrôle des profilés','Notes'];
 const display=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:3});
 const fmt=(value,unit='')=>Number.isFinite(value)?display.format(value)+(unit?' '+unit:''):'—';
 const adhesivePresets={
@@ -685,14 +686,15 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
   }
   const bodies=[general,actionPane,casePane,canopy?canopyGeometry:cassetteGeometry,()=>canopy&&record.frame?'<label class="field">Portance de la couverture<select data-roof-distribution>'+selected([['edges','Pannes et traverses · à 45°'],['purlins','Pannes seules · par bandes']],record.frame.roofDistribution||'edges')+'</select></label><label class="field">État limite<select data-load-state>'+selected(states.map(state=>[state,state]),loadState)+'</select></label>'+caseResult(loadState,'loads'):states.map(state=>'<h3>'+state+'</h3>'+caseResult(state,'loads')).join(''),
    ()=>caseResult('ELU',canopy?'diagrams':undefined),()=>caseResult('ELS',canopy?'diagrams':undefined),()=>notes('plans','Références ou liens vers les plans et annexes, un par ligne')+
-    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>',()=>caseResult('ELU','reactions'),()=>caseResult('ELU','profiles')];
+    '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>',()=>caseResult('ELU','reactions'),()=>caseResult('ELU','profiles'),()=>'<div data-tool-notes></div>'];
   const cassetteResults=!canopy&&(active===5||active===6||active===9);
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="#'+page+'">'+esc(title)+'<span>Toutes les études</span></a><nav aria-label="Étapes du calcul">'+
-   [0,1,2,3,10,4,5,12,11,6,9,7,8].filter(index=>index===11||index===12?canopy:index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
+   [0,1,2,3,10,4,5,12,11,6,9,13,7,8].filter(index=>index===11||index===12?canopy:index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
     '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabTitles[index])+'</button>').join('')+
    '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
    (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabTitles[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>'+(active===7?'<section class="annex-notes-section"><h3>Notes des annexes</h3><div data-metal-notes></div></section>':''))+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
    (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote()+'</section>')+'</div></div>';
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,record.id,title,record.title);
   const noteHost=host.querySelector('[data-metal-notes]');
   if(noteHost)mountCalculationNotes(noteHost,project.id,notesId()).catch(error=>{if(noteHost.isConnected)noteHost.textContent='Impossible de charger les notes. '+error.message;});
   const field=host.querySelector('[data-shell-field]');
