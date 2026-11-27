@@ -1,3 +1,4 @@
+import {formatToolbar,formatSelection,rememberFontSize} from './note-format.mjs';
 import {esc} from './facade-report.mjs';
 import {cleanNoteHtml,labelHtml,noteTextStyles} from './note-content.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
@@ -37,6 +38,7 @@ export function sketchEditor(sketch,index,{below=true}={}){
   '<button type="button" data-sketch-undo disabled>Annuler</button><button type="button" data-sketch-delete disabled>Supprimer la sélection</button></div>'+
   '<div class="note-tools"><button type="button" data-paste-sketch>Coller une image</button><label>Importer une image <input type="file" accept="image/png,image/jpeg,image/webp" multiple data-sketch-files></label><span data-sketch-message role="status"></span></div>'+
   '<div class="note-tools"><button type="button" data-note-format="bullets">Liste à puces</button><button type="button" data-note-format="numbers">Liste numérotée</button><label>Lignes <input type="number" min="1" max="50" value="3" data-table-rows required></label><label>Colonnes <input type="number" min="1" max="20" value="3" data-table-columns required></label><button type="button" data-note-format="table">Insérer un tableau</button><button type="button" data-note-format="check">Ajouter une case à cocher</button></div>'+
+  formatToolbar()+
   '<p class="sketch-hint" data-sketch-hint>'+hints.pen+'</p><div class="sketch-board '+(sketch.paper==='a4'?'sketch-a4':'')+'" data-tool="pen">'+drawing(sketch,index,true)+'<div data-labels class="sketch-labels"></div></div>'+
   (below?'<button type="button" data-text-below="'+index+'">Écrire sous le croquis</button>':'')+'</section>';
 }
@@ -50,6 +52,7 @@ export function bindSketch(section,sketch,save,history){
  const labels=section.querySelector('[data-labels]'),outline=svg.querySelector('[data-selection]'),lasso=svg.querySelector('[data-lasso]');
  const undo=section.querySelector('[data-sketch-undo]'),remove=section.querySelector('[data-sketch-delete]');
  const textBoxes=()=>labels.querySelectorAll('.sketch-label');
+ const fontSizes=new WeakMap();
  let tool='pen',gesture,importing=false,caret,pendingFormat,selected={lines:[],labels:[],images:[]};
 
  const snapshot=()=>structuredClone({strokes:sketch.strokes,labels:sketch.labels,images:sketch.images});
@@ -75,6 +78,7 @@ export function bindSketch(section,sketch,save,history){
    box.setAttribute('role','textbox');box.setAttribute('aria-multiline','true');
    box.innerHTML=labelHtml(label)||'<br>';
    function updateText(){
+    rememberFontSize(box,fontSizes.get(box));
     label.html=cleanNoteHtml(box.innerHTML);delete label.text;
     fitLabel(box,label);save();
    }
@@ -152,16 +156,26 @@ export function bindSketch(section,sketch,save,history){
    const cell=box.querySelector('td');
    if(cell){range.selectNodeContents(cell);range.collapse(true);selection.removeAllRanges();selection.addRange(range);}
   }else if(format.type==='check')document.execCommand('insertHTML',false,'<input type="checkbox"> ');
-  else document.execCommand(format.type==='bullets'?'insertUnorderedList':'insertOrderedList');
+  else if(format.type==='bullets'||format.type==='numbers')document.execCommand(format.type==='bullets'?'insertUnorderedList':'insertOrderedList');
+  else{
+   if(format.type==='fontSize')fontSizes.set(box,format.value);
+   formatSelection(format);
+  }
   box.oninput({target:box});rememberCaret();
+ }
+ function requestFormat(format){
+  setTool('text');
+  if(caret?.box.isConnected)applyFormat(caret.box,format,caret.range);
+  else{pendingFormat=format;section.querySelector('[data-sketch-hint]').textContent='Clique sur la page pour placer le texte.';svg.focus();}
  }
  for(const button of section.querySelectorAll('[data-note-format]'))button.onclick=()=>{
   const type=button.dataset.noteFormat,rows=section.querySelector('[data-table-rows]'),columns=section.querySelector('[data-table-columns]');
   if(type==='table'&&(!rows.reportValidity()||!columns.reportValidity()))return;
-  const format={type,rows:Number(rows.value),columns:Number(columns.value)};
-  setTool('text');
-  if(caret?.box.isConnected)applyFormat(caret.box,format,caret.range);
-  else{pendingFormat=format;section.querySelector('[data-sketch-hint]').textContent='Clique sur la page pour placer cet élément.';svg.focus();}
+  requestFormat({type,rows:Number(rows.value),columns:Number(columns.value)});
+ };
+ for(const field of section.querySelectorAll('[data-note-command]'))field.onchange=()=>{
+  if(!field.value)return;
+  requestFormat({type:field.dataset.noteCommand,value:field.value});
  };
  section.querySelector('[data-ink-width]').onchange=e=>{
   sketch.penWidth=clamp(Math.round(e.target.valueAsNumber||3),1,30);e.target.value=sketch.penWidth;save();

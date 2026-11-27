@@ -32,3 +32,32 @@
 .sketch-label :is(td,th){border:1px solid #9aafb7;padding:.18em}
 .sketch-label input[type=checkbox]{width:1em!important;height:1em!important;min-width:0!important;min-height:0!important;margin:0 .25em 0 0;pointer-events:auto}
 .sketch-board [data-labels] :is(.site-field-help){display:none}
+
+.note-format-tools{padding:.4rem;background:#f1f5f6;border:1px solid #d1dee3}
+.note-format-tools label{display:inline-flex;align-items:center;gap:.35rem}
+.note-format-tools :is(button,select){width:auto;min-height:2rem;padding:.35rem .48rem}
+.note-format-tools button[data-note-format="bold"]{font-weight:700}
+.note-format-tools button[data-note-format="italic"]{font-style:italic}
+.note-format-tools button[data-note-format="underline"]{text-decoration:underline}
+.note-format-tools button[data-note-format="strikeThrough"]{text-decoration:line-through}
+.sketch-labels .sketch-label{--note-point:.168cqw}
+
+.note-folder-form{display:grid;gap:.3rem;margin:.65rem 0}
+.note-folders{display:grid;gap:.25rem;margin:.5rem 0 .85rem}
+.note-folders button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.note-folders button[aria-current="true"]{background:#e6eff1;border-color:#7096a1}
+.note-folders .is-drop-target{outline:2px solid #226b7c;background:#d7ebef}
+.note-list [draggable="true"]{cursor:grab}
+
+.note-book{margin:.3rem 0}
+.note-book-row{display:grid;grid-template-columns:1.8rem minmax(0,1fr);align-items:center}
+.note-folders .note-disclosure{width:1.65rem;padding:.25rem;text-align:center;font-size:1.08rem}
+.note-folders .note-branch,.note-folders .note-new-folder,.note-folders .note-disclosure{border:1px solid transparent;border-radius:.25rem;background:transparent;color:inherit}
+.note-folders .note-branch{display:flex;align-items:center;gap:.55rem;width:100%;padding:.42rem .42rem;min-height:2rem}
+.note-folders .note-branch:hover,.note-folders .note-disclosure:hover{background:#f0f4f5}
+.note-folders .note-branch[aria-current="true"]{background:#e6eff1;border-color:#a2b6bd}
+.note-book-icon{display:inline-block;position:relative;width:1rem;height:1.17rem;border:2px solid var(--folder-color);border-left-width:4px;border-radius:3px;flex:none}
+.note-book-icon::after{content:'';position:absolute;left:1px;right:1px;top:.25rem;border-top:2px solid var(--folder-color)}
+.note-section-mark{border-radius:3px 0 0 3px;background:var(--folder-color);width:.35rem;height:1rem;flex:none}
+.note-sections{margin-left:1.9rem;padding-left:.4rem;border-left:1px solid #d6e1e6}
+.note-folders .note-new-folder{color:#226475;padding:.32rem .4rem;font-size:.92rem}
