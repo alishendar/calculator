@@ -1149,7 +1149,7 @@ function render(){
   if(changeProject(project=>project.elements.push({id,kind:'Façade ventilée',name:'',elementName:'',geometryDraft:true})))location.hash='#atelier-ventile/'+encodeURIComponent(id);
  };
  const ventileHost=$('ventile-workspace');
- if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs?v=connexions-filieres'),loadAtelier()]).then(([{mountVentile}])=>{
+ if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs?v=grille-cas-charges'),loadAtelier()]).then(([{mountVentile}])=>{
   if(!ventileHost.isConnected||current()?.id!==p.id)return;
   const zone=p.elements.find(e=>e.id===ventileHost.dataset.zoneId);
   const actions=[...new Map([...(window.facadeSiaActions?.()??[]),...p.actions].map(action=>[action.id,action])).values()];

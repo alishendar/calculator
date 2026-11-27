@@ -95,14 +95,15 @@ function check(snapshot,joint,s){
  return {points,shapeIssue,capacity,reference,slotHead,results};
 }
 
-function description(snapshot,joint,s,result){
+function description(snapshot,joint,s,result,{print=false}={}){
  const area=joint.pads.reduce((sum,p)=>sum+(p.y1-p.y0)*(p.z1-p.z0),0);
  const row=table(['Croisement','Y (mm)','Z (mm)','Contact (mm²)','Nₓ,Ed (kN)','Vᵧ,Ed (kN)','Mᶻ,Ed (kN·m)'],[
   [joint.label,fmt(joint.y*1000,2),fmt(joint.z*1000,2),fmt(area,2),fmt(joint.Nx),fmt(joint.Vy),fmt(joint.MzLocal)]]);
  const plates=table(['Filière','Nuance du modèle','Épaisseur de contact (mm)','Perçage'],snapshot.rails.map((rail,i)=>[
   rail.label+(i===1?' · extérieure':' · côté support'),rail.grade,fmt(rail.t,2),joint.slotted&&i===1?'Oblong selon Y · '+fmt(s.slotLength,2)+' mm':'Rond']));
- return '<p><strong>'+loadsText(joint)+'</strong></p>'+row+plates+
-  (joint.pads.length?scheme(joint,result.points,s):'');
+ const view=joint.pads.length?scheme(joint,result.points,s):'';
+ const intro='<p><strong>'+loadsText(joint)+'</strong></p>';
+ return print?intro+view+row+plates:intro+row+plates+view;
 }
 
 function etaTables(){
@@ -149,10 +150,12 @@ export function ventileConnectionsReport(model,config={},selected=''){
  const snapshot=connectionSnapshot(model);
  if(!snapshot?.joints.length)return '';
  const worst=snapshot.joints[0],other=snapshot.joints.find(joint=>String(joint.id)===selected&&joint!==worst);
- return reportSection('Connexions des filières',[worst,other].filter(Boolean).map(joint=>{
+ const styles='<style>.ventile-joint-report h3,.ventile-joint-report h4{break-after:avoid}.ventile-joint-drawing{break-inside:avoid}.ventile-joint-report svg[data-joint-3d]{max-height:82mm!important}</style>';
+ return reportSection('Connexions des filières',styles+[worst,other].filter(Boolean).map(joint=>{
   const s=settingsFor(config,joint),result=check(snapshot,joint,s);
-  return '<h3>'+esc(joint.label)+(joint===worst?' · Liaison la plus sollicitée':'')+'</h3>'+
-   description(snapshot,joint,s,result)+table(['Fixation','Z (mm)','Y (mm)'],coords(result.points))+verdict(joint,result);
+  return '<div class="ventile-joint-report"><div class="ventile-joint-drawing"><h3>'+esc(joint.label)+(joint===worst?' · Liaison la plus sollicitée':'')+'</h3>'+
+   description(snapshot,joint,s,result,{print:true})+'</div><h4>Positions des fixations</h4><p>Origine au croisement des axes des deux filières.</p>'+
+   table(['Fixation','Z (mm)','Y (mm)'],coords(result.points))+'<h4>Contrôle à l’ELU</h4>'+verdict(joint,result)+'</div>';
  }).join('')+etaTables());
 }
 

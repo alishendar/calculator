@@ -14,7 +14,7 @@ export function claddingSupport(model,pose,count){
 }
 export function productFor(data,state){return state.mode==='bank'?data.products.find(p=>p.id===state.productId):null;}
 export function massFor(data,state){const p=productFor(data,state);return p?p.mass:state.mode==='custom'&&String(state.customMass).trim()!==''&&Number.isFinite(+state.customMass)&&+state.customMass>=0?+state.customMass:null;}
-export function checkCladding(data,state,pressure,support){
+export function checkCladding(data,state,pressure,support,{direction='pressure',seismic=false}={}){
  const product=productFor(data,state),mass=massFor(data,state),span=Number(support?.span??state.span),spansCount=Number(state.spansCount),limit=Number(state.limit),issues=[...(support?.issues??[])];
  if(!(Number.isFinite(pressure)&&pressure>=0))issues.push('Charge de vent invalide.');if(!(span>0))issues.push('Saisir une portée positive.');if(![1,2,3].includes(spansCount)||![150,300].includes(limit))issues.push('Configuration de tableau invalide.');
  let table=null,capacity=null,referenceSpan=null,narrow=false;
@@ -36,6 +36,9 @@ export function checkCladding(data,state,pressure,support){
    if(referenceSpan!==null&&!(capacity>0))issues.push('Charge admissible absente pour cette portée.');
   }
  }
+ if(seismic)issues.push('Sélectionne un cas de vent pour vérifier le revêtement sur la fiche Montana.');
+ if(direction==='suction'&&table&&!state.suctionReference?.trim())
+  issues.push('Succion : indiquer la référence qui confirme la fiche pour le sens de charge et la pose, ou saisir une valeur admissible documentée.');
  const eta=Number.isFinite(pressure)&&pressure>=0&&capacity>0?pressure/capacity:null;
  const loadPass=issues.length||eta===null?null:eta<=1;
  if(!state.confirmed)issues.push('Confirmer le montage, la continuité et le sens de charge de la fiche.');

@@ -42,3 +42,14 @@ test('a short span uses the first published capacity without increasing it',()=>
  assert.equal(check({span:4.1}).capacity,null);
  assert.equal(check({span:0}).referenceSpan,null);
 });
+
+test('the Montana aluminium table checks pressure and requires documentation for suction',()=>{
+ const sheet={...state,productId:'SP_27_111-Aluminium-0.8',spansCount:1,span:1.2};
+ const pressure=checkCladding(data,sheet,.75,undefined,{direction:'pressure'});
+ assert.equal(pressure.capacity,.78);
+ assert.equal(pressure.pass,true);
+ assert.equal(checkCladding(data,sheet,.75,undefined,{direction:'suction'}).pass,null);
+ const documented={...sheet,resistanceMode:'manual',manualCapacity:.8,manualReference:'Fiche de succion du montage'};
+ assert.equal(checkCladding(data,documented,.75,undefined,{direction:'suction'}).pass,true);
+ assert.equal(checkCladding(data,sheet,.75,undefined,{seismic:true}).pass,null);
+});

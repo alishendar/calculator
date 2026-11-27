@@ -25,7 +25,7 @@ export async function paginateReport(target){
  if(!doc.querySelector('[data-report-page-for]'))return;
  await loadPaginator(target);
  const source=doc.createDocumentFragment();
- const rendered=doc.createElement('main');
+ const rendered=doc.createElement('div');
  rendered.id='report-paginated';
  const styles=[...doc.styleSheets].filter(sheet=>!sheet.disabled).map(sheet=>{
   const media=sheet.media.mediaText;
