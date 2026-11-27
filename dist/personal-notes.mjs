@@ -1,5 +1,5 @@
 import {cleanNoteHtml,noteTextStyles} from './note-content.mjs';
-import {bindSketch,createSketch,printSketch,sketchEditor} from './note-sketch.mjs';
+import {bindSketch,createSketch,printCroppedSketch,printSketch,sketchEditor} from './note-sketch.mjs';
 import {esc,printReportDocument} from './facade-report.mjs';
 
 function database(scoped=false){
@@ -125,9 +125,11 @@ function loadToolNote(project,studyId,tool,study,{annexKey=studyId,legacyKey,leg
 export async function toolNotesMarkup(project,studyId,tool,study='',options={}){
  if(!project?.id)return '';
  const note=await loadToolNote(project,studyId,tool,study,options);
- if(!note.blocks.some(page=>page.strokes?.length||page.labels?.length||page.images?.length))return '';
- return '<style>.note-print-sheet{break-inside:avoid}.note-print-sheet svg{max-height:245mm}</style><section><h2>Notes</h2>'+
-  (note.theme?'<p>'+esc(note.theme)+'</p>':'')+noteContents(note)+'</section>';
+ const sketches=note.blocks.map((page,i)=>printCroppedSketch(page,'rapport-note-'+i)).filter(Boolean);
+ if(!sketches.length)return '';
+ return '<style>.report-note-sketch{display:block;break-inside:avoid;margin:0 0 3mm}.report-note-sketch svg{display:block;max-height:235mm}</style>'+
+  '<section><div class="report-note-sketch"><h2>Notes</h2>'+(note.theme?'<p>'+esc(note.theme)+'</p>':'')+sketches[0]+'</div>'+
+  sketches.slice(1).map(sketch=>'<div class="report-note-sketch">'+sketch+'</div>').join('')+'</section>';
 }
 export async function mountToolNotes(host,project,studyId,tool,study='',options={}){
  if(!host)return;

@@ -696,12 +696,13 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCat
    ()=>caseResult('ELU',canopy?'diagrams':undefined),()=>caseResult('ELS',canopy?'diagrams':undefined),()=>notes('plans','Références ou liens vers les plans et annexes, un par ligne')+
     '<label class="field">Joindre des plans ou annexes (2 Mo au total)<input type="file" data-study-files multiple></label>'+annexList(true),checks,reinforcementResults,()=>group(reinforcementFields())+'<div data-reinforcement-sketch>'+reinforcementSketch(true)+'</div>',()=>caseResult('ELU','reactions'),()=>caseResult('ELU','profiles'),()=>'<div data-tool-notes></div>'];
   const cassetteResults=!canopy&&(active===5||active===6||active===9);
+  const showPreview=!canopy&&!cassetteResults&&active!==7&&active!==13;
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><a class="facade-sidebar-title" href="#'+page+'">'+esc(title)+'<span>Toutes les études</span></a><nav aria-label="Étapes du calcul">'+
    [0,1,2,3,10,4,5,12,11,6,9,13,7,8].filter(index=>index===11||index===12?canopy:index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
     '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabTitles[index])+'</button>').join('')+
-   '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
+   '</nav></aside><div class="'+(showPreview?'metal-study-layout':'facade-content')+'"><section class="panel">'+
    (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabTitles[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
-   (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote()+'</section>')+'</div></div>';
+   (showPreview?'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote()+'</section>':'')+'</div></div>';
   mountToolNotes(host.querySelector('[data-tool-notes]'),project,record.id,title,studyNoteTitle(record.sheetNumber??record.number,record.title),notesOptions());
   const field=host.querySelector('[data-shell-field]');
   if(field)bindCassetteField(field,plottedCassette);
