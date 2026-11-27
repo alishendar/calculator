@@ -1676,7 +1676,7 @@ async function openEditor(group,id,category,mode,profileAssignment){
  const elementType=group==='elements'?(old?.kind??defaultKind??'Panneau de façade'):null;
  const ventileZone=elementType==='Façade ventilée';
  const cornerEditor=elementType===cornerKind?await import('./corner-workspace.mjs?v=versions-accueil'):null;
- const facadeEditor=['Panneau de façade','Verrière'].includes(elementType)?await import('./facade-editor.mjs?v=rotules-sans-torsion'):null;
+ const facadeEditor=['Panneau de façade','Verrière'].includes(elementType)?await import('./facade-editor.mjs?v=raccords-angle-compact'):null;
  const zoneFields=ventileZone?ventileZoneFields():null;
  const editorFields=zoneFields??(group==='new'?[projectFields[0],projectFields[1]]:manualProfile?[...s.fields.map(field=>field.key==='material'?input('grade','Alliage d’aluminium','select',{options:[['','Choisir'],...Object.entries(alloyCatalog).map(([key,grade])=>[key,grade.name])],...req}):field),input('iyz','Produit d’inertie Iyz (mm⁴)','number')]:designed?s.fields.filter(f=>['name','revision','notes'].includes(f.key)):sheet||glazed?s.fields.filter(f=>['name','source','notes'].includes(f.key)).map(f=>f.key==='notes'?{...f,label:'Notes',required:false}:f):group==='elements'?s.fields.filter(f=>!['kind','zone'].includes(f.key)&&(!['Poutre','Façade ventilée'].includes(elementType)||!['width','height','profile','secondary','fill'].includes(f.key))&&(!['Panneau de façade','Verrière'].includes(elementType)||!['profile','secondary','fill'].includes(f.key))&&
    (elementType!==cornerKind||!['width','height','profile','secondary','fill'].includes(f.key))):s.fields);

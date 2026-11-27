@@ -3,7 +3,7 @@ import {cutJointTypes} from './facade-fabrication.mjs';
 import {restraintSymbol} from './restraint-symbol.mjs';
 import {sectionOutline,sectionFaceWidth} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
-import {defaultFacade,facadeModel,beamLevel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs';
+import {defaultFacade,facadeModel,beamLevel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,GRAVITY} from './facade-model.mjs?v=raccords-angle';
 
 const supportDofs=['ux','uy','uz','rx','ry','rz'];
 const supportTypes={
@@ -153,7 +153,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px">'+Object.entries(cutJointTypes).map(([type,label])=>
     '<label class="check" style="border:1px solid #a4b6bd;padding:6px;display:grid;justify-items:center;text-align:center;align-content:start">'+
     '<input type="radio" data-cut-joint="'+esc(key)+'" name="cut-joint-'+esc(faceTitle+'-'+key)+'" value="'+type+'"'+
-    (joint.selected===type?' checked':'')+(type==='mitre'&&!joint.equal?' disabled':'')+'><svg width="100%" viewBox="0 0 99 63" aria-hidden="true" style="max-width:110px">'+
+    (joint.selected===type?' checked':'')+(type==='mitre'&&!joint.equal?' disabled':'')+'><svg width="100%" viewBox="0 0 99 63" aria-hidden="true" style="max-width:86px">'+
     '<g transform="'+mirrorX+' '+mirrorY+'" stroke="#31545e" stroke-width="1.2"><path d="'+shapes[type][0]+'" fill="#86a9b7"/>'+
     '<path d="'+shapes[type][1]+'" fill="#a4c9bd"/></g></svg><span>'+esc(label)+'</span></label>').join('')+'</div>'+
    (!joint.equal?'<p class="help">L’onglet à 45° requiert des largeurs visibles égales.</p>':'')+'</div>';
