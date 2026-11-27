@@ -1,3 +1,4 @@
+import {esc,printReportDocument} from './facade-report.mjs';
 const guides={
  accueil:['SOTTAS Engineering',
   [['Préparer une affaire','Crée ou sélectionne le projet actif. Renseigne son identification et règle les unités avant de créer les éléments. Les outils reprennent le projet actif et, selon la page, l’élément sélectionné.'],
@@ -125,13 +126,10 @@ export function openContextManual(tool,language='fr',nativeActions){
  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
  dialog.querySelector('[data-print]').onclick=()=>{
   if(tool==='actions'&&nativeActions){dialog.close();nativeActions(current);return;}
-  const popup=window.open('','_blank');
-  if(!popup)return;
-  popup.document.title=t[current+1]+' · '+guide[0];
-  const style=popup.document.createElement('style');style.textContent='body{font:11pt/1.55 Arial;max-width:180mm;margin:12mm auto;padding:0 8mm}h1{color:#763242}h3{break-after:avoid}section{break-inside:avoid}';
-  const heading=popup.document.createElement('h1');heading.textContent=popup.document.title;
-  popup.document.head.append(style);
-  popup.document.body.append(heading,popup.document.importNode(sectionList(guide[current+1]),true));popup.print();
+  const title=t[current+1]+' · '+guide[0];
+  printReportDocument(title,'<!doctype html><html lang="'+esc(language)+'"><meta charset="utf-8"><title>'+esc(title)+'</title>'+
+   '<style>body{font:11pt/1.55 Arial;max-width:180mm;margin:12mm auto;padding:0 8mm}h1{color:#763242}h3{break-after:avoid}section{break-inside:avoid}</style>'+
+   '<h1>'+esc(title)+'</h1>'+sectionList(guide[current+1]).outerHTML);
  };
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  document.body.append(dialog);

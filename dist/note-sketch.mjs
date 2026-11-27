@@ -20,8 +20,11 @@ const rectCorners=(x,y,width,height)=>[[x,y],[x+width,y],[x+width,y+height],[x,y
 const imageCenter=({x,y,width,height})=>[x+width/2,y+height/2];
 const imageCorners=image=>rectCorners(image.x,image.y,image.width,image.height)
  .map(point=>transformSketchPoint(point,imageCenter(image),1,image.angle||0));
+function printableImages(images){
+ return (images??[]).filter(image=>/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(image.src));
+}
 function imagesMarkup(images){
- return (images??[]).filter(image=>/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(image.src))
+ return printableImages(images)
   .map(image=>'<image href="'+esc(image.src)+'" x="'+image.x+'" y="'+image.y+'" width="'+image.width+'" height="'+image.height+
    '" transform="rotate('+(image.angle||0)+' '+imageCenter(image).join(' ')+')"/>').join('');
 }
@@ -36,6 +39,49 @@ function drawing(sketch,index,interactive){
 }
 export const createSketch=(paper='sketch')=>({type:'sketch',paper,strokes:[],labels:[],grid:false});
 export const printSketch=(sketch,index)=>drawing(sketch,index,false);
+export function printCroppedSketch(sketch,index){
+ const H=sketchHeight(sketch);
+ const template=document.createElement('template');
+ template.innerHTML=printSketch(sketch,index);
+ const svg=template.content.firstElementChild;
+ let left=W,top=H,right=0,bottom=0;
+ function include(x0,y0,x1=x0,y1=y0){
+  if(![x0,y0,x1,y1].every(Number.isFinite))return;
+  left=Math.min(left,x0);top=Math.min(top,y0);right=Math.max(right,x1);bottom=Math.max(bottom,y1);
+ }
+ for(const stroke of sketch.strokes){
+  const radius=lineWidth(stroke)/2;
+  for(const [x,y] of stroke.points)include(x-radius,y-radius,x+radius,y+radius);
+ }
+ for(const image of printableImages(sketch.images))for(const [x,y] of imageCorners(image))include(x,y);
+ if(svg.querySelector('foreignObject')){
+  const measure=document.createElement('div');
+  Object.assign(measure.style,{position:'fixed',left:'-10000px',top:'0',visibility:'hidden',pointerEvents:'none'});
+  measure.setAttribute('aria-hidden','true');
+  measure.attachShadow({mode:'open'}).append(svg);
+  svg.style.cssText='display:block;width:'+W+'px;height:'+H+'px';
+  document.body.append(measure);
+  try{
+   const page=svg.getBoundingClientRect();
+   const range=document.createRange();
+   for(const label of svg.querySelectorAll('foreignObject .sketch-label')){
+    range.selectNodeContents(label);
+    const boxes=[range.getBoundingClientRect(),...Array.from(label.querySelectorAll('table,input'),el=>el.getBoundingClientRect())];
+    for(const box of boxes)if(box.width&&box.height)
+     include((box.left-page.left)*W/page.width,(box.top-page.top)*H/page.height,
+      (box.right-page.left)*W/page.width,(box.bottom-page.top)*H/page.height);
+   }
+  }finally{measure.remove();}
+ }
+ if(left>=right||top>=bottom)return '';
+ const margin=14;
+ const x=clamp(Math.floor(left-margin),0,W),y=clamp(Math.floor(top-margin),0,H);
+ const width=clamp(Math.ceil(right+margin),0,W)-x,height=clamp(Math.ceil(bottom+margin),0,H)-y;
+ if(width<=0||height<=0)return '';
+ svg.setAttribute('viewBox',[x,y,width,height].join(' '));
+ svg.style.cssText='width:'+(width/W*100)+'%;height:auto';
+ return svg.outerHTML;
+}
 export function sketchEditor(sketch,index,{below=true}={}){
  return '<section data-sketch="'+index+'"><div data-sketch-toolbar><div class="note-tools">'+tools+
   '<label>Couleur <input type="color" data-ink-color value="'+esc(sketch.penColor||'#203c50')+'"></label>'+

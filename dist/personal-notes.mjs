@@ -1,6 +1,6 @@
 import {cleanNoteHtml,noteTextStyles} from './note-content.mjs';
 import {bindSketch,createSketch,printSketch,sketchEditor} from './note-sketch.mjs';
-import {esc} from './facade-report.mjs';
+import {esc,printReportDocument} from './facade-report.mjs';
 
 function database(scoped=false){
  return new Promise((resolve,reject)=>{
@@ -411,12 +411,10 @@ export async function mountNotes(host,{scope=null,source=null,initialNote=null}=
   if(action==='new'){note={id:noteId(),scope,folder:folders.some(item=>item.id===folder)?folder:'',theme:'',date:noteDate(),blocks:[newPage()]};notes.unshift(note);folder=note.folder;collapsedSections.delete(folder);render();save();host.querySelector('.note-properties').open=true;host.querySelector('[data-theme]').focus();return;}
   if(action==='save'){save();return;}
   if(action==='print'){
-   const win=open('','_blank');
-   if(!win){host.querySelector('[data-note-status]').textContent='Autorise la fenêtre d’impression.';return;}
    const title=esc(noteName(note));
    const pages=note.blocks.map((page,i)=>'<section class="sheet"><header><strong>'+title+'</strong><span>'+esc(note.date)+' · '+(i+1)+' / '+note.blocks.length+'</span></header>'+printSketch(page,i)+'</section>').join('');
-   win.document.write('<!doctype html><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;font:10pt system-ui}.sheet{width:190mm;margin:auto;break-inside:avoid;break-after:page}.sheet:last-child{break-after:auto}svg{display:block;width:100%;height:auto}header{display:flex;justify-content:space-between;gap:1rem;min-height:6mm;margin-bottom:1mm}header strong{overflow-wrap:anywhere}*{print-color-adjust:exact}'+noteTextStyles+'</style>'+pages);
-   win.document.close();win.focus();win.print();return;
+   printReportDocument(noteName(note),'<!doctype html><meta charset="utf-8"><title>'+title+'</title><style>@page{size:A4 portrait;margin:8mm}body{margin:0;font:10pt system-ui}.sheet{width:190mm;margin:auto;break-inside:avoid;break-after:page}.sheet:last-child{break-after:auto}svg{display:block;width:100%;height:auto}header{display:flex;justify-content:space-between;gap:1rem;min-height:6mm;margin-bottom:1mm}header strong{overflow-wrap:anywhere}*{print-color-adjust:exact}'+noteTextStyles+'</style>'+pages);
+   return;
   }
   if(action==='page'){
    const prefs=activePage?.preferences()??{};

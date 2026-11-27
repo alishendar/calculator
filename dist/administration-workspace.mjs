@@ -1,4 +1,4 @@
-import {bindSketch,createSketch,printSketch,sketchEditor} from './note-sketch.mjs';
+import {bindSketch,createSketch,printCroppedSketch,sketchEditor} from './note-sketch.mjs';
 import {captureTaskSlot,durationLabel,mountTaskAgenda,plannedLabel,taskSlotFields} from './task-agenda.mjs';
 import {revisionSlot,bindRecordRevisions,bindCalculationVersions} from './calculation-versions.mjs';
 import {participantRows} from './meeting-participants.mjs';
@@ -654,8 +654,10 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     const src=imageSource(block.file);
     return '<figure style="break-inside:avoid">'+(src?'<img style="max-width:100%;max-height:180mm" src="'+src+'" alt="'+esc(block.file.name)+'">':'')+
      '<figcaption>Annexe · '+esc(block.file.name)+(block.caption?' · '+esc(block.caption):'')+'</figcaption></figure>';
-   }).join('')+(point.sketches??[]).map((sketch,index)=>'<figure class="admin-pv-printed-note"><h4>Note '+(index+1)+'</h4>'+
-    printSketch(sketch,'pv-'+pointIndex+'-'+index)+'</figure>').join('')+
+   }).join('')+(point.sketches??[]).map((sketch,index)=>{
+    const drawing=printCroppedSketch(sketch,'pv-'+pointIndex+'-'+index);
+    return drawing?'<figure class="admin-pv-printed-note"><h4>Note '+(index+1)+'</h4>'+drawing+'</figure>':'';
+   }).join('')+
     (point.references??[]).map(ref=>'<aside><h4>Point annexé · '+esc(referenceLabel(ref))+'</h4>'+referenceContent(ref)+'</aside>').join('')+(point.task&&(point.due||point.owner)?'<p>'+[point.due&&'Échéance · '+esc(point.due),point.owner&&'Responsable · '+esc(point.owner)].filter(Boolean).join(' · ')+'</p>':'')).join('');
    printReport(project,'PV · '+meeting.title,'<style>.admin-pv-printed-note{margin:4mm auto;break-inside:avoid;max-width:155mm}.admin-pv-printed-note svg{display:block;max-height:222mm}</style><p>'+esc(meeting.date)+'</p><h2>Participants</h2>'+people+
     '<h2>Échanges et décisions</h2>'+points+'<h2>Actions</h2><ul>'+
