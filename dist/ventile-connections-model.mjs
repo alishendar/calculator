@@ -29,15 +29,23 @@ export function connectionSnapshot(state){
   f1.boundary.map(([a,b])=>[f1.yMin-a,crossDatum1-b]),
   f2.boundary.map(([a,b])=>[b-f2.zMin,a-datum2])
  ];
+ const outerPieces=r.splices[1].pieces;
+ const baseEdges=sections[0].map(point=>point[1]/1000);
+ // Les extrémités de F2 couvrent la section de F1 de rive. Les raccords intérieurs restent à leur abscisse.
+ const outerStart=Math.min(outerPieces[0].a,r.f1pos[0]+Math.min(...baseEdges));
+ const outerEnd=Math.max(outerPieces.at(-1).b,r.f1pos.at(-1)+Math.max(...baseEdges));
  const verticalFixed=v.o2!=='V'||v.verticalMode==='all'?null:r.splices[1].analysisPieces.map(piece=>piece.supports.at(-1));
  const xOnly=joint=>verticalFixed!==null&&!verticalFixed.some(position=>Math.abs(position-joint.y)<EPS);
- function limits(splice,at){
-  const piece=splice.pieces.find(p=>at>=p.a-EPS&&at<=p.b+EPS);
-  return piece?[(piece.a-at)*1000,(piece.b-at)*1000]:[0,0];
+ function limits(pieces,at,extend=false){
+  const piece=pieces.find(p=>at>=p.a-EPS&&at<=p.b+EPS);
+  if(!piece)return [0,0];
+  const a=extend&&piece===outerPieces[0]?outerStart:piece.a;
+  const b=extend&&piece===outerPieces.at(-1)?outerEnd:piece.b;
+  return [(a-at)*1000,(b-at)*1000];
  }
  const joints=r.joints.map(joint=>{
   const along1=v.o1==='H'?joint.z:joint.y,along2=v.o2==='H'?joint.z:joint.y;
-  const limit1=limits(r.splices[0],along1),limit2=limits(r.splices[1],along2);
+  const limit1=limits(r.splices[0].pieces,along1),limit2=limits(outerPieces,along2,true);
   const splice=r.splices.some((family,i)=>family.positions.some(p=>Math.abs(p.s-(i===0?along1:along2))<EPS));
   const pads=runs1.flatMap(a=>runs2.map(b=>{
    const transverse1=[Math.max(a[0],limit2[0]),Math.min(a[1],limit2[1])];
