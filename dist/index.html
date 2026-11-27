@@ -68,7 +68,7 @@
 .project-cover-field [hidden] { display:none; }
 .project-home-image { display:block; width:100%; max-height:280px; object-fit:contain; object-position:left; margin-top:12px; }
 .chassis-placement-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,280px);gap:1rem;align-items:start}.chassis-placement-views{min-width:0}.chassis-placement-mass{padding:1rem;background:#f4f7fa;border:1px solid #cdd8e3;border-radius:.65rem}.chassis-placement-mass h3{margin:0 0 .45rem}.chassis-placement-mass dl{margin:.55rem 0}.chassis-placement-mass dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;padding:.35rem 0;border-bottom:1px solid #dce4eb}.chassis-placement-mass dd{margin:0;font-weight:650}.chassis-total-value{margin:.25rem 0;font-size:1.35rem;font-weight:750}.chassis-transport-count{margin-top:1rem}.chassis-required-count{background:#e2edf4;padding-inline:.35rem!important}.chassis-required-count dd{font-size:1.1rem}@media(max-width:800px){.chassis-placement-layout{grid-template-columns:minmax(0,1fr)}}
-</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=localisation-photos"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=aide-contextuelle-2"></script><style>
+</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=localisation-photos"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./cut-list.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=aide-contextuelle-2"></script><style>
 .geometry-stability { padding:9px 12px; margin:9px 0; border-left:4px solid #777; background:#f3f4f5; }
 .geometry-stability[data-state=stable] { border-color:#24734d; background:#eaf5ee; color:#184c35; }
 .geometry-stability[data-state=unstable] { border-color:#bc1327; background:#fceef0; color:#801a2b; }
@@ -172,7 +172,7 @@ const current=()=>activeProjects().find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','controle-chantier','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','mes-notes','pilotage-taches','documents-manquants','controle-vitrages'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','controle-chantier','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','mes-notes','pilotage-taches','documents-manquants','controle-vitrages','debitage-commandes'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';window.dispatchEvent(new Event('sottas-tasks-changed'));return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -617,11 +617,11 @@ const homeTools=[
  ['Garde-corps',6,'#garde-corps'],['Tolérances et mouvements',8,'#tolerances-mouvements']
 ];
 const iconPaths=['M3 19V5h7l2 3h9v11z M3 10h18','M3 16h18 M6 3v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2m4-6v8m-2-2 2 2 2-2 M5 16l-2 4h4z m14 0-2 4h4z','M4 4h16v3h-6v10h6v3H4v-3h6V7H4z','M5 8h14v12H5z M4 4h16 M4 3v2m16-2v2 M8 16l4-4m1 4 4-4','M4 3v18m4-16v16m1-13 11-4v14L9 22z m0 7 11-4','M4 6l13-3v14l-13 3z m4 4 4-4 M17 7l4-1v14l-13 3v-4','M3 8l18-4 M4 9v12m7-13v11m9-13v11 M4 14l16-4','M4 3h4v18H4z M8 8h12v3H8m1 7 9-7','M4 4v16m16-16v16 M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3','M3 5h18v14H3z M7 5v14m10-14v14 M7 8l10 8m-10 0 10-8','M3 14h18v7H3z M9 14v7m6-14h6v7m-6 0v7 M3 17.5h18 M6 5l6 2v6l-6-2z M9 6v6 M2 2h7v4 M7 6l2-2 2 3'];
-const developingHomeTools=new Set(['#controle-vitrages','#concept-montage','#garde-corps','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#controle-metre-new']);
+const developingHomeTools=new Set(['#debitage-commandes','#controle-vitrages','#concept-montage','#garde-corps','https://atelier-verre-sia-2057.bsp94.chatgpt.site','#controle-metre','#controle-metre-new']);
 function homeCard(name,i,url,editor=false){
  const key=toolKey(name,url),attributes=' data-home-tool="'+esc(key)+'"'+(hiddenHomeTools.has(key)?' hidden':'');
  const svg=toolSchemes[url??name]??'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+iconPaths[i]+'"/></svg>';
- const status=developingHomeTools.has(url)?'En cours d’élaboration':url?'':'À venir';
+ const status=url==='#debitage-commandes'?'En cours de développement':developingHomeTools.has(url)?'En cours d’élaboration':url?'':'À venir';
  const body=svg+'<div><h3>'+esc(siteText(name))+'</h3>'+(status?'<span class="muted">'+esc(siteText(status))+'</span>':'')+'</div>'+(url?'<span class="card-arrow" aria-hidden="true">›</span>':'');
  if(editor)return '<div class="card home-card"'+(url?'':' data-upcoming')+'>'+body+'</div>';
  return url?'<a class="card home-card"'+attributes+' href="'+url+'"'+(url.startsWith('https:')?' target="_blank" rel="noopener"':'')+'>'+body+'</a>':'<div class="card home-card upcoming"'+attributes+'>'+body+'</div>';
@@ -702,6 +702,7 @@ const assemblyTools=[
  ['Vis autoforeuses et vis à tôle',7,'#vis-tole']
 ];
 const implementationTools=[
+ ['Débitage et commandes',4,'#debitage-commandes'],
  ['Stockage',4,'#stockage'],['Transport',4,'#transport'],['Levage',4,'#levage'],['Pose des éléments',4,'#pose-elements'],['Concepts de montage',4,'#concept-montage'],
 ];
 const salesTools=[['Profilés PDF to DXF',3,'#atelier-de-coupe'],['Contrôle des métrés',5,'#controle-metre'],['Contrôle des métrés NEW',5,'#controle-metre-new']];
@@ -872,6 +873,9 @@ function render(){
  }else if(page==='physique-batiment'){
   body=studyHeading('Physique du bâtiment')+
    (p?'<div id="thermal-workspace"></div>':'<button class="primary" data-new>Nouveau projet</button>');
+ }else if(page==='debitage-commandes'){
+  body=studyHeading('Débitage et commandes')+'<p class="muted">En cours de développement</p>'+
+   (p?'<div id="cut-list-workspace"></div>':'<p>Sélectionne un projet pour préparer les listes.</p>');
  }else if(['transport','levage'].includes(page)){
   body=studyHeading(page==='transport'?'Transport':'Levage')+
    (p?'<div id="implementation-workspace"></div>':'<button class="primary" data-new>Nouveau projet</button>');
@@ -1145,7 +1149,7 @@ function render(){
   if(changeProject(project=>project.elements.push({id,kind:'Façade ventilée',name:'',elementName:'',geometryDraft:true})))location.hash='#atelier-ventile/'+encodeURIComponent(id);
  };
  const ventileHost=$('ventile-workspace');
- if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs?v=support-revetement'),loadAtelier()]).then(([{mountVentile}])=>{
+ if(ventileHost&&p)Promise.all([import('./ventile-workspace.mjs?v=connexions-filieres'),loadAtelier()]).then(([{mountVentile}])=>{
   if(!ventileHost.isConnected||current()?.id!==p.id)return;
   const zone=p.elements.find(e=>e.id===ventileHost.dataset.zoneId);
   const actions=[...new Map([...(window.facadeSiaActions?.()??[]),...p.actions].map(action=>[action.id,action])).values()];
@@ -1165,6 +1169,10 @@ function render(){
   if(cornerHost.isConnected)mountCornerCalculation(cornerHost,p,studies=>current()?.id===p.id&&changeProject(project=>{project.cornerStudies=structuredClone(studies);}));
  }).catch(error=>{if(cornerHost.isConnected)cornerHost.textContent=error.message;});
 
+ const cutListHost=$('cut-list-workspace');
+ if(cutListHost&&p)import('./cut-list-workspace.mjs').then(({mountCutList})=>{
+  if(cutListHost.isConnected)mountCutList(cutListHost,p,config=>current()?.id===p.id&&changeProject(project=>{project.cutList=config;}));
+ }).catch(error=>{if(cutListHost.isConnected)cutListHost.textContent='Impossible de charger les listes. '+error.message;});
  const implementationHost=$('implementation-workspace');
  if(implementationHost&&p)import('./implementation-workspace.mjs?v=chassis-chargement').then(({mountImplementation})=>{
   if(implementationHost.isConnected)mountImplementation(implementationHost,p,page,records=>current()?.id===p.id&&
@@ -1199,7 +1207,7 @@ function render(){
   if(boltHost.isConnected)mountBolts(boltHost,p,[...(window.facadeSiaActions?.()??[]),...(p?.actions??[])],page,boltHost.dataset.toolStorage);
  }).catch(error=>{if(boltHost.isConnected)boltHost.textContent='Impossible de charger l’assemblage. '+error.message;});
  const metalHost=$('metal-study-workspace');
- if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=profil-catalogue'),loadAtelier()]).then(([{mountMetalStudy}])=>{
+ if(metalHost&&p)Promise.all([import('./metal-study-workspace.mjs?v=quantite-marquise'),loadAtelier()]).then(([{mountMetalStudy}])=>{
   if(metalHost.isConnected)mountMetalStudy(metalHost,p,page,(data,profile)=>current()?.id===p.id&&
    changeProject(project=>{project.metalStudies=data;if(profile)(project.profiles??=[]).push(profile);}),
    uid,window.facadeSiaActions?.()??[],options=>openEditor('profiles',null,'marchands','assign-profile',options));

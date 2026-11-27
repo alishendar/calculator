@@ -61,10 +61,11 @@ const requestProjectAnnexes=()=>new Promise((resolve,reject)=>{
 const reviewText='J’ai pris connaissance du fait que ce calcul est automatisé et que ses résultats peuvent comporter des erreurs. J’ai vérifié les données, les hypothèses et les résultats par des contrôles de plausibilité indépendants de l’outil. J’assume la responsabilité de ce calcul et de l’utilisation de ses résultats.';
 const reviewStorage=sottasStorageKey+':attestation';
 const hostReview=new URLSearchParams(location.search).get('sottasMenu')==='1';
+let connectionConfiguration,connectionConfigurationReady=!hostReview;
 function currentSignature(){
- if(!current?.r.valid||hostReview&&!window.TrameStudy)return '';
+ if(!current?.r.valid||hostReview&&(!window.TrameStudy||!connectionConfigurationReady))return '';
  let hash=0x811c9dc5;
- const inputs=JSON.stringify(hostReview?[current.v,window.TrameStudy.capture()]:current.v);
+ const inputs=JSON.stringify(hostReview?[current.v,window.TrameStudy.capture(),...(connectionConfiguration?[connectionConfiguration]:[])]:current.v);
  for(const char of inputs)hash=Math.imul(hash^char.codePointAt(0),16777619);
  return hash.toString(36);
 }
@@ -72,7 +73,7 @@ let savedAttestation='';
 try{savedAttestation=localStorage.getItem(reviewStorage)??'';}catch{}
 const isAttested=()=>Boolean(savedAttestation)&&savedAttestation===currentSignature();
 function syncAttestation(){
- if(hostReview&&!window.TrameStudy)return;
+ if(hostReview&&(!window.TrameStudy||!connectionConfigurationReady))return;
  const signature=currentSignature();
  if(savedAttestation&&savedAttestation!==signature){
   savedAttestation='';
@@ -102,6 +103,12 @@ window.addEventListener('message',event=>{
  if(event.source!==window.parent||event.origin!==annexParent)return;
  const message=event.data;
  if(message?.type==='sottas-open-review')openReview();
+ if(message?.type==='sottas-ventile-connections'){
+  const config=message.config??{};
+  connectionConfiguration=Object.keys(config).length?config:undefined;
+  connectionConfigurationReady=true;
+  syncAttestation();
+ }
  if(message?.type==='sottas-ventile-status')syncAttestation();
  if(message?.type==='sottas-ventile-attest'){
   if(message.signature===currentSignature()&&current?.r.valid){

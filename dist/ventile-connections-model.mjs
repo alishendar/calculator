@@ -1,0 +1,128 @@
+import {etaSuggestions} from './eta-fasteners.mjs';
+
+const EPS=1e-7;
+
+function contactRuns(section,axis){
+ const {boundary}=section;
+ const plane=Math.min(...boundary.map(point=>point[axis]));
+ const other=1-axis,runs=[];
+ for(const [i,a] of boundary.entries()){
+  const b=boundary[(i+1)%boundary.length];
+  if(Math.abs(a[axis]-plane)>EPS||Math.abs(b[axis]-plane)>EPS||Math.abs(a[other]-b[other])<=EPS)continue;
+  runs.push([Math.min(a[other],b[other]),Math.max(a[other],b[other])]);
+ }
+ return runs.sort((a,b)=>a[0]-b[0]).reduce((merged,run)=>{
+  if(merged.at(-1)?.[1]>=run[0]-EPS)merged.at(-1)[1]=Math.max(merged.at(-1)[1],run[1]);
+  else merged.push(run);
+  return merged;
+ },[]);
+}
+
+export function connectionSnapshot(state){
+ if(!state?.r.valid||!state.r.hasF2||!state.v.sections?.[1])return null;
+ const {v,r}=state,[f1,f2]=v.sections.map(item=>item.p);
+ const crossDatum1=f1.fold.type==='L'?(v.o1==='H'?v.h/4:f1.h/2)+f1.zMin:0;
+ const datum2=(f2.yMin+f2.yMax)/2;
+ const runs1=contactRuns(f1,0).map(([a,b])=>[crossDatum1-b,crossDatum1-a]);
+ const runs2=contactRuns(f2,1).map(([a,b])=>[a-datum2,b-datum2]);
+ const verticalFixed=v.o2!=='V'||v.verticalMode==='all'?null:r.splices[1].analysisPieces.map(piece=>piece.supports.at(-1));
+ const xOnly=joint=>verticalFixed!==null&&!verticalFixed.some(position=>Math.abs(position-joint.y)<EPS);
+ function limits(splice,at){
+  const piece=splice.pieces.find(p=>at>=p.a-EPS&&at<=p.b+EPS);
+  return piece?[(piece.a-at)*1000,(piece.b-at)*1000]:[0,0];
+ }
+ const joints=r.joints.map(joint=>{
+  const along1=v.o1==='H'?joint.z:joint.y,along2=v.o2==='H'?joint.z:joint.y;
+  const limit1=limits(r.splices[0],along1),limit2=limits(r.splices[1],along2);
+  const splice=r.splices.some((family,i)=>family.positions.some(p=>Math.abs(p.s-(i===0?along1:along2))<EPS));
+  const pads=runs1.flatMap(a=>runs2.map(b=>{
+   const transverse1=[Math.max(a[0],limit2[0]),Math.min(a[1],limit2[1])];
+   const transverse2=[Math.max(b[0],limit1[0]),Math.min(b[1],limit1[1])];
+   const [Y,Z]=v.o1==='H'?[transverse1,transverse2]:[transverse2,transverse1];
+   return {y0:Y[0],y1:Y[1],z0:Z[0],z1:Z[1],leg:runs2.indexOf(b)+1};
+  })).filter(p=>p.y1-p.y0>EPS&&p.z1-p.z0>EPS);
+  const height=pads.length?Math.max(...pads.map(p=>p.y1))-Math.min(...pads.map(p=>p.y0)):0;
+  const traction=Math.max(0,joint.Nx),shear=Math.abs(joint.Vy),moment=Math.abs(joint.MzLocal);
+  const demand=Math.hypot(traction,shear,height?1000*moment/height:moment?Infinity:0);
+  return {...joint,label:'F1.'+(joint.j+1)+' × F2.'+(joint.k+1),pads,splice,demand,slotted:xOnly(joint)};
+ });
+ joints.sort((a,b)=>b.demand-a.demand||a.id-b.id);
+ return {joints,rails:[
+  {label:'F1',grade:v.mat1,t:f1.tf??f1.t,asymmetric:f1.fold.type!=='T'},
+  {label:'F2',grade:v.mat2,t:f2.t}
+ ]};
+}
+
+export function screwDemand(joint,points){
+ if(!points.length)return null;
+ const traction=Math.max(0,joint.Nx),moment=joint.MzLocal;
+ const toe=moment<=0?Math.min(...joint.pads.map(p=>p.y0)):Math.max(...joint.pads.map(p=>p.y1));
+ const arms=points.map(point=>Math.max(0,moment<=0?point.y-toe:toe-point.y));
+ const divisor=arms.reduce((sum,arm)=>sum+arm**2,0);
+ if(moment&&!divisor)return null;
+ return points.map((point,i)=>({...point,N:traction/points.length+(moment?1000*Math.abs(moment)*arms[i]/divisor:0),
+  V:Math.abs(joint.Vy)>EPS?Math.abs(joint.Vy)/points.length:0}));
+}
+
+function placementPads(joint,settings){
+ const r=settings.diameter/2,extra=joint.slotted?Math.max(0,(settings.slotLength-settings.diameter)/2):0;
+ return joint.pads.map(p=>({...p,y0:p.y0+settings.edge+extra,y1:p.y1-settings.edge-extra,z0:p.z0+settings.edge,z1:p.z1-settings.edge}))
+  .filter(p=>settings.edge>=r&&p.y1>=p.y0-EPS&&p.z1>=p.z0-EPS);
+}
+const contains=(p,q)=>q.y>=p.y0-EPS&&q.y<=p.y1+EPS&&q.z>=p.z0-EPS&&q.z<=p.z1+EPS;
+function gap(a,b,slotExtra){
+ return Math.hypot(a.z-b.z,Math.max(0,Math.abs(a.y-b.y)-slotExtra));
+}
+
+export function placementQuality(joint,points,settings){
+ if(points.length!==settings.count||points.some(point=>!Number.isFinite(point.y)||!Number.isFinite(point.z)))
+  return 'Complète les coordonnées des '+settings.count+' fixations.';
+ const extra=joint.slotted?Math.max(0,settings.slotLength-settings.diameter):0;
+ if(joint.slotted&&settings.slotLength<=settings.diameter)return 'La longueur de l’oblong doit dépasser son diamètre.';
+ if(settings.pitch<settings.diameter)return 'L’entraxe minimal doit au moins atteindre le diamètre.';
+ const pads=placementPads(joint,settings);
+ if(!points.every(point=>pads.some(pad=>contains(pad,point))))return 'Une fixation sort du plat de contact ou de la distance minimale au bord.';
+ if(points.some((a,i)=>points.slice(i+1).some(b=>gap(a,b,extra)<settings.pitch-EPS)))return 'Les distances minimales entre fixations ne sont pas respectées.';
+ return '';
+}
+
+export function proposeFasteners(joint,settings){
+ const pads=placementPads(joint,settings);
+ const sample=(a,b)=>Array.from({length:9},(_,i)=>a+(b-a)*i/8);
+ const candidates=pads.flatMap(p=>sample(p.y0,p.y1).flatMap(y=>sample(p.z0,p.z1).map(z=>({y,z}))));
+ if(!candidates.length)return [];
+ const extra=joint.slotted?Math.max(0,settings.slotLength-settings.diameter):0;
+ const centerY=(Math.min(...joint.pads.map(p=>p.y0))+Math.max(...joint.pads.map(p=>p.y1)))/2;
+ const centerZ=(Math.min(...joint.pads.map(p=>p.z0))+Math.max(...joint.pads.map(p=>p.z1)))/2;
+ const ordered=candidates.slice().sort((a,b)=>Math.hypot(a.y-centerY,a.z-centerZ)-Math.hypot(b.y-centerY,b.z-centerZ));
+ if(settings.count===1&&Math.abs(joint.MzLocal)<EPS)return [ordered[0]];
+ let best,bestScore=Infinity;
+ for(const first of [...ordered.slice(0,9),...ordered.slice(-12)]){
+  const points=[first];
+  while(points.length<settings.count){
+   let candidate,furthest=-Infinity;
+   for(const next of candidates){
+    const value=Math.min(...points.map(point=>gap(next,point,extra)));
+    if(value>furthest){candidate=next;furthest=value;}
+   }
+   if(furthest+EPS<settings.pitch)break;
+   points.push(candidate);
+  }
+  if(points.length!==settings.count)continue;
+  const loads=screwDemand(joint,points);
+  if(!loads)continue;
+  const center=points.reduce(([y,z],p)=>[y+p.y/points.length,z+p.z/points.length],[0,0]);
+  const score=Math.max(...loads.map(item=>item.N))*1000+Math.hypot(center[0]-centerY,center[1]-centerZ);
+  if(score<bestScore){best=points;bestScore=score;}
+ }
+ return best??[];
+}
+
+export function screwCatalogue(snapshot,joint,settings){
+ // Component I is the outer F2 plate. Component II is the F1 plate into which the screw threads.
+ const grades=[settings.grade2||snapshot.rails[1].grade,settings.grade1||snapshot.rails[0].grade];
+ const plates=[snapshot.rails[1],snapshot.rails[0]].map((rail,i)=>({etaGrade:grades[i],material:'Acier',thickness:rail.t}));
+ if(joint.slotted||settings.diameter!==4.8||snapshot.rails.some(rail=>!/^S\d{3}(?:GD)?$/.test(rail.grade)))return [];
+ return etaSuggestions('vis-tole',{stack:'2',screwType:'Autoforeuse',diameter:4.8,plates},[],[]);
+}
+

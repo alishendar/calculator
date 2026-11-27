@@ -33,7 +33,7 @@ const scope={
  marquises:'Modèle plan sous pression uniforme. Vérifications de section élastique et flèche verticale. Le flambement, le déversement, les assemblages, les ancrages et les effets tridimensionnels doivent être justifiés séparément.',
  'toles-baionnettes':'Modèle élastique de coque avec coins ouverts. Les douilles portent par contact unilatéral dans les entailles, avec jeu et glissement libre. Les renforts collés et les concentrations aux entailles restent à vérifier séparément.'
 };
-const canopyDefaults={support:'fixed',substrate:'Béton',E:'210000',braceE:'210000'};
+const canopyDefaults={quantity:1,support:'fixed',substrate:'Béton',E:'210000',braceE:'210000'};
 const cassetteMeshes={
  standard:{label:'Standard',nx:12,ny:18,foldDivisions:3},
  fine:{label:'Fin',nx:18,ny:28,foldDivisions:4},
@@ -102,6 +102,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCat
    groups.filter(([,items])=>items.length).map(([label,items])=>'<optgroup label="'+label+'">'+selected(items.map(e=>[e.id,elementLabel(e)]),record.element)+'</optgroup>').join('')+'</select></label>';
  };
  const general=()=>group((canopy?'':field('sheetNumber','Numéro de la tôle'))+field('title','Intitulé')+
+  (canopy?'<label class="field">Nombre de marquises identiques<input name="quantity" type="number" min="1" step="1" required value="'+esc(record.quantity??1)+'"></label>':'')+
   (canopy?select('element','Élément du projet',[['','Sélectionner'],...elements.map(e=>[e.id,elementLabel(e)])]):affiliation())+
   field('zone','Zone / façade')+field('author','Auteur')+field('date','Date','date')+notes('notes','Hypothèses générales'));
  const sheetOrder=new Intl.Collator('fr-CH',{numeric:true,sensitivity:'base'});
@@ -642,7 +643,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCat
   if(!validation)return;
   if(!validationFor(plausibility()))return;
   const element=(project.elements??[]).find(item=>item.id===record.element);
-  const generalRows=[...(!canopy?[['Numéro de la tôle',record.sheetNumber]]:[]),['Intitulé',record.title],['Zone',record.zone],[canopy?'Élément':'Rattachement',canopy?element?.name:affiliationLabel(record.element)],['Auteur',record.author],['Date',record.date],['Hypothèses',record.notes]];
+  const generalRows=[...(canopy?[['Nombre de marquises identiques',record.quantity??1]]:[['Numéro de la tôle',record.sheetNumber]]),['Intitulé',record.title],['Zone',record.zone],[canopy?'Élément':'Rattachement',canopy?element?.name:affiliationLabel(record.element)],['Auteur',record.author],['Date',record.date],['Hypothèses',record.notes]];
   const properties=canopy?sectionProperties(record,profiles):material();
   const geometryRows=canopy?[
    ['Structure porteuse',record.substrate],['Appuis',({fixed:'Encastrement',tie:'Rotule et tirant',column:'Rotule et poteau'})[record.support]],['Saillie',fmt(get(record,'length'),'mm')],['Largeur tributaire',fmt(get(record,'width'),'mm')],

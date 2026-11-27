@@ -1,3 +1,4 @@
+import {mountVentileConnections,ventileConnectionsReport} from './ventile-connections.mjs';
 import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {plausibilityMarkup} from './plausibility.mjs';
 import {bindDoubleReview} from './report-workflow.mjs';
@@ -8,7 +9,7 @@ import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
 const steps=[
  ['general','Données générales'],['wind','Actions SIA'],['weight','Poids propre'],
  ['frame','Ossature et consoles'],['rails','Contrôle statique des filières'],['cladding','Contrôle statique du revêtement'],
- ['notes','Notes'],['annexes','Plans et annexes'],['review','Contrôle de plausibilité']
+ ['connections','Connexions des filières'],['notes','Notes'],['annexes','Plans et annexes'],['review','Contrôle de plausibilité']
 ];
 const calculationTabs=new Set(['wind','weight','cladding','frame','rails']);
 
@@ -54,6 +55,18 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   }
   if(tab==='wind')wind();
   if(tab==='review')review();
+  if(tab==='connections'){
+   panel.innerHTML='<h2>Connexions des filières</h2><div data-ventile-connections></div>';
+   const target=panel.querySelector('[data-ventile-connections]');
+   if(!ready){target.textContent='Chargement du modèle des filières…';return;}
+   mountVentileConnections(target,calculator()?.getState(),zone.railConnections,zone.railConnectionSelection,(config,selection)=>{
+    const next={railConnections:config,railConnectionSelection:selection};
+    if(!save(next))return false;
+    Object.assign(zone,next);
+    send({type:'sottas-ventile-connections',config});
+    return true;
+   });
+  }
   if(tab==='notes'){
    panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';
    mountToolNotes(panel.querySelector('[data-tool-notes]'),project,zone.id,'Façades ventilées',studyNoteTitle(zone.name,zone.elementName));
@@ -106,7 +119,9 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   if(message?.type==='sottas-actions-ready'){
    ready=true;
    send({type:'sottas-project-actions',actions,language:window.sottasLanguage});
+   send({type:'sottas-ventile-connections',config:zone.railConnections??{}});
    send({type:'sottas-ventile-status'});
+   if(active==='connections')show(active);
    if(calculationTabs.has(active))send({type:'sottas-study-tab',tab:active});
   }else if(message?.type==='sottas-ventile-height'&&Number.isFinite(message.height)){
    frame.style.height=Math.max(500,message.height)+'px';
@@ -139,9 +154,10 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   }else if(message?.type==='sottas-annex-print'&&validated){
    const request=message.request;
    Promise.all([toolNotesMarkup(project,zone.id,'Façades ventilées',studyNoteTitle(zone.name,zone.elementName)),annexMarkup(project.id,zone.id)])
-    .then(([notes,annexes])=>send({type:'sottas-annex-print-result',request,markup:notes+annexes,
-    reportProject:project,record:{...zone,quantity:undefined}}),
-    error=>send({type:'sottas-annex-print-result',request,error:error.message}));
+    .then(([notes,annexes])=>send({type:'sottas-annex-print-result',request,
+     markup:ventileConnectionsReport(calculator()?.getState(),zone.railConnections,zone.railConnectionSelection)+notes+annexes,
+    reportProject:project,record:{...zone,quantity:undefined}}))
+    .catch(error=>send({type:'sottas-annex-print-result',request,error:error.message}));
   }
  }
  window.addEventListener('message',receive);
