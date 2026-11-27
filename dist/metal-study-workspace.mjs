@@ -1,5 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
-import {mountCalculationNotes,notesMarkup} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {initialFrame,changeCarrier,addMember,dimensionFields,setDimension,frameView,calculateFrame,frameResults} from './canopy-frame.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
@@ -635,7 +635,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
  const checks=()=>scopeNote()+checksSummary()+'<ul><li>Vérifier le signe des actions et les coefficients saisis.</li>'+
   (canopy?'<li>Vérifier les profils et les ancrages aux appuis, la stabilité et les cas de soulèvement.</li>':
    '<li>Vérifier l’arrachement aux entailles, l’écrasement des appuis, la rigidité dans le plan et les renforts collés. Une grande flèche par rapport à l’épaisseur requiert une analyse adaptée.</li>')+'</ul>';
- const notesId=()=>page+':'+record.id;
+ const notesOptions=()=>({annexKey:page+':'+record.id});
  async function report(button){
   const context=plausibility(),validation=validationFor(context);
   if(!validation)return;
@@ -655,18 +655,24 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    ['Entraxe des fixations',get(record,'attachments')>1?fmt(bayonetAxes(get(record,'height'),get(record,'attachments'),bottomAxis(),topAxis(),bayonetHeight())?.pitch,'mm'):'—'],
    ['Renforts',[reinforcementConfig().type,reinforcementConfig().material,record.reinforcementCount,record.reinforcementNotes].filter(Boolean).join(' · ')],['Modèle','Coque pliée au premier ordre']
   ];
-  const actionRows=studyCases().flatMap(c=>Object.entries(c.terms??{}).filter(([id,factor])=>actionIds().includes(id)&&Number(factor)).map(([id,factor])=>{
-   const action=actions.find(item=>item.id===id);
-   return [c.name,action?.name??id,fmt(Number(action?.value),'kN/m²'),factor];
-  }));
-  const annexNotes=await notesMarkup(project.id,notesId());
-  printReport(project,title+' · '+(record.title??''),'<h2>Données générales</h2>'+table(['Champ','Valeur'],generalRows)+
-   '<h2>Géométrie</h2>'+(canopy&&record.frame?frameView(record.frame,profiles,frameSelected,frameAngle,false)+table(['Ancrages au mur','Détail'],[[record.substrate,record.anchorDetail]]):table(['Champ','Valeur'],geometryRows)+diagram())+(canopy?'':materialSummary()+reinforcementSketch(false))+'<h2>Actions</h2>'+table(['Cas','Action','Valeur','Coefficient signé'],actionRows)+
-   (canopy?'<h2>Répartition des charges</h2>'+states.map(state=>'<h3>'+state+'</h3>'+results(state,'loads')).join(''):'')+
-   states.map(state=>'<h2>'+state+'</h2>'+results(state)+
-    studyCases().filter(item=>item.state===state&&item.id!==currentCase(state)?.id).map(item=>
-     '<h3>'+esc(item.name)+'</h3>'+results(state,undefined,resolvedCase(item).terms,false,item)).join('')).join('')+(canopy||!hasReinforcements()?'':'<h2>Contrôle des renforts</h2>'+reinforcementResults(false))+'<h2>Contrôle de plausibilité</h2>'+scopeNote()+checksSummary()+
-   '<p>'+ esc(attestationText)+'</p><h2>Annexes et plans</h2>' +annexList()+annexNotes,{record,archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
+  const actionDetails=table(['Action','Valeur caractéristique','Unité'],areaActions.filter(a=>actionIds().includes(a.id)).map(a=>[a.name,a.value,a.unit]));
+  const caseDetails=table(['Cas','État limite','Coefficients signés'],studyCases().map(c=>[c.name,c.state,
+   Object.entries(resolvedCase(c).terms).filter(([,factor])=>Number(factor)).map(([id,factor])=>(id===deadLoad.id?'Poids propre':actions.find(a=>a.id===id)?.name||id)+' × '+factor).join(' · ')]));
+  const perCase=(state,mode)=>studyCases().filter(item=>item.state===state).map(item=>
+   '<h3>'+esc(item.name)+'</h3>'+results(state,mode,resolvedCase(item).terms,false,item)).join('');
+  const geometry=canopy&&record.frame?
+   frameView(record.frame,profiles,frameSelected,frameAngle,false)+table(['Ancrages au mur','Détail'],[[record.substrate,record.anchorDetail]]):
+   table(['Champ','Valeur'],geometryRows)+diagram()+(canopy?'':materialSummary());
+  const annexFiles=annexList(),notes=await toolNotesMarkup(project,record.id,title,studyNoteTitle(record.sheetNumber??record.number,record.title),notesOptions());
+  const out=reportSection(tabTitles[0],table(['Champ','Valeur'],generalRows))+
+   reportSection(tabTitles[1],actionDetails)+reportSection(tabTitles[2],caseDetails)+reportSection(tabTitles[3],geometry)+
+   (canopy?reportSection(tabTitles[4],states.map(state=>perCase(state,'loads')).join('')):reportSection(tabTitles[10],reinforcementSketch(false)))+
+   reportSection(tabTitles[5],perCase('ELU',canopy?'diagrams':undefined))+
+   (canopy?reportSection(tabTitles[12],perCase('ELU','profiles'))+reportSection(tabTitles[11],perCase('ELU','reactions')):'')+
+   reportSection(tabTitles[6],perCase('ELS',canopy?'diagrams':undefined))+
+   (!canopy&&hasReinforcements()?reportSection(tabTitles[9],reinforcementResults(false)):'')+
+   notes+reportSection(tabTitles[7],annexFiles)+reportSection(tabTitles[8],scopeNote()+checksSummary()+'<p>'+esc(attestationText)+'</p>');
+  printReport(project,title+' · '+(record.title??''),out,{record,archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  const previewDrawing=()=>'<p class="muted">'+esc(sheetDimensions(record))+'</p>'+diagram(true);
  function render(){
@@ -692,11 +698,9 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[]){
    [0,1,2,3,10,4,5,12,11,6,9,13,7,8].filter(index=>index===11||index===12?canopy:index===4?canopy:index===10?!canopy:index!==9||!canopy&&hasReinforcements()).map(index=>
     '<button data-study-tab="'+index+'" '+(active===index?' aria-current="step"':'')+'>'+esc(tabTitles[index])+'</button>').join('')+
    '</nav></aside><div class="'+(canopy||cassetteResults?'facade-content':'metal-study-layout')+'"><section class="panel">'+
-   (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabTitles[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>'+(active===7?'<section class="annex-notes-section"><h3>Notes des annexes</h3><div data-metal-notes></div></section>':''))+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
+   (active===8?checks()+plausibilityMarkup(plausibility()):'<h2>'+esc(tabTitles[active])+'</h2><form data-metal-form>'+bodies[active]()+'</form>')+(active===8&&validationFor(plausibility())?reportButtons('data-study-report'):'')+'<p data-study-status role="status"></p></section>'+
    (canopy||cassetteResults?'':'<section class="panel metal-study-preview"><h2>Schéma de principe</h2><div data-study-drawing>'+previewDrawing()+'</div>'+scopeNote()+'</section>')+'</div></div>';
-  mountToolNotes(host.querySelector('[data-tool-notes]'),project,record.id,title,record.title);
-  const noteHost=host.querySelector('[data-metal-notes]');
-  if(noteHost)mountCalculationNotes(noteHost,project.id,notesId()).catch(error=>{if(noteHost.isConnected)noteHost.textContent='Impossible de charger les notes. '+error.message;});
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,record.id,title,studyNoteTitle(record.sheetNumber??record.number,record.title),notesOptions());
   const field=host.querySelector('[data-shell-field]');
   if(field)bindCassetteField(field,plottedCassette);
   host.querySelector('[data-metal-form]')?.addEventListener('submit',event=>event.preventDefault());

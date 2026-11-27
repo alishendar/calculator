@@ -1,11 +1,11 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {storedSheetResult} from './sheet-result-store.mjs';
 import {reactionDiagram,bindReactionDiagram} from './parapet-reactions.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {materialForms,materialReference} from './sections/materials.mjs';
 import {materialGrade} from './profile-studio/material-grades.js';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
-import {esc,table,reportButtons,printReport} from './facade-report.mjs';
+import {esc,table,reportButtons,printReport,reportSection} from './facade-report.mjs';
 import {factorFor,validModes} from './sia260-factors.mjs';
 import {bindCassetteField,cassetteFieldMarkup} from './cassette-results.mjs?v=inspection-pic';
 import {parapetMeshes,parapetContactBands} from './parapet-solver.mjs?v=solveur-disque';
@@ -354,20 +354,24 @@ export function mountParapetSheet(host,project,actions=[],embedded=null){
   if(!validation||!items.every(resultAvailable))return;
   button.disabled=true;
   try{
-   const annexes=project?await annexMarkup(project.id,'tole-acrotere'):'';
+   const [notes,annexes]=project?await Promise.all([
+    toolNotesMarkup(project,'tole-acrotere','Tôle d’acrotère'),annexMarkup(project.id,'tole-acrotere')
+   ]):['',''];
    if(!button.isConnected||validationFor(reviewContext())?.date!==validation.date)return;
-   const strength='<h2>Matière et géométrie</h2>'+table(['Paramètre','Valeur'],[
+   const strength=table(['Paramètre','Valeur'],[
     ['Nuance',d.material],['Épaisseur (mm)',d.thickness],['Dessus (mm)',d.width],['Profondeur (mm)',d.length],
     ['Retour gauche (mm)',d.left],['Retour droit (mm)',d.right],['Appui dans le rayon',supportLabel(d)],
     ['Maillage',(parapetMeshes[d.meshPreset]??parapetMeshes.standard).label]])+strengthReadout();
-   const loads='<h2>Actions et coefficients</h2>'+table(['Cas','État','Poids propre γG','Vent','Vent caractéristique (kN/m²)','Coefficient du vent'],
+   const loads=table(['Cas','État','Poids propre γG','Vent','Vent caractéristique (kN/m²)','Coefficient du vent'],
     items.map(c=>{
      const action=chosen().find(a=>Number(c.terms[a.id]||0)!==0);
      return [c.name,c.state,c.terms.G??0,action?.name??'—',action?fmt(action.value):'—',action?c.terms[action.id]:'—'];
     }));
-   const output='<h2>Résultats dont la plausibilité a été confirmée</h2>'+items.map(c=>caseMarkup(c,results.get(c.id),true)).join('');
-   printReport(project??{},'Rapport technique · Tôle d’acrotère',strength+loads+output+
-    '<h2>Attestation de plausibilité</h2><p>'+esc(attestationText)+'</p><p>Attestation du '+dateLabel(validation.date)+'</p>'+annexes,
+   const actions=table(['Action','Valeur (kN/m²)'],chosen().map(action=>[action.name,fmt(action.value)]));
+   const output=state=>items.filter(c=>c.state===state).map(c=>caseMarkup(c,results.get(c.id),true)).join('');
+   printReport(project??{},'Rapport technique · Tôle d’acrotère',reportSection(steps[0],strength)+reportSection(steps[1],actions)+reportSection(steps[2],loads)+
+    reportSection(steps[3],output('ELU'))+reportSection(steps[4],output('ELS'))+notes+annexes+
+    reportSection('Contrôle de plausibilité','<p>'+esc(attestationText)+'</p><p>Attestation du '+dateLabel(validation.date)+'</p>'),
     {record:d,archive:button.hasAttribute('data-archive-report')?{button,context,validation}:null});
   }catch(error){
    const status=host.querySelector('[data-approval-status]');

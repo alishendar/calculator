@@ -127,6 +127,7 @@ function preparePrint(){
  buildPrintReport(current.v,current.r);
  window.TrameI18n?.apply();
  if(typeof printContext.markup==='string')$('#printReport').insertAdjacentHTML('beforeend',printContext.markup);
+ $('#printReport').insertAdjacentHTML('beforeend','<section><h2>Contrôle de plausibilité</h2><p>Contrôle de plausibilité confirmé.</p></section>');
  reportOpeningModule?.installReportOpening($('#printReport'),printContext.reportProject??{},'Rapport statique · Façade ventilée',printContext.record);
 }
 async function archiveVentile(request){

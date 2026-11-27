@@ -1,6 +1,5 @@
-import {mountToolNotes} from '../personal-notes.mjs';
-import {reportOpening,reportOpeningStyle,commonCoverStyle} from '../report-opening.mjs';
-import {esc,printReport} from '../facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from '../personal-notes.mjs';
+import {esc,printReport,reportSection,cloneReportContent} from '../facade-report.mjs';
 import {mountAnnexes,annexMarkup} from '../plan-annexes.mjs';
 import {installBeamCombinations,modelForBeamCase} from './beam-combinations.mjs?v=elu-els';
 import {beamSignature,beamValidationContext,plausibilityMarkup,savePlausibility,validationFor} from '../plausibility.mjs';
@@ -305,7 +304,7 @@ mountAnnexes(beamAnnexHost,beamProjectId,beamAnnexId,{heading:'',paste:true}).ca
 let beamInfo={};
 try{beamInfo=JSON.parse(localStorage.getItem(beamInfoKey))??{};}catch{}
 const beamNotes=$('beam-tool-notes');
-if(beamNotes)mountToolNotes(beamNotes,{id:beamProjectId,name:window.parent.sottasActions?.reportProject()?.name},beamAnnexId,'Atelier poutres',beamInfo.title);
+if(beamNotes)mountToolNotes(beamNotes,{id:beamProjectId,name:window.parent.sottasActions?.reportProject()?.name},beamAnnexId,'Atelier poutres',studyNoteTitle(params.get('studyNumber'),beamInfo.title||params.get('studyName')));
 let beamVersionRecord,beamVersionInfo;
  function beamVersionState(){
   const {calculationVersion,...general}=beamInfo;
@@ -351,54 +350,40 @@ $('beam-attestation').addEventListener('submit',event=>{
  if(error)event.target.querySelector('[role=status]').textContent=error;
  else refreshBeamAttestation();
 });
-$('archive-beam').addEventListener('click',async event=>{
- const button=event.currentTarget,context=beamAttestation(),validation=validationFor(context);
- const project=window.parent.sottasActions?.reportProject();
- if(!project||project.id!==context.project||!calculation||!validation)return;
+async function printBeam(button,archive){
+ const context=beamAttestation(),validation=validationFor(context);
+ const parentProject=window.parent.sottasActions?.reportProject();
+ const project=parentProject?.id===context.project?parentProject:{id:beamProjectId};
+ if(button.disabled||!calculation||!validation||(archive&&!parentProject))return;
  button.disabled=true;
  try{
-  const annexes=await annexMarkup(beamProjectId,beamAnnexId);
-  if(validationFor(beamAttestation())?.date!==validation.date)return;
-  const source=$('calculation-results'),copy=source.cloneNode(true);
-  const originals=[...source.querySelectorAll('canvas')];
-  copy.querySelectorAll('canvas').forEach((canvas,i)=>{
-   const image=document.createElement('img');
-   image.src=originals[i].toDataURL();
-   image.alt=originals[i].getAttribute('aria-label')||'Diagramme';
-   image.style.maxWidth='100%';
-   canvas.replaceWith(image);
-  });
-  copy.querySelectorAll('button,input,select').forEach(control=>control.remove());
-  copy.querySelectorAll('details').forEach(detail=>{detail.open=true;});
-  printReport(project,'Rapport de calcul · '+context.label,'<p>Profilé '+esc(state.profile)+' · longueur '+esc(state.L)+' m</p>'+copy.innerHTML+annexes,
-   {record:beamVersionState(),archive:{button,context,validation}});
- }catch(error){$('beam-approval-status').textContent=error.message;}
+  const [notes,annexes]=await Promise.all([
+   toolNotesMarkup(project,beamAnnexId,'Atelier poutres',studyNoteTitle(params.get('studyNumber'),beamInfo.title||params.get('studyName'))),
+   annexMarkup(beamProjectId,beamAnnexId,{chapter:""})
+  ]);
+  if(!calculation||validationFor(beamAttestation())?.date!==validation.date)return;
+  const panels=[...document.querySelectorAll('[data-beam-pane]')];
+  const content=beamTabs.map(tab=>{
+   const pane=tab.dataset.beamTab,label=tab.textContent.trim();
+   if(pane==='notes')return notes;
+   if(pane==='annexes'){
+    const section=panels.find(panel=>panel.dataset.beamPane==='annexes');
+    const html=cloneReportContent(section,{omit:'#beam-annex-files'});
+    return reportSection(label,html+annexes);
+   }
+   if(pane==='review')return reportSection(label,'<p>Contrôle de plausibilité confirmé · '+esc(validation.date)+'</p>');
+   const items=panels.filter(panel=>panel.dataset.beamPane===pane||
+    (pane==='general'&&panel.classList.contains('beam-panel')))
+    .filter(panel=>!panels.some(parent=>parent!==panel&&parent.dataset.beamPane===pane&&parent.contains(panel)));
+   return reportSection(label,items.map(panel=>cloneReportContent(panel)).join(''));
+  }).join('');
+  printReport(project,'Rapport de calcul · '+context.label,content,
+   {record:beamVersionState(),archive:archive?{button,context,validation}:null});
+ }catch(error){toast('Impression impossible · '+error.message);}
  finally{button.disabled=false;}
-});
-$('print').addEventListener('click',async()=>{
- const button=$('print');
- if(button.disabled||!calculation||!validationFor(beamAttestation()))return;
- button.disabled=true;
- const annex=document.createElement('div');
- try{
-  annex.innerHTML=await annexMarkup(beamProjectId,beamAnnexId);
-  if(!calculation||!validationFor(beamAttestation()))return;
-  const record=beamVersionState(),opening=document.createElement('div');
-  if(record.calculationVersion){
-   const project=window.parent.sottasActions?.reportProject()??{};
-   opening.innerHTML=reportOpeningStyle+commonCoverStyle+reportOpening(project,'Rapport de calcul · '+beamAttestation().label,record).front;
-   document.body.prepend(opening);
-  }
-  document.body.append(annex);
-  await Promise.allSettled([...annex.querySelectorAll('img')].map(img=>img.decode()));
-  const sections=[...document.querySelectorAll('details')],previous=sections.map(detail=>detail.open);
-  sections.forEach(detail=>detail.open=true);
-  const restore=()=>{opening.remove();annex.remove();sections.forEach((detail,i)=>detail.open=previous[i]);};
-  window.addEventListener('afterprint',restore,{once:true});
-  window.print();
- }catch(error){annex.remove();toast('Impression impossible · '+error.message);}
- finally{button.disabled=false;}
-});
+}
+$('archive-beam').addEventListener('click',event=>printBeam(event.currentTarget,true));
+$('print').addEventListener('click',event=>printBeam(event.currentTarget,false));
 put('catalog-count',`${Object.keys(profiles).length} sections proposées : ${Object.keys(profiles).filter(n=>n.startsWith('HEB')).length} HEB, ${Object.keys(profiles).filter(n=>n.startsWith('IPE')).length} IPE, ${Object.keys(profiles).filter(n=>n.startsWith('ROR')).length} ROR , ${Object.keys(profiles).filter(n=>n.startsWith('RRW')).length} RRW et ${Object.keys(profiles).filter(n=>n.startsWith('FLA')).length} FLA.`);
 const checks=referenceChecks();put('validation-summary',`${checks.filter(c=>c.pass).length}/${checks.length} contrôles de référence exécutés à l’ouverture : cas du cours, charge centrale, charge répartie, charges partielles C4 p.170, poutre continue, flexion Y, angles, contraintes et vérifications SIA EE. ${checks.every(c=>c.pass)?'Tous concordent avec les solutions de référence.':'Échec de contrôle : résultats à examiner.'}`);
 if(!checks.every(c=>c.pass))console.error('Reference checks failed',checks);

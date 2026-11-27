@@ -1,4 +1,4 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {plausibilityMarkup} from './plausibility.mjs';
 import {bindDoubleReview} from './report-workflow.mjs';
 import {esc,reportButtons,archiveReport} from './facade-report.mjs';
@@ -56,7 +56,7 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   if(tab==='review')review();
   if(tab==='notes'){
    panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';
-   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,zone.id,'Façades ventilées',zone.name);
+   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,zone.id,'Façades ventilées',studyNoteTitle(zone.name,zone.elementName));
   }
   if(tab==='annexes'){
    const annexes=document.createElement('div');
@@ -138,7 +138,8 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
     context:{tool:'Façade ventilée',id:zone.id,href:'#atelier-ventile/'+encodeURIComponent(zone.id)}});
   }else if(message?.type==='sottas-annex-print'&&validated){
    const request=message.request;
-   annexMarkup(project.id,zone.id).then(markup=>send({type:'sottas-annex-print-result',request,markup,
+   Promise.all([toolNotesMarkup(project,zone.id,'Façades ventilées',studyNoteTitle(zone.name,zone.elementName)),annexMarkup(project.id,zone.id)])
+    .then(([notes,annexes])=>send({type:'sottas-annex-print-result',request,markup:notes+annexes,
     reportProject:project,record:{...zone,quantity:undefined}}),
     error=>send({type:'sottas-annex-print-result',request,error:error.message}));
   }

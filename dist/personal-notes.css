@@ -1,4 +1,4 @@
-.note-layout{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.note-list{display:grid;gap:.4rem;margin-top:1rem}.note-list button{text-align:left;overflow-wrap:anywhere}.note-list small{display:block}.note-list [aria-current=true]{border-left:4px solid #bb1535}.note-layout .note-tools,.visit-sketch .note-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.note-tools input[type=color]{width:2.6rem;height:2rem;padding:2px}.note-tools input[type=number]{width:4rem}.note-pad{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #b5c3cc}@media(max-width:760px){.note-layout{grid-template-columns:1fr}.note-list{max-height:13rem;overflow:auto}}
+.note-layout{display:grid;grid-template-columns:minmax(12rem,19rem) minmax(0,1fr);gap:1rem;align-items:start}.note-list{display:grid;gap:.25rem;margin:.1rem 0 .35rem 1.5rem;padding-left:.4rem;border-left:1px solid #d6e1e6}.note-list button{width:100%;padding:.35rem .45rem;font-size:.88rem;text-align:left;overflow-wrap:anywhere}.note-list small{display:block}.note-list [aria-current=true]{border-left:4px solid #bb1535}.note-layout .note-tools,.visit-sketch .note-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}.note-tools input[type=color]{width:2.6rem;height:2rem;padding:2px}.note-tools input[type=number]{width:4rem}.note-pad{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #b5c3cc}@media(max-width:760px){.note-layout{grid-template-columns:1fr}}
 
 .sketch-board{position:relative;container-type:inline-size;overflow:hidden}
 .sketch-board .note-pad{box-sizing:border-box;border:0;outline:1px solid #b5c3cc;outline-offset:-1px}
@@ -18,7 +18,6 @@
 
 .visit-sketch{margin-top:1rem;padding:1rem;border:1px solid #bac9ce}
 
-.annex-notes-section{border-top:1px solid #cad5d9;margin-top:1rem;padding-top:1rem}.annex-notes-section h3{margin-bottom:.65rem}
 
 .note-tools [data-sketch-files]{width:auto;max-width:100%}
 
@@ -45,7 +44,7 @@
 .note-folder-form{display:grid;gap:.3rem;margin:.65rem 0}
 .note-folders{display:grid;gap:.25rem;margin:.5rem 0 .85rem}
 .note-folders button{text-align:left;white-space:normal;overflow-wrap:anywhere}
-.note-folders button[aria-current="true"]{background:#e6eff1;border-color:#7096a1}
+.note-folders [data-id][aria-current="true"]{background:#e6eff1;border-color:#a2b6bd;border-left-color:#bb1535}
 .note-folders .is-drop-target{outline:2px solid #226b7c;background:#d7ebef}
 .note-list [draggable="true"]{cursor:grab}
 

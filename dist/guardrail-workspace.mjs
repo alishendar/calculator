@@ -1,6 +1,6 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
-import {esc,reportButtons,printReport} from './facade-report.mjs';
+import {esc,reportButtons,printReport,reportSection,cloneReportContent} from './facade-report.mjs';
 
 import {plausibilityMarkup,savePlausibility,validationFor,fingerprint,attestationText} from './plausibility.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
@@ -84,7 +84,7 @@ export function mountGuardrail(host,project,compassField,storage){
   }
   if(step==='notes'){
    panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';
-   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,annexId,'Garde-corps',general.name);return;
+   mountToolNotes(panel.querySelector('[data-tool-notes]'),project,annexId,'Garde-corps',studyNoteTitle(general.number,general.name));return;
   }
   if(step==='annexes'){
    panel.innerHTML='<h2>Plans et annexes</h2><div data-guardrail-annexes></div>';
@@ -130,12 +130,32 @@ export function mountGuardrail(host,project,compassField,storage){
   if(!validation||!model)return;
   report.disabled=true;
   try{
+   const notes=await toolNotesMarkup(project,annexId,'Garde-corps',studyNoteTitle(general.number,general.name));
    const annexes=project?await annexMarkup(project.id,annexId):'';
    if(!report.isConnected||validationFor(context())?.date!==validation.date)return;
-   const intro='<h2>Informations générales</h2><p>'+esc([general.number,general.name,general.facade,general.date].filter(Boolean).join(' · '))+
-    '</p><p>'+esc(general.notes??'')+'</p><h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>';
-   const results=calculator().reportMarkup(model);
-   if(results)printReport(project,'Rapport statique · '+review.label,intro+results+annexes,{record:versionState(),archive:report.hasAttribute('data-archive-report')?{button:report,context:review,validation}:null});
+   const view=atelier.shadowRoot;
+   const engine=calculator();
+   const sections=new Map();
+   const capture=(selector,omit=null)=>{
+    const element=view.querySelector(selector);
+    return element&&!element.hidden?cloneReportContent(element,{omit}):'';
+   };
+   try{
+    const situation=[0,1,2].map(tab=>{engine.select(tab);return capture('#form');}).join('');
+    sections.set('situation',situation+capture('.workspace header','button')+capture('.workspace','.view-tools,#output,#metrics,.view-controls'));
+    for(const [step,tab,detail] of [['loads',4,null],['welds',5,'#weldSection'],['base',6,'#baseSection']]){
+     engine.select(tab);
+     sections.set(step,capture('#form')+(detail?capture(detail):''));
+    }
+    engine.select('results');
+    sections.set('results',capture('#metrics')+capture('#output','#baseSection,#weldSection,.view-tools,.sheet-inspect-toolbar'));
+   }finally{engine.select(calculatorSteps[active]??'situation');}
+   const intro=reportSection(steps[0][1],'<p>'+esc([general.number,general.name,general.facade,general.date].filter(Boolean).join(' · '))+
+    '</p><p>'+esc(general.notes??'')+'</p>');
+   const results=steps.slice(1,6).map(([key,label])=>reportSection(label,sections.get(key))).join('');
+   if(results)printReport(project??{},'Rapport statique · '+review.label,intro+results+notes+annexes+
+    reportSection('Contrôle de plausibilité','<p>'+esc(attestationText)+'</p>'),
+    {record:versionState(),archive:report.hasAttribute('data-archive-report')?{button:report,context:review,validation}:null});
   }catch(error){panel.querySelector('[data-approval-status]').textContent=error.message;}
   finally{report.disabled=false;}
  };

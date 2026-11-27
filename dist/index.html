@@ -680,7 +680,7 @@ function embeddedTool(page,p){
      }).join('')+'</ul>':'<p>Aucun calcul enregistré dans ce projet.</p>')+'<p role="status"></p></section>';
   }
   const linked=records.find(record=>record.id===study.element);
-  const query=new URLSearchParams({sottasElement:p.id+':'+study.id,linkedElement:linked?.id??'',studyName:study.name,
+  const query=new URLSearchParams({sottasElement:p.id+':'+study.id,linkedElement:linked?.id??'',studyName:study.name,studyNumber:study.number??linked?.name??'',
    ...(linked?.height?{lengthMm:linked.height}:{})});
   return toolHeading('Atelier poutres','#atelier-poutres')+
    '<div id="beam-link-source" hidden style="display:none"><label class="field">Élément associé<select data-beam-link="'+esc(study.id)+'">'+
@@ -1073,7 +1073,7 @@ function render(){
  toggleAtelier(page==='actions');
  if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
  const notesHost=$('personal-notes');
- if(notesHost)import('./personal-notes.mjs?v=notes-outils').then(({mountNotes})=>mountNotes(notesHost)).catch(e=>{notesHost.textContent='Ouverture des notes impossible. '+e.message;});
+ if(notesHost)import('./personal-notes.mjs?v=carnet-outils').then(({mountNotes})=>mountNotes(notesHost)).catch(e=>{notesHost.textContent='Ouverture des notes impossible. '+e.message;});
  const planningHost=$('task-planning');
  if(planningHost&&p)import('./task-planning.mjs?v=gantt-2').then(({mountTaskPlanning})=>{
   if(planningHost.isConnected)mountTaskPlanning(planningHost,p,data=>current()?.id===p.id&&changeProject(project=>{project.taskPlanning=data;}),uid);

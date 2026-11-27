@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 
 import {esc,fmt,geometryView,printReport,reportButtons,table} from './facade-report.mjs';
@@ -450,7 +451,7 @@ export function mountThermal(host,project){
     if(!persist())return;
     details.dataset.mounted='1';
     const destination=details.querySelector('[data-reference-content]');
-    mountAnnexes(destination,project.id,details.dataset.thermalAttachments,{heading:'',paste:true,notes:false}).catch(error=>{
+    mountAnnexes(destination,project.id,details.dataset.thermalAttachments,{heading:'',paste:true}).catch(error=>{
      delete details.dataset.mounted;
      destination.textContent=error.message;
     });
@@ -556,7 +557,8 @@ export function mountThermal(host,project){
    try{
     const context=validationContext(),attestation=validationFor(context);
     if(!attestation)throw Error('Attestation de plausibilité requise.');
-    const annex=await annexMarkup(project.id,annexKey());
+    const notes=await toolNotesMarkup(project,annexKey(),'Physique du bâtiment',title(element));
+    const annex=await annexMarkup(project.id,annexKey(),{chapter:''});
     const documentGroups=[
      ...g.rows.map(row=>[referenceKey(row.id),row.label]),
      ...[...groups].map(([key,group])=>[sharedKey(key),group.label+' · Référence commune']),
@@ -570,8 +572,9 @@ export function mountThermal(host,project){
     printReport(project,'Étude thermique · '+title(element),'<h2>Données générales</h2>'+
      table(['Champ','Valeur'],[['Numéro',info.number],['Nom',info.name],['Façade / niveau',facadeLocation()],['Orientations',orientation()],['Station météo de référence',info.stationPreset],['Type',elementTypes[info.type]?.[0]??'À préciser'],['Maximum exigé (W/(m²·K))',number(info.uLimit)>0?fmt(number(info.uLimit),4):'-']])+
      '<h2>Élément et géométrie</h2>'+g.diagram+
-     '<h2>Calcul thermique</h2>'+results(g)+'<p>'+assumptions+'</p><h2>Détail des remplissages</h2>'+fillingDetails()+printCondensation()+
-     '<h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(attestation.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>'+references.join('')+annex,{record:study().calculationVersion?study():element,archive:button.hasAttribute('data-archive-report')?{button,context,validation:attestation}:null});
+     reportSection(tabs[2],fillingDetails())+reportSection(tabs[3],printCondensation())+reportSection(tabs[4],results(g)+'<p>'+assumptions+'</p>')+
+     notes+reportSection(tabs[5],references.join('')+annex)+
+     '<h2>Contrôle de plausibilité</h2><p>Attestation enregistrée le '+esc(new Date(attestation.date).toLocaleString('fr-CH',{timeZone:'Europe/Zurich'}))+'</p>',{record:study().calculationVersion?study():element,archive:button.hasAttribute('data-archive-report')?{button,context,validation:attestation}:null});
    }catch(error){const status=host.querySelector('[data-thermal-status]');if(status)status.textContent=error.message;}
    finally{button.disabled=false;}
   }

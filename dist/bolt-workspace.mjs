@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
 import {etaPresets,etaSuggestions,etaReferenceTables} from './eta-fasteners.mjs?v=diametres-eta';
 import {reportLoad} from './report-opening.mjs';
@@ -728,7 +729,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    };
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
    bindVersions();
-   mountToolNotes(host.querySelector('[data-tool-notes]'),project,annexId,tool,data.name);
+   mountToolNotes(host.querySelector('[data-tool-notes]'),project,annexId,tool,studyNoteTitle(data.number,data.name));
    const annex=host.querySelector('[data-annex]');
    if(annex)mountAnnexes(annex,project.id,annexId).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;
@@ -1003,11 +1004,14 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    const actions=data.actions.length?table(['Action','Valeur de référence','Source'],data.actions.map(a=>[a.name,reportLoad(a.value,a.unit),a.source??'—'])):
     '<p>Charges saisies directement dans les cas de charge.</p>';
    const combinations=data.actions.length?table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')])):'';
-   printReport(project??{},data.name||tool,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p>'+situationFigure()+
-    '<h2>Résumé des charges</h2>'+actions+'<h2>Résumé des cas de charge</h2>'+combinations+cases+
-    '<h2>Géométrie et fixations</h2>'+geometry+plates+assemblyViews(model,p,fastener)+coords+
-    '<h2>Résultats par cas de charge</h2>'+(variant?'<p>'+etaNotice+'</p>':assumptions)+
-    (slotCase?'<p>'+slotAssumption+'</p>':'')+all+(project?await annexMarkup(project.id,annexId):''),{record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
+   const notes=project?await toolNotesMarkup(project,annexId,tool,studyNoteTitle(data.number,data.name)):'';
+   const annexes=project?await annexMarkup(project.id,annexId):'';
+   printReport(project??{},data.name||tool,reportSection(tabs[0],'<p>'+esc(data.situation)+'</p>'+situationFigure())+
+    reportSection(tabs[1],actions)+reportSection(tabs[2],combinations+cases)+
+    reportSection(tabs[3],geometry+plates+assemblyViews(model,p,fastener)+coords+'<h3>Résultats par cas de charge</h3>'+
+     (variant?'<p>'+etaNotice+'</p>':assumptions)+(slotCase?'<p>'+slotAssumption+'</p>':'')+all)+
+    notes+annexes+reportSection(tabs[4],'<p>Attestation enregistrée.</p>'),
+    {record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
 
   }catch(error){status.textContent=error.message;}
  };

@@ -397,15 +397,22 @@ for(const id of Object.values(pages)){
  print.onclick=async()=>{
   if(!checkbox.checked)return;
   const record=versionState();
-  if(!record.calculationVersion){window.print();return;}
-  const {reportOpening,reportOpeningStyle,commonCoverStyle}=await import('../report-opening.mjs');
-  if(!checkbox.checked)return;
-  const opening=document.createElement('div');
-  const project=window.parent.sottasActions?.reportProject()??{};
-  opening.innerHTML=reportOpeningStyle+commonCoverStyle+reportOpening(project,'Atelier bois',record).front;
-  document.body.prepend(opening);
-  window.addEventListener('afterprint',()=>opening.remove(),{once:true});
-  window.print();
+  print.disabled=true;
+  try{
+   const [{printReport,reportSection,cloneReportContent},context]=await Promise.all([
+    import('../facade-report.mjs'),
+    typeof woodReportContext==='function'?woodReportContext():{}
+   ]);
+   if(!checkbox.checked)return;
+   const layout=form.closest('.layout');
+   const title=layout.closest('section')?.querySelector('h2')?.textContent||'Calcul bois';
+   const project=context.project??window.parent.sottasActions?.reportProject()??{};
+   printReport(project,'Atelier bois · '+title,
+    (context.general??'')+reportSection(title,cloneReportContent(layout,{omit:'.help-popup'}))+
+    (context.notes??'')+(context.annexes??'')+reportSection('Contrôle de plausibilité','<p>Contrôle de plausibilité confirmé.</p>'),
+    {record});
+  }catch(error){window.alert('Impression impossible · '+error.message);}
+  finally{print.disabled=false;}
  };
  form.addEventListener("input",reset);
  form.addEventListener("change",reset);

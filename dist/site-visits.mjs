@@ -62,7 +62,7 @@ export function mountVisits(host,project,update,uid){
   '<p role="status" aria-live="polite" data-status></p><section class="panel"><h2>Tâches de la visite</h2><ul data-tasks></ul><datalist id="visit-people"></datalist></section>'+
   '<div class="row"><button type="button" class="primary" data-print>Imprimer / PDF</button></div>';
  const $=s=>host.querySelector(s),status=text=>{$('[data-status]').textContent=text;};
- $('[data-print]').onclick=()=>printReport(project,'Contrôle de chantier',visitReport(draft,tasks),{opening:false});
+ $('[data-print]').onclick=()=>printReport(project,'Contrôle de chantier',visitReport(draft,tasks),{record:draft});
  function persist(task){
   if(!draft.date){status('Indique la date de la visite.');return false;}
   const ok=update(admin=>{

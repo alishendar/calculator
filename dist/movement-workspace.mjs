@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 export function panelsTouch(a,b){
  // Rectangles inclinés dans le plan de façade, extrudés suivant la profondeur.
  const epsilon=1e-7;
@@ -486,7 +487,7 @@ export function mountMovement(host,project,save,uid){
    [0,1,2,3,4,7,5,6].map(i=>'<button type="button" data-movement-tab="'+i+'"'+(active===i?' aria-current="step"':'')+'>'+esc(tabs[i])+'</button>').join('')+'</nav></aside>'+
    '<div class="facade-content"><section class="panel">'+(active===6?'':'<h2>'+tabs[active]+'</h2>')+(active===1?'<div data-slab-views>'+slabViews(null)+'</div>':'')+panes[active]()+
    ([2,3,4].includes(active)?sketchPane():'')+'<p data-movement-status role="status"></p></section></div></div>';
-  mountToolNotes(host.querySelector('[data-tool-notes]'),project,study.id,'Tolérances et mouvements',label(study));
+  mountToolNotes(host.querySelector('[data-tool-notes]'),project,study.id,'Tolérances et mouvements',label(study),{annexKey:'mouvements-'+study.id});
   const annex=host.querySelector('[data-movement-annex]');
   if(annex)mountAnnexes(annex,project.id,'mouvements-'+study.id).catch(error=>{annex.textContent=error.message;});
  }
@@ -706,16 +707,18 @@ export function mountMovement(host,project,save,uid){
    const reportContext=context(),approved=validationFor(reportContext);
    if(!approved)return;
    try{
-    const annex=await annexMarkup(project.id,'mouvements-'+study.id);
+    const annexKey='mouvements-'+study.id;
+    const notes=await toolNotesMarkup(project,study.id,'Tolérances et mouvements',label(study),{annexKey});
+    const annex=await annexMarkup(project.id,annexKey);
     if(!host.isConnected||validationFor(context())?.date!==approved.date)return;
-    printReport(project,tool+' · '+label(study),table(['Champ','Valeur'],[['Zone',study.zone],['Auteur',study.author],['Date',study.date],['Observations',study.notes]])+
+    printReport(project,tool+' · '+label(study),'<h2>Général</h2>'+table(['Champ','Valeur'],[['Zone',study.zone],['Auteur',study.author],['Date',study.date],['Observations',study.notes]])+
      '<h2>Situation générale</h2>'+table(['Niveau','Altitude (mm)','Épaisseur (mm)','Largeur (mm)','Appuis (axes en mm)','Entraxe (mm)'],
       study.slabs.map(s=>[s.name,s.z,s.thickness,s.width,(s.supportKind==='wall'?'Murs '+(s.wallWidth||1200)+' × '+(s.wallThickness||200)+' mm · ':'Colonnes · ')+s.supports,s.spacing]))+slabViews(null,false)+
      '<h2>Pose des éléments</h2>'+table(['Élément','Pose','Attaches basses','Attaches hautes','Attache fixe','Axe','Décalage (mm)','Pose'],
       study.items.map(i=>[elementChoices.find(([id])=>id===i.element)?.[1],i.mount==='outside'?'Devant les nez de dalle':'Entre dalles',i.lowerFix,i.upperFix,i.datum==='upper'?'Haute':'Basse',anchorPosition(i).index+1,anchorPosition(i).offset,installationStages.find(([k])=>k===(i.installStage||'initial'))?.[1]]))+
      jointSummary()+'<h2>Déformations des dalles</h2>'+table(['Niveau','Situation','X (mm)','Y (mm)','Z (mm)'],
       study.slabs.flatMap(s=>[...situations,['tolerance','Tolérance ±']].map(([key,label])=>[s.name,label,...axes.map(([axis])=>key==='tolerance'?toleranceFor(study,s)?.[axis]:Number.isFinite(slabDisplacement(study,s,key,axis))?fmt.format(slabDisplacement(study,s,key,axis)):'—')])))+
-     '<h2>Croquis de contrôle</h2>'+situations.map(([key,name])=>'<h3>'+name+'</h3>'+slabViews(key,false)+deformationSketch(key)).join('')+'<h2>Résultats</h2>'+results()+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annex,{record:study,archive:button.hasAttribute('data-archive-report')?{button,context:reportContext,validation:approved}:null});
+     '<h3>Croquis de contrôle</h3>'+situations.map(([key,name])=>'<h3>'+name+'</h3>'+slabViews(key,false)+deformationSketch(key)).join('')+'<h2>Résultats</h2>'+results()+notes+annex+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>',{record:study,archive:button.hasAttribute('data-archive-report')?{button,context:reportContext,validation:approved}:null});
    }catch(error){status(error.message);}
   }
  };

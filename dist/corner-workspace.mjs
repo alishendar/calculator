@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {addLoadCaseButtons,loadCaseName} from './charge-tables.mjs?v=elu-els';
 import {mountFacade} from './facade-editor.mjs?v=stability-2';
@@ -157,13 +158,13 @@ export function mountCornerCalculation(host,project,save){
    throw Error('Renseigne au moins une charge non nulle dans ce cas.');
   return analyseCorner(element.corner,project.profiles,c.loads);
  }
- function results(c){
+ function results(c,includeLoads=true){
   const r=calculate(c);
-  return '<h3>'+esc(c.name)+' · '+esc(c.state)+'</h3>'+table(['Charge','Cible','X','Y','Z','Unité'],c.loads.map(l=>[
-   l.kind==='node'?'Ponctuelle':'Uniforme',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v,2)),l.kind==='node'?'kN':'kN/m']))+
+  return '<h3>'+esc(c.name)+' · '+esc(c.state)+'</h3>'+(includeLoads?table(['Charge','Cible','X','Y','Z','Unité'],c.loads.map(l=>[
+   l.kind==='node'?'Ponctuelle':'Uniforme',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v,2)),l.kind==='node'?'kN':'kN/m'])):'')+
    diagram(r,r.displacements)+
-   '<h3>Réactions aux appuis (kN / kN·m)</h3>'+table(['Nœud',...axes],r.reactions.flatMap((row,i)=>
-    r.supports[i]?.length?[[nodesNames[i],...row.map(n=>fmt(n))]]:[]))+
+   (includeLoads?'<h3>Réactions aux appuis (kN / kN·m)</h3>'+table(['Nœud',...axes],r.reactions.flatMap((row,i)=>
+    r.supports[i]?.length?[[nodesNames[i],...row.map(n=>fmt(n))]]:[])):'')+
    '<h3>Déplacements nodaux (mm)</h3>'+table(['Nœud','uX','uY','uZ'],r.displacements.map((row,i)=>[nodesNames[i],...row.map(n=>fmt(n))]))+
    '<h3>Efforts locaux maximaux absolus (kN / kN·m)</h3>'+table(['Barre','N','Vy','Vz','Mt','My','Mz'],r.bars.map(b=>[b.name,...b.max.map(n=>fmt(n))]));
  }
@@ -227,9 +228,20 @@ export function mountCornerCalculation(host,project,save){
    if(!check){tab=3;render();return;}
    button.disabled=true;
    try{
-    const selected=element,geometry=cornerGeometryReport(selected,project),details=cases().map(results).join('');
+    const selected=element,geometry=cornerGeometryReport(selected,project);
+    const caseDetails=cases().map(c=>'<h3>'+esc(c.name)+'</h3>'+table(['Charge','Cible','X','Y','Z'],c.loads.map(l=>[
+     l.kind==='node'?'Ponctuelle (kN)':'Répartie (kN/m)',(l.kind==='node'?nodesNames:barsNames)[l.target],...l.values.map(v=>fmt(v,2))]))).join('');
+    const details=cases().map(c=>results(c,false)).join('');
+    const shocks=cases().filter(c=>c.state==='ELU').map(c=>{
+     const r=calculate(c);
+     return '<h3>'+esc(c.name)+'</h3>'+supportReactions(r.bars.map(b=>[r.nodes[b.a],r.nodes[b.b]]),
+      r.reactions.flatMap((values,i)=>r.supports[i]?.length?[{name:nodesNames[i],point:r.nodes[i],values}]:[]));
+    }).join('');
+    const notes=await toolNotesMarkup(project,selected.id,'Calcul des angles 3D',label(selected));
     const annexes=await annexMarkup(project.id,selected.id);
-    printReport(project,'Calcul d’angle 3D · '+label(selected),geometry+'<h2>Résultats par cas</h2>'+details+annexes,{record:readVersion().calculationVersion?readVersion():selected,archive:button.hasAttribute('data-archive-report')?{button,context,validation:check}:null});
+    printReport(project,'Calcul d’angle 3D · '+label(selected),reportSection(tabs[0],geometry)+reportSection(tabs[1],caseDetails)+
+     reportSection(tabs[2],details)+reportSection(tabs[5],shocks)+notes+annexes+reportSection(tabs[3],'<p>Attestation enregistrée.</p>'),
+     {record:readVersion().calculationVersion?readVersion():selected,archive:button.hasAttribute('data-archive-report')?{button,context,validation:check}:null});
    }catch(error){message=error.message;render();}
    finally{button.disabled=false;}
    return;

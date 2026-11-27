@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
 import {addLoadCaseButtons,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {annexMarkup,mountAnnexes} from './plan-annexes.mjs';
@@ -446,9 +447,12 @@ export function mountCalculation(host,project,availableActions,save){
   return diagramLegend+(printing?[0,2,4].map(i=>'<div class="report-effort-row">'+cards[i]+cards[i+1]+'</div>').join(''):
    '<div class="facade-effort-grid">'+cards.join('')+'</div>');
  }
+ function reactionsView({nodes,pieces,reactions}){
+  return supportReactions(pieces.map(p=>p.ends.map(i=>nodes[i])),reactions.map(a=>({point:nodes[a.n],name:a.name,values:a.values})));
+ }
  function resultView(c,r,basis,printing=false){
   if(!r?.value)return '<p class="muted">'+esc(r?.error??'Créer une combinaison ELU ou ELS.')+'</p>';
-  if(step===9&&!printing){const {nodes,pieces,reactions}=r.value;return supportReactions(pieces.map(p=>p.ends.map(i=>nodes[i])),reactions.map(a=>({point:nodes[a.n],name:a.name,values:a.values})));}
+  if(step===9&&!printing)return reactionsView(r.value);
   const {value}=r,els=c.state==='ELS',u=unit(project);
   const globalEfforts=viewOptions.effortFrame==='global';
   const names=globalEfforts?globalEffortNames:effortNames;
@@ -470,7 +474,7 @@ export function mountCalculation(host,project,availableActions,save){
    figures+
    '<h3>Maxima absolus par profilé</h3>'+table(['Profilé',...(els?['L ('+u+')','uX ('+u+')','Rapport X','uY ('+u+')','Rapport Y','uZ ('+u+')','Rapport Z']:names.map((n,i)=>n+(i<3?' (kN)':' (kN·m)')))],rows)+
    (els?'<p class="muted">L est la longueur de calcul du profilé. Chaque rapport L/n utilise le déplacement maximal absolu dans la direction indiquée, avec n arrondi à l’entier. Un tiret indique un déplacement nul ou négligeable.</p>':
-    '<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+',d'+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))])));
+    printing?'':'<h3>Réactions aux attaches</h3>'+table(['Attache',...zones.map((n,i)=>n+',d'+(i<3?' (kN)':' (kN·m)'))],value.reactions.map(r=>[r.name,...r.values.map(v=>fmt(v))])));
  }
  function profileForBar(member){
   const profile=project.profiles.find(p=>p.id===member.ref);
@@ -554,23 +558,30 @@ export function mountCalculation(host,project,availableActions,save){
  async function report(button){
   const context=plausibility(),validation=validationFor(context);
   if(!validation)throw Error('Attestation de plausibilité requise.');
-  let out=geometryReport(project,element(),geometry);
+  let out=reportSection(tabs[0],geometryReport(project,element(),geometry).replace('<h2>Géométrie de l’élément</h2>',''));
   out+=section(tabs[1],table(['Action','Valeur caractéristique','Provenance'],actionRows().map(a=>[a.name,a.id==='G'?'Selon le bilan des masses':fmt(Number(a.value))+' '+a.unit,a.source])));
   out+=section(tabs[2],table(['Cas','État limite','Situation SIA 260','Action dominante','Coefficients utilisés'],study().cases.map(c=>[c.name,c.state,modes[c.siaMode??'manual'],actionRows().find(a=>a.id===c.leading)?.name,actionRows().filter(a=>c.terms[a.id]).map(a=>a.name+' × '+fmt(c.terms[a.id])).join(' · ')])));
   try{
    const current=results();
    out+=section(tabs[3],distribution(current.basis,true));
-   out+=section('Modèle de calcul 3D','<p>Ossature élastique 3D, jonctions selon les degrés de liberté définis, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
+   const model='<h3>Modèle de calcul 3D</h3><p>Ossature élastique 3D, jonctions selon les degrés de liberté définis, sans excentricités. Axe X normal, Y horizontal et Z vertical. Les efforts sont exprimés dans les axes locaux. Les déplacements et réactions sont exprimés dans les axes globaux.</p>'+
     table(['Profilé','E (MPa)','A (mm²)','Iy / Iz (mm⁴)','J (mm⁴)','Méthode de rigidité'],current.basis.members.map(m=>{
      const {profile:p,error}=profileForBar(m),c=p?.calculatedConnection;
      return [m.name,p?.E,p?.area,[p?.iy,p?.iz].join(' / '),torsionConstant(p),error??(c?c.method+' · L = '+fmt(c.lengthMm,1)+' mm':'')];
-    })));
+    }));
    const resultReport=kind=>resultCases(kind).map(c=>'<h3>'+esc(c.name)+'</h3>'+resultView(c,run(c,current),current.basis,true)).join('')||'<p>Aucune combinaison '+kind+' définie.</p>';
-   out+=section(tabs[4],resultReport('ELU'));
+   out+=section(tabs[4],model+resultReport('ELU'));
    out+=section(tabs[5],checks(current,true));
+   out+=section(tabs[9],resultCases('ELU').map(c=>{
+    const r=run(c,current);
+    return '<h3>'+esc(c.name)+'</h3>'+(r.value?reactionsView(r.value):'<p>'+esc(r.error)+'</p>');
+   }).join(''));
    out+=section(tabs[6],resultReport('ELS'));
   }catch(error){out+='<h2>Calcul incomplet</h2><p>'+esc(error.message)+'</p>';}
-  printReport(project,'Rapport de calcul · '+label(element()),out+await annexMarkup(project.id,id),{record:study().calculationVersion?study():element(),archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
+  out+=await toolNotesMarkup(project,id,'Calcul des éléments de façade',label(element()));
+  out+=await annexMarkup(project.id,id);
+  out+=reportSection(tabs[8],'<p>Attestation enregistrée.</p>');
+  printReport(project,'Rapport de calcul · '+label(element()),out,{record:study().calculationVersion?study():element(),archive:button?.hasAttribute('data-archive-report')?{button,context,validation}:null});
  }
  function render(){
   const content=()=>{

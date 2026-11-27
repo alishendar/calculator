@@ -1,4 +1,5 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {revisionSlot,bindRecordRevisions} from './calculation-versions.mjs';
 import {fingerprint,plausibilityMarkup,savePlausibility,validationFor,attestationText} from './plausibility.mjs';
 import {annexMarkup,mountAnnexes,copyAnnexes} from './plan-annexes.mjs';
@@ -582,7 +583,7 @@ export function mountInstallationStudies(host,project,save){
    const panel=content.firstElementChild;
    if(pane==='general')general(panel);
    if(pane==='check')review(panel);
-   if(pane==='notes'){panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(panel.querySelector('[data-tool-notes]'),project,record.id,'Pose des éléments',record.name);}
+   if(pane==='notes'){panel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(panel.querySelector('[data-tool-notes]'),project,record.id,'Pose des éléments',poseLabel(record),{annexKey:record.annexKey??'pose:'+record.id});}
    if(pane==='annexes')mountAnnexes(panel,project.id,record.annexKey??'pose:'+record.id,{paste:true}).catch(error=>{if(panel.isConnected)panel.textContent=error.message;});
   }
   for(const button of host.querySelectorAll('[data-pane]'))button.onclick=()=>selectPane(button.dataset.pane);
@@ -646,9 +647,11 @@ export function mountInstallationStudies(host,project,save){
    const reportContext=context(),validation=validationFor(reportContext);
    if(!validation)return;
    try{
-    const annexes=await annexMarkup(project.id,snapshot.annexKey??'pose:'+snapshot.id);
+    const annexKey=snapshot.annexKey??'pose:'+snapshot.id;
+    const notes=await toolNotesMarkup(project,snapshot.id,'Pose des éléments',poseLabel(snapshot),{annexKey});
+    const annexes=await annexMarkup(project.id,annexKey);
     if(record===snapshot&&print.isConnected&&validationFor(context()))
-     printReport(project,'Rapport technique · Pose · '+poseLabel(snapshot),studyReport(project,snapshot)+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>'+annexes,{archive:print.hasAttribute('data-archive-report')?{button:print,context:reportContext,validation}:null});
+     printReport(project,'Rapport technique · Pose · '+poseLabel(snapshot),studyReport(project,snapshot)+notes+annexes+'<h2>Contrôle de plausibilité</h2><p>'+esc(attestationText)+'</p>',{record:snapshot,archive:print.hasAttribute('data-archive-report')?{button:print,context:reportContext,validation}:null});
    }catch(error){content.querySelector('[data-pose-print-status]').textContent=error.message;}
   };
  }

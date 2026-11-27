@@ -1,4 +1,4 @@
-import {mountToolNotes} from './personal-notes.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {mountParapetSheet,parapetCaseSignature} from './parapet-sheet.mjs?v=solveur-disque';
 import {bindCalculationVersions,calculationVersionNumber,calculationRevisions,selectCalculationRevision} from './calculation-versions.mjs';
 import {reportLoad} from './report-opening.mjs';
@@ -7,7 +7,7 @@ import {annexMarkup,mountAnnexes,annexRecordsMarkup,previewAnnexPDF} from './pla
 import {windTable,combinationGrid,newLoadCase,addLoadCaseButtons} from './charge-tables.mjs?v=elu-els';
 import {factorFor,modes,validModes} from './sia260-factors.mjs';
 import {materialForms,materialReference,aluminium} from './sections/materials.mjs';
-import {esc,fmt,table,printReport,reportButtons} from './facade-report.mjs';
+import {esc,fmt,table,printReport,reportButtons,reportSection} from './facade-report.mjs';
 
 const titles={'sous-constructions':'Sous-constructions',acroteres:'Acrotères'};
 const fixings=['U contre U réglable','Oméga posé','Pose sur planche','Autre'];
@@ -226,7 +226,7 @@ function integratedSheetSignature(study){
  const {caseReviews,...geometry}=study.parapet??{};
  return fingerprint([geometry,study.actions,study.cases,calculationVersionNumber(study)-1]);
 }
-async function printStudy(project,study,archive){
+async function printStudy(project,study,validation,archive){
  const acro=study.kind==='acroteres';
  const specifications=[
   ...specs.filter(([key])=>study[key]||(key==='sheet'&&study.sheetGrade)).map(([key,title])=>[title,
@@ -241,35 +241,36 @@ async function printStudy(project,study,archive){
    });
   return ['<h3>'+esc(c.name)+' · '+esc(c.state)+' · '+esc(modes[c.siaMode]??modes.manual)+'</h3>'+note(c.leading?'Action dominante : '+actionLabel(study.actions.find(a=>a.id===c.leading)??{}):'')+note(c.favourable&&c.siaMode?.startsWith('elu')?'Poids propre favorable':'')+table(['Action','Coefficient','Valeur pondérée'],rows)+note(c.notes)];
  });
- const chapter=(n,title)=>'<h2 style="font-size:17pt;border-left:4px solid #a62035;border-bottom:1px solid #cbd2d5;padding:4px 0 5px 9px">'+n+'. '+esc(title)+'</h2>';
- const subsection=(n,title)=>'<h3 style="font-size:13pt;color:#173942;margin-top:15px">'+esc(n+' '+title)+'</h3>';
  const resultMarkup=async r=>(r.title?'<h4>'+esc(r.title)+'</h4>':'')+
   note(r.notes)+(r.resistance?.grade?resistanceSummary(r.resistance):'')+await printGallery(imagesOf(r),r.title||'Résultat importé');
- const byCase=await Promise.all(study.cases.map(async(c,i)=>{
-  const results=resultsFor(study,c.id);
-  const details=await Promise.all(results.map(resultMarkup));
+ const byCase=await Promise.all(study.cases.map(async c=>{
+  const details=await Promise.all(resultsFor(study,c.id).map(resultMarkup));
   if(acro&&!details.some(Boolean)&&savedReportFor(study,c))return '';
-  return subsection('4.'+(i+1),c.name+' · '+c.state)+(details.join('')||'<p>Aucun résultat renseigné.</p>');
+  return '<h3>'+esc(c.name+' · '+c.state)+'</h3>'+(details.join('')||'<p>Aucun résultat renseigné.</p>');
  }));
  const others=await Promise.all(study.results.filter(r=>!r.reference.startsWith('case:')).map(async r=>
   note(resultReference(study,r.reference))+await resultMarkup(r)));
  const associated=(study.elements??[]).map(e=>elementLabel(project.elements.find(item=>item.id===e.id)??e));
- const out=chapter(1,'Situation initiale')+note(study.location)+note(study.situation)+
+ const sheetMarkup=state=>study.cases.filter(c=>c.state===state).map(c=>savedReportFor(study,c)?.html??'').join('')
+  .replace(/<(\/?)h2(?=[\s>])/gi,'<$1h3');
+ const out=reportSection('Situation initiale',note(study.location)+note(study.situation)+
   (associated.length?'<h3>Éléments associés</h3><ul>'+associated.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>':'')+
-  await figure(study.plan,'Plan ou capture de la situation initiale')+
-  (acro&&study.fixingNotes?'<h3>Méthode de fixation</h3>'+note(study.fixingNotes):'')+
-  chapter(2,'Actions')+(study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),reportLoad(a.value,a.unit),a.source])):'<p>Aucune action renseignée.</p>')+
-  chapter(3,'Cas de charge')+(cases.join('')||'<p>Aucun cas de charge renseigné.</p>')+
-  chapter(4,'Résultats')+(study.parameters?'<h3>Paramètres et hypothèses de l’analyse</h3>'+note(study.parameters):'')+
-  sheetCaseTable(study,true)+caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
-  (others.length?subsection('4.'+(byCase.length+1),'Autres résultats')+others.join(''):'')+
-  (!byCase.length&&!others.length?'<p>Aucun résultat importé.</p>':'')+
-  (acro?'':chapter(5,'Ancrage béton')+await printAnchors(study))+
-  chapter(acro?5:6,'Conclusion et commentaires')+note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion')+
-  (acro&&(specifications.length||study.drawing)?'<h3>Consignes au dessin</h3>'+
-   (specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.drawing):'');
- const sheetReports=study.cases.map(c=>savedReportFor(study,c)).filter(Boolean);
- printReport(project,titles[study.kind]+' · '+study.name,out+(sheetReports.length?'<h2>Calcul intégré de la tôle d’acrotère</h2>'+sheetReports.map(item=>item.html).join(''):'')+await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+(acro?await annexMarkup(project.id,'drawing:'+study.id):'')+await annexMarkup(project.id,study.id),{record:study,archive});
+  await figure(study.plan,'Plan ou capture de la situation initiale'))+
+  (acro?reportSection('Tôle et fixation',(specifications.length?table(['Prescription','Valeur'],specifications):'')+note(study.fixingNotes)):'')+
+  reportSection('Actions SIA',study.actions.length?table(['Action','Valeur de référence','Provenance'],study.actions.map(a=>[actionLabel(a),reportLoad(a.value,a.unit),a.source])):'<p>Aucune action renseignée.</p>')+
+  reportSection('Cas de charges ELU / ELS',cases.join('')||'<p>Aucun cas de charge renseigné.</p>')+
+  (acro?reportSection('ELU · Résultats',sheetMarkup('ELU'))+reportSection('ELS · Résultats',sheetMarkup('ELS')):'')+
+  reportSection('Analyse et résultats',(study.parameters?'<h3>Paramètres et hypothèses de l’analyse</h3>'+note(study.parameters):'')+
+   sheetCaseTable(study,true)+caseChecks(study,title=>'<h3>'+esc(title)+'</h3>')+byCase.join('')+
+   (others.length?'<h3>Autres résultats</h3>'+others.join(''):'')+
+   (!byCase.length&&!others.length?'<p>Aucun résultat importé.</p>':''))+
+  (acro?'':reportSection('Ancrage béton',await printAnchors(study)))+
+  reportSection('Conclusion',note(study.conclusion)+await printGallery(study.conclusionImages??[],'Conclusion'))+
+  await toolNotesMarkup(project,study.id,titles[study.kind],studyNoteTitle(study.location,study.name),acro?{legacyKey:'drawing:'+study.id,legacyText:study.drawing}:{})+
+  await annexMarkup(project.id,acro?[study.id,'drawing:'+study.id]:study.id)+
+  await annexRecordsMarkup(anchorPDFs(study).map(a=>({file:a.pdf,annotation:anchorTitle(a,study.anchors.indexOf(a))})),{heading:'Annexe ancrage'})+
+  reportSection('Contrôle de plausibilité',validation?.date?'<p>Attestation enregistrée · '+esc(validation.date)+'</p>':'');
+ printReport(project,titles[study.kind]+' · '+study.name,out,{record:study,archive});
 }
 
 export async function mountTechnicalWorkspace(host,project,kind,availableActions){
@@ -533,8 +534,8 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
    ...(acro?[sheetAndFixing]:[]),
    ()=>lockedLoads(actionPane()),()=>lockedLoads(casesPane()),
    ...(acro?[()=>sheetResultsPane('ELU'),()=>sheetResultsPane('ELS')]:[]),resultsPane,...(acro?[]:[anchorPane]),conclusionPane,
-   ()=>'<h2>Notes</h2><div data-tool-notes></div>'+(acro?'<details><summary>Plans et images des anciennes consignes</summary><section data-drawing-annexes></section></details>':''),
-   ()=>'<div data-technical-annexes></div>',
+   ()=>'<h2>Notes</h2><div data-tool-notes></div>',
+   ()=>'<div data-technical-annexes></div>'+(acro?'<details><summary>Plans et images des anciennes consignes</summary><section data-drawing-annexes></section></details>':''),
    ()=> (pendingActions().length?'<p>Dans Actions SIA, retire puis sélectionne à nouveau les actions modifiées avant de valider.</p>':'')+sheetReview()+plausibilityMarkup(attestation())+(savedAttestation()?reportButtons('data-print'):'')
   ];
   host.innerHTML='<div class="technical-workspace"><nav aria-label="Étapes de la fiche">'+tabs.map((name,i)=>
@@ -609,13 +610,13 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
   const notes=host.querySelector('[data-tool-notes]');
   if(notes){
    if(archiveVersion)notes.textContent='Ouvre la version active pour consulter les notes de cette fiche.';
-   else mountToolNotes(notes,project,draft.id,title,draft.name,acro?{legacyKey:'drawing:'+draft.id,legacyText:draft.drawing}:{});
+   else mountToolNotes(notes,project,draft.id,title,studyNoteTitle(draft.location,draft.name),acro?{legacyKey:'drawing:'+draft.id,legacyText:draft.drawing}:{});
   }
   for(const annexHost of host.querySelectorAll('[data-technical-annexes],[data-drawing-annexes]')){
    if(archiveVersion){annexHost.textContent='Les annexes sont conservées au niveau de la fiche.';continue;}
    const drawing=annexHost.hasAttribute('data-drawing-annexes');
    const id=drawing?'drawing:'+draft.id:draft.id;
-   mountAnnexes(annexHost,project.id,id,{paste:true,...(drawing?{heading:'',notes:false}:{})}).catch(error=>{
+   mountAnnexes(annexHost,project.id,id,{paste:true,...(drawing?{heading:''}:{})}).catch(error=>{
     if(annexHost.isConnected)annexHost.textContent='Impossible de charger les annexes. '+error.message;
    });
   }
@@ -656,7 +657,7 @@ export async function mountTechnicalWorkspace(host,project,kind,availableActions
     pane=tabs.indexOf('Contrôle de plausibilité');renderEditor();return;
    }
    await saveDraft(draft);
-   await printStudy(project,draft,button?.hasAttribute('data-archive-report')?{button,context:attestation(),validation}:null);
+   await printStudy(project,draft,validation,button?.hasAttribute('data-archive-report')?{button,context:attestation(),validation}:null);
   }catch(error){message(error.message||'Impression indisponible.');}
   finally{busy=false;}
  }

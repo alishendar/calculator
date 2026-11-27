@@ -1,8 +1,8 @@
-import {mountToolNotes} from './personal-notes.mjs';
-import {mountAnnexes,addAnnexFiles} from './plan-annexes.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
+import {mountAnnexes,addAnnexFiles,annexMarkup} from './plan-annexes.mjs';
 import {mountWorkshop} from './workshop-dom.mjs';
 import {bindCalculationVersions} from './calculation-versions.mjs';
-import {esc} from './facade-report.mjs';
+import {esc,reportSection,cloneReportContent} from './facade-report.mjs';
 
 const modules=[
  ['poutres','Poutres'],['plateaux','Plateaux'],['assemblages','Assemblages'],
@@ -20,7 +20,7 @@ export function mountWoodStudies(host,project,save,uid){
   '<label class="field">'+title+(key==='situation'||key==='description'?'<textarea name="'+key+'">'+esc(study[key]??'')+'</textarea>':'<input name="'+key+'" value="'+esc(study[key]??'')+'" '+(key==='name'?'required':'')+'>')+'</label>').join('');
  if(active){
   host.innerHTML='<div class="facade-workspace"><aside class="facade-sidebar"><strong>'+esc(active.name)+'</strong><nav>'+
-   [['info','Informations générales'],...modules,['notes','Notes'],['annexes','Images et PDF']].map(([key,title])=>'<button data-wood-tab="'+key+'">'+title+'</button>').join('')+'</nav></aside>'+
+   [['info','Informations générales'],...modules,['notes','Notes'],['annexes','Plans et annexes']].map(([key,title])=>'<button data-wood-tab="'+key+'">'+title+'</button>').join('')+'</nav></aside>'+
    '<div class="facade-content"><section class="panel" data-info><h2>Informations générales</h2><form><div class="form-grid">'+fields(active)+'</div><button>Enregistrer</button><span role="status"></span></form></section>'+
    '<section class="panel" data-calc></section><section class="panel" data-wood-notes hidden></section><section class="panel" data-annexes hidden></section></div></div>';
   const info=host.querySelector('[data-info]'),calc=host.querySelector('[data-calc]'),annex=host.querySelector('[data-annexes]');
@@ -28,7 +28,7 @@ export function mountWoodStudies(host,project,save,uid){
   let selected=active.module||'poutres',selectModule,notesMounted=false;
   function select(key){
    selected=key;info.hidden=key!=='info';annex.hidden=key!=='annexes';notePanel.hidden=key!=='notes';calc.hidden=!info.hidden||!annex.hidden||!notePanel.hidden;
-   if(!notePanel.hidden&&!notesMounted){notesMounted=true;notePanel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(notePanel.querySelector('[data-tool-notes]'),project,active.id,'Atelier bois',active.name);}
+   if(!notePanel.hidden&&!notesMounted){notesMounted=true;notePanel.innerHTML='<h2>Notes</h2><div data-tool-notes></div>';mountToolNotes(notePanel.querySelector('[data-tool-notes]'),project,active.id,'Atelier bois',studyNoteTitle(active.number,active.name),{annexKey:'bois:'+active.id});}
    for(const btn of host.querySelectorAll('[data-wood-tab]'))btn.setAttribute('aria-current',btn.dataset.woodTab===key?'step':'false');
    if(!calc.hidden)selectModule?.(key);
   }
@@ -58,7 +58,14 @@ export function mountWoodStudies(host,project,save,uid){
     if(!host.isConnected){lifetime.abort();observer.disconnect();}
    });
    observer.observe(document.body,{subtree:true,childList:true});
-   selectModule=mountWoodCalculator(view,{search:'?'+new URLSearchParams({project:project.id,study:active.id}),hash:'#'+active.module},lifetime.signal);
+   async function reportContext(){
+    const [notes,annexes]=await Promise.all([
+     toolNotesMarkup(project,active.id,'Atelier bois',studyNoteTitle(info.querySelector('[name=number]').value,host.querySelector('aside strong').textContent),{annexKey:'bois:'+active.id}),
+     annexMarkup(project.id,'bois:'+active.id)
+    ]);
+    return {project,notes,annexes,general:reportSection('Informations générales',cloneReportContent(info,{omit:null}))};
+   }
+   selectModule=mountWoodCalculator(view,{search:'?'+new URLSearchParams({project:project.id,study:active.id}),hash:'#'+active.module},lifetime.signal,reportContext);
    const dispose=installWorkflow(view.body);lifetime.signal.addEventListener('abort',()=>dispose?.(),{once:true});
    select(selected);
   })().catch(error=>{calc.textContent='Impossible de charger les calculs bois. '+error.message;});
