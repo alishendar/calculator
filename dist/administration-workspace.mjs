@@ -1,3 +1,4 @@
+import {captureTaskSlot,durationLabel,mountTaskAgenda,plannedLabel,taskSlotFields} from './task-agenda.mjs';
 import {revisionSlot,bindRecordRevisions,bindCalculationVersions} from './calculation-versions.mjs';
 import {participantRows} from './meeting-participants.mjs';
 import {esc,printReport,table} from './facade-report.mjs';
@@ -29,7 +30,7 @@ const definitions={
   textField('returned','Date de réception','date'),textField('notes','Demande et observations','textarea')
  ],
  taches:[
-  textField('title','Tâche','text',true),textField('owner','Responsable'),textField('due','Échéance','date'),
+  textField('title','Tâche','text',true),textField('owner','Responsable'),textField('due','Échéance','date'),textField('minutes','Durée estimée (minutes)','number'),
   textField('source','Demande reçue de'),textField('notes','Détail de la tâche','textarea'),
   textField('received','Informations reçues','textarea'),textField('calculation','Lien vers le calcul')
  ]
@@ -57,7 +58,7 @@ const attachmentLimit=2*1024*1024;
 export function mountAdministration(host,project,page,save,uid,workspace={}){
  let list=project?.administration?.[page]??[];
  let selected=null;
- let all=page==='taches'&&location.hash.endsWith('/tous');
+ let all=page==='taches'&&location.hash.split('/')[1]==='tous';
  let sort=null,direction=0;
  let filters={};
  const otherProjects=()=>workspace.projects?.()??[];
@@ -220,7 +221,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     const value=esc(key==='notes'&&copiedNotes?'':selected[key]??'');
     const input=type==='select'?'<select name="'+key+'">'+options([['','Sélectionner'],...choices.map(choice=>[choice,choice])],selected[key])+'</select>':
      type==='textarea'?'<textarea name="'+key+'">'+value+'</textarea>':
-     '<input name="'+key+'" type="'+type+'" value="'+value+'" '+(required?'required':'')+'>';
+     '<input name="'+key+'" type="'+type+'" value="'+value+'" '+(required?'required':'')+(key==='minutes'?' min="1" max="1440" step="1"':'')+'>';
     return '<label class="field '+(type==='textarea'?'admin-wide':'')+'">'+esc(label)+input+'</label>';
     }).join('')+(page==='approbations'?
     '<div class="admin-wide form-grid">'+
@@ -237,7 +238,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
     '<div class="admin-wide"><label class="field">Joindre la demande, un courriel ou un justificatif<input type="file" multiple name="taskAttachments"></label>'+
     attachments(selected.attachments)+'<p class="muted">2 Mo de pièces jointes par document suivi.</p>'+
     (selected.pvId?'<a href="#pv-seances/'+encodeURIComponent(selected.pvId)+'">Ouvrir le PV source</a>':'')+'</div>':'')+
-   (page==='taches'?'<label class="row"><input type="checkbox" name="done" '+(selected.done?'checked':'')+'> Terminée</label>'+
+   (page==='taches'?taskSlotFields(selected)+'<label class="row"><input type="checkbox" name="done" '+(selected.done?'checked':'')+'> Terminée</label>'+
     '<div class="admin-wide"><label class="field">Joindre des fichiers à la demande<input type="file" multiple name="taskAttachments"></label>'+
     attachments(selected.attachments)+'<p class="muted">2 Mo au total par tâche.</p>'+
     (selected.visitId?'<a href="#controle-chantier/'+encodeURIComponent(selected.visitId)+(visitPhoto?'/'+encodeURIComponent(visitPhoto.id):'')+'">'+(visitPhoto?'Ouvrir la photo de la visite':'Ouvrir la visite de chantier')+'</a>':'')+
@@ -256,7 +257,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
   approbations:[['title','Document'],['document','Type'],['theme','Thème'],['owner','Responsable'],['date','Envoi'],['due','Retour attendu'],['returned','Retour reçu'],['status','Statut'],['decision','Décision']],
   'pv-seances':[['title','Séance'],['date','Date'],['participants','Participants']],
   'documents-manquants':[['title','Document'],['recipient','Destinataire'],['date','Demande'],['nextReminder','Prochaine relance'],['sentReminders','Rappels envoyés'],['returned','Réception'],['status','Statut']],
-  taches:[['title','Tâche'],['owner','Responsable'],['due','Échéance'],['status','Statut']]
+  taches:[['title','Tâche'],['owner','Responsable'],['due','Échéance'],['minutes','Durée'],['plannedStart','Créneau prévu'],['status','Statut']]
  };
  function dataRows(){
   if(!all)return list.map(row=>({...row,projectId:project?.id,projectName:project?.name}));
@@ -265,7 +266,7 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
  function listing(){
   const rows=dataRows();
   const columns=all?[['projectName','Projet'],...columnSets[page]]:columnSets[page];
-  const value=(row,key)=>key==='status'?status(page,row):key==='sentReminders'?sentReminders(row).join(' · '):String(row[key]??'');
+  const value=(row,key)=>key==='status'?status(page,row):key==='sentReminders'?sentReminders(row).join(' · '):key==='minutes'?durationLabel(row.minutes):key==='plannedStart'?plannedLabel(row.plannedStart,row.plannedEnd):String(row[key]??'');
   const filtered=visibleRows;
   const filterKeys=page==='pv-seances'?[]:missing?['recipient','status']:all?['projectId','task','owner','status']:page==='approbations'?['document','theme','owner','due','status','decision']:['task','owner','due','status'];
   const choices=filterKeys.map(key=>{
@@ -298,16 +299,27 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
      (link?(row.projectId===project?.id?'<a href="'+esc(link)+'">Calcul</a>':'<button data-calculation="'+index+'">Calcul</button>'):'')+'</div>')+'</tr>';
    }).join('')+'</tbody></table></div>':'<p>Aucune fiche pour cette sélection.</p>');
  }
+ const agendaTasks=()=>[
+  ...otherProjects().filter(p=>p.id!==project?.id).flatMap(p=>p.administration?.taches??[]),
+  ...(page==='taches'?list:readTasks())
+ ];
  function render(){
-  const nav=Object.entries(labels).map(([id,name])=>'<a href="#'+id+(id==='taches'?'/tous':'')+'" '+(id===page?'aria-current="page"':'')+'>'+esc(name)+'</a>').join('');
+  const nav=Object.entries({...labels,'mes-notes':'Mes notes'}).map(([id,name])=>'<a href="#'+id+(id==='taches'?'/tous':'')+'" '+(id===page?'aria-current="page"':'')+'>'+esc(name)+'</a>').join('');
   host.className='admin-dashboard';
   host.innerHTML='<nav class="admin-links" aria-label="Administratif"><a href="#accueil">Accueil</a>'+nav+'</nav>'+
+   (page==='taches'?'<section class="panel agenda-panel"><details data-agenda-details '+(selected?'':'open')+'><summary>Agenda Outlook</summary><div data-task-agenda></div></details></section>':'')+
    '<section class="panel"><div class="row between"><h2>'+esc(all?'Tous les projets':project?.name)+'</h2>'+
    '<div class="row">'+(page==='taches'?'<a href="#taches'+(all?'':'/tous')+'">'+(all?'Projet actif':'Tous mes projets')+'</a>':'')+
    (project?'<button class="primary" data-new-admin>'+(missing?'Nouveau document manquant':'Nouvelle '+(page==='taches'?'tâche':page==='approbations'?'demande':'fiche de séance'))+'</button>':'')+
    '</div></div><div data-admin-list></div><p data-list-message role="status"></p></section>'+editor();
   refresh();
-  host.querySelector('[data-admin-editor]')?.addEventListener('submit',submit);
+  const form=host.querySelector('[data-admin-editor]');
+  form?.addEventListener('submit',submit);
+  const agenda=host.querySelector('[data-task-agenda]');
+  if(agenda){
+   form?.querySelector('[data-find-slot]').addEventListener('click',()=>{host.querySelector('[data-agenda-details]').open=true;});
+   mountTaskAgenda(agenda,{form,tasks:agendaTasks,taskId:selected?.id}).catch(error=>{agenda.textContent=error.message;});
+  }
   host.querySelector('[data-pv-task]')?.addEventListener('submit',createTask);
  }
  let visibleRows=[];
@@ -350,6 +362,8 @@ export function mountAdministration(host,project,page,save,uid,workspace={}){
    const record={...(page==='pv-seances'?captureMeeting(fields):selected),id:selected.id??uid()};
    for(const {key} of definitions[page])record[key]=fields.get(key).trim();
    if(!record.title)return message('Saisir un titre.');
+   if(page==='taches')try{captureTaskSlot(record,fields,agendaTasks().filter(task=>task.id!==record.id));}
+   catch(error){return message(error.message);}
    if(page==='pv-seances'){
     if(record.points.some(point=>!point.title&&(point.notes||point.references?.length||point.task||point.missing||point.blocks.some(block=>block.file))))return message('Donne un titre à chaque point renseigné.');
     record.points=record.points.filter(point=>point.title);

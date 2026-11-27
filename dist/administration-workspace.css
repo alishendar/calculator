@@ -115,3 +115,9 @@
 
 .visit-photo form[hidden]{display:none}
 .visit-photo:focus{outline:2px solid var(--red);outline-offset:3px}
+
+.agenda-panel summary{cursor:pointer;font-weight:700}
+.agenda-panel [data-task-agenda]{margin-top:.75rem}
+.agenda-panel [data-calendar-list]{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+.agenda-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem;padding:0;list-style:none}
+.agenda-days li{display:grid;align-content:start;gap:.2rem;padding:.65rem;border:1px solid var(--line);background:#f5f7f8}

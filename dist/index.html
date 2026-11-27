@@ -68,7 +68,7 @@
 .project-cover-field [hidden] { display:none; }
 .project-home-image { display:block; width:100%; max-height:280px; object-fit:contain; object-position:left; margin-top:12px; }
 .chassis-placement-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,280px);gap:1rem;align-items:start}.chassis-placement-views{min-width:0}.chassis-placement-mass{padding:1rem;background:#f4f7fa;border:1px solid #cdd8e3;border-radius:.65rem}.chassis-placement-mass h3{margin:0 0 .45rem}.chassis-placement-mass dl{margin:.55rem 0}.chassis-placement-mass dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;padding:.35rem 0;border-bottom:1px solid #dce4eb}.chassis-placement-mass dd{margin:0;font-weight:650}.chassis-total-value{margin:.25rem 0;font-size:1.35rem;font-weight:750}.chassis-transport-count{margin-top:1rem}.chassis-required-count{background:#e2edf4;padding-inline:.35rem!important}.chassis-required-count dd{font-size:1.1rem}@media(max-width:800px){.chassis-placement-layout{grid-template-columns:minmax(0,1fr)}}
-</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=pv-documents-manquants"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=aide-contextuelle-2"></script><style>
+</style><link rel="stylesheet" href="./installation-workspace.css?v=etapes-situation"><link rel="stylesheet" href="./administration-workspace.css?v=agenda-outlook"><link rel="stylesheet" href="./technical-workspace.css?v=eta-oblongs"><link rel="stylesheet" href="./attestation.css"><link rel="stylesheet" href="./eta-tables.css"><link rel="stylesheet" href="./montage-workspace.css"><link rel="stylesheet" href="./field-help.css"><script type="module" src="./field-help.mjs?v=aide-contextuelle-2"></script><style>
 .geometry-stability { padding:9px 12px; margin:9px 0; border-left:4px solid #777; background:#f3f4f5; }
 .geometry-stability[data-state=stable] { border-color:#24734d; background:#eaf5ee; color:#184c35; }
 .geometry-stability[data-state=unstable] { border-color:#bc1327; background:#fceef0; color:#801a2b; }
@@ -84,7 +84,7 @@
 .geometry-record-nav button{color:inherit;background:transparent;border:0;border-left:3px solid transparent;text-align:left;padding:11px 9px}
 .geometry-record-nav button[aria-pressed="true"]{background:#382429;border-left-color:#c8102e}
 @media(max-width:800px){.geometry-record{grid-template-columns:minmax(0,1fr)}.geometry-record-nav{flex-flow:row wrap}}
-</style><style>@media screen{main#main.wrap:not(.home-page){width:calc(100% - clamp(28px,4vw,64px))}}</style><script type="module" src="./site-localization.mjs"></script><style>input[type="checkbox"]{box-sizing:border-box!important;width:15px!important;height:15px!important;min-width:15px!important;min-height:15px!important;max-width:15px!important;max-height:15px!important;flex:0 0 15px!important;padding:0!important;vertical-align:middle}</style></head>
+</style><style>@media screen{main#main.wrap:not(.home-page){width:calc(100% - clamp(28px,4vw,64px))}}</style><script type="module" src="./site-localization.mjs"></script><style>input[type="checkbox"]{box-sizing:border-box!important;width:15px!important;height:15px!important;min-width:15px!important;min-height:15px!important;max-width:15px!important;max-height:15px!important;flex:0 0 15px!important;padding:0!important;vertical-align:middle}</style><link rel="stylesheet" href="./personal-notes.css"><script type="module">import {restoreOutlookRoute} from "./outlook-calendar.mjs"; if(restoreOutlookRoute())window.dispatchEvent(new Event("hashchange"));</script></head>
 <body><header><div class="wrap top"><a class="brand" href="#accueil"><strong>SOTTAS</strong><small>Engineering</small></a><div class="top-controls"><label><span id="project-label">Projet actif</span><select id="project"></select></label><button id="site-settings-button" class="secondary">Réglages du site</button><div id="task-reminders" aria-label="Rappels des tâches"></div></div></div></header><div class="nav"><nav class="wrap" id="site-nav" aria-label="Navigation principale"></nav></div><main class="wrap" id="main"></main><div id="sia-workspace" hidden>
 <aside aria-label="Actions SIA"><a class="brand" href="#actions"><span class="mark">a<span>261</span></span><span class="brand-title">Atelier charge<small>selon SIA 261</small></span></a><div class="sidebar-label">ESPACE DE CALCUL</div><nav id="nav"><button data-tab="wind" class="active">≋ <span>Vent</span><small>01</small></button><button data-tab="snow">❄ <span>Neige</span><small>02</small></button><button data-tab="use">▦ <span>Exploitation</span><small>03</small></button><button data-tab="seismic">⌁ <span>Séisme</span><small>05</small></button><button data-tab="railing">▥ <span>Garde-corps</span><small>06</small></button><button data-tab="projectValues">＋ <span>Valeurs du projet</span></button><button data-tab="summary">▤ <span>Résumé des charges</span></button><button data-tab="refs">↗ <span>Références & périmètre</span></button></nav><div class="sidefoot"><span class="statusdot"></span> Calcul local dans votre navigateur<br><p>SIA 261:2020<br>Unités : m · kN · kN/m²</p><small>Un outil pour préparer<br>vos hypothèses de projet.</small></div></aside>
 <main><header class="workspace-header"><div class="company-heading"><img id="company-logo" alt="Logo" hidden><span id="company-brand" class="user-content"></span><span class="edition">SIA 261:2020</span></div><div class="workspace-actions"><button id="user-manual" class="quiet">Manuel d’utilisation</button><button id="calculation-manual" class="quiet">Manuel de calcul</button><button id="projects" class="secondary" hidden>Projets</button><button id="save" hidden>Enregistrer</button><input id="load" type="file" accept=".json" hidden></div></header>
@@ -172,7 +172,7 @@ const current=()=>activeProjects().find(p=>p.id===state.active);
 const uid=()=>crypto.randomUUID?.()??String(Date.now())+Math.random().toString(36).slice(2);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const val=(v)=>esc(v===''||v==null?'—':v);
-const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','controle-chantier','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','pilotage-taches','documents-manquants','controle-vitrages'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
+const route=()=>{const page=location.hash.slice(1).split('/')[0];return (['atelier-de-coupe','projets','calcul-facade','atelier-poutres','atelier-ventile','pose-elements','approbations','pv-seances','controle-chantier','taches','stockage','marquises','toles-baionnettes','assemblages-rives','vis-tole','concept-montage','atelier-bois','sous-constructions','acroteres','tole-acrotere','physique-batiment','compatibilite-materiaux','assemblages-visses','transport','levage','panneaux-sandwich','garde-corps','tolerances-mouvements','calcul-angle','controle-metre','controle-metre-new','mes-notes','pilotage-taches','documents-manquants','controle-vitrages'].includes(page)||tabs.some(t=>t[0]===page))?page:'accueil'};
 function persist(next){
  try{localStorage.setItem(key,JSON.stringify(next));state=next;storageError='';window.dispatchEvent(new Event('sottas-tasks-changed'));return true}
  catch{storageError='Enregistrement impossible dans ce navigateur.';return false}
@@ -745,7 +745,7 @@ const toolSchemes={
 };
 toolSchemes['#controle-metre-new']=toolSchemes['#controle-metre'];
 const adminTools=[
- ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['controle-chantier','Contrôle de chantier',3],['taches','Mes tâches',1],['documents-manquants','Documents manquants',0],['pilotage-taches','Gestion de projet',1]
+ ['approbations','Suivi des approbations',0],['pv-seances','PV de séance',3],['controle-chantier','Contrôle de chantier',3],['taches','Mes tâches',1],['mes-notes','Mes notes',3],['documents-manquants','Documents manquants',0],['pilotage-taches','Gestion de projet',1]
 ];
 const toolRegisters={
  'garde-corps':['Garde-corps','Nouveau garde-corps','guardrail-workspace',id=>'sottas-garde-corps:'+id],
@@ -820,7 +820,7 @@ function render(){
  $('main').classList.toggle('home-page',page==='accueil');
  $('main').classList.toggle('bolt-page',['assemblages-visses','assemblages-rives','vis-tole'].includes(page));
  $('main').classList.toggle('technical-page',['sous-constructions','acroteres'].includes(page));
- const generalTasks=page==='taches'&&location.hash.endsWith('/tous');
+ const generalTasks=page==='taches'&&location.hash.split('/')[1]==='tous';
  $('main').classList.toggle('profile-studio-page',page==='profils'&&location.hash.startsWith('#profils/isolants-specifiques/'));
  $('main').classList.toggle('ventile-page',(page==='atelier-bois'||page==='atelier-de-coupe'&&Boolean(directStudy)));
  $('main').classList.toggle('wide-study-page',page==='atelier-poutres'||page==='toles-baionnettes'||page==='garde-corps'||page==='transport'||page==='levage'||page==='atelier-ventile'&&location.hash.includes('/'));
@@ -839,6 +839,8 @@ function render(){
 
  }else if(page==='projets'){
   body=projectDirectory();
+ }else if(page==='mes-notes'){
+  body='<h1>Mes notes</h1><div id="personal-notes"></div>';
  }else if(page==='pilotage-taches'){
   body+='<h1>Gestion de projet</h1>'+(p?'<div id="task-planning"></div>':'<p>Choisis un projet pour piloter ses tâches.</p>');
  }else if(page==='controle-chantier'){
@@ -1068,6 +1070,8 @@ function render(){
 
  toggleAtelier(page==='actions');
  if(page==='calcul-facade'&&p)bindFacadeCalculation(p);
+ const notesHost=$('personal-notes');
+ if(notesHost)import('./personal-notes.mjs').then(({mountNotes})=>mountNotes(notesHost)).catch(e=>{notesHost.textContent='Ouverture des notes impossible. '+e.message;});
  const planningHost=$('task-planning');
  if(planningHost&&p)import('./task-planning.mjs?v=gantt-2').then(({mountTaskPlanning})=>{
   if(planningHost.isConnected)mountTaskPlanning(planningHost,p,data=>current()?.id===p.id&&changeProject(project=>{project.taskPlanning=data;}),uid);
@@ -1077,7 +1081,7 @@ function render(){
   if(visitsHost.isConnected)mountVisits(visitsHost,p,update=>current()?.id===p.id&&changeProject(project=>update(project.administration??={})),uid);
  }).catch(error=>{visitsHost.textContent=error.message;});
  const adminHost=$('administration-workspace');
- if(adminHost)import('./administration-workspace.mjs?v=reception-rappels').then(({mountAdministration})=>{
+ if(adminHost)import('./administration-workspace.mjs?v=outlook-agenda').then(({mountAdministration})=>{
   if(adminHost.isConnected)mountAdministration(adminHost,p,page,data=>
    !!p&&current()?.id===p.id&&changeProject(project=>{project.administration=data;}),uid,{
     projects:activeProjects,
@@ -1790,7 +1794,7 @@ const toolKey=(name,url)=>url??name;
 const homeLayoutKey='sottas-home-layout-v1';
 function homeGroups(){
  return [
-  ['administratif','Administratif',[[tabs[1][1],0,'#projet'],...adminTools.map(([id,name,i])=>[name,i,id==='taches'?'#taches/tous':'#'+id])]],
+  ['administratif','Administratif',[[tabs[1][1],0,'#projet'],...adminTools.flatMap(([id,name,i])=>id==='taches'?[[name,i,'#taches/tous'],['Agenda Outlook',i,'#taches/tous/agenda']]:[[name,i,'#'+id]])]],
   ['vente','Vente',salesTools],
   ['ingenierie','Données de base ingénierie',tabs.slice(2).map(([id,name],i)=>[name,i+1,'#'+id])],
   ['calcul','Outils de calcul',homeTools],
