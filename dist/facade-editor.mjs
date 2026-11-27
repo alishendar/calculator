@@ -1,4 +1,5 @@
 import {junctionFrame} from './facade-junction-frame.mjs';
+import {cutJointTypes} from './facade-fabrication.mjs';
 import {restraintSymbol} from './restraint-symbol.mjs';
 import {sectionOutline,sectionFaceWidth} from './sections/sketch.mjs';
 import {thumbnail} from './profile-dxf/preview.mjs';
@@ -139,6 +140,24 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
  function linkedFills(m){
   return m.cells.map(c=>'<details class="member-editor" data-fill-editor="'+esc(c.id)+'" '+(f.openFills?.[c.id]?'open':'')+'><summary>R'+c.index+' · '+esc(c.fill.name||'Remplissage')+' <span>'+fmt(c.fabricationWidth*perMetre,6)+' × '+fmt(c.fabricationHeight*perMetre,6)+' '+(unit??'mm')+'</span></summary><div class="pad"><label class="field">Remplissage du projet'+pick(project.fills,c.fill.ref,'data-fill-ref="'+esc(c.id)+'"')+'</label>'+rebateFields(c)+bearingFields(c)+'</div></details>').join('');
  }
+ function cutJointFields(key,joint,side){
+  if(!joint?.corner)return '<p>Traverse contre montant · coupe à 90°.</p>';
+  const shapes={
+   'rail-to-post':['M5 5H21V58H5Z','M21 42H94V58H21Z'],
+   'post-to-rail':['M5 5H21V42H5Z','M5 42H94V58H5Z'],
+   mitre:['M5 5H21V42L5 58Z','M5 58L21 42H94V58Z']
+  };
+  const mirrorX=side?'translate(99 0) scale(-1 1)':'';
+  const mirrorY=joint.bottom?'':'translate(0 63) scale(1 -1)';
+  return '<div style="margin:8px 0"><p><strong>Raccord d’angle</strong> · '+(joint.confirmed?'Choix validé':'Coche le croquis correspondant au raccord prévu.')+'</p>'+
+   '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px">'+Object.entries(cutJointTypes).map(([type,label])=>
+    '<label class="check" style="border:1px solid #a4b6bd;padding:6px;display:grid;justify-items:center;text-align:center;align-content:start">'+
+    '<input type="radio" data-cut-joint="'+esc(key)+'" name="cut-joint-'+esc(faceTitle+'-'+key)+'" value="'+type+'"'+
+    (joint.selected===type?' checked':'')+(type==='mitre'&&!joint.equal?' disabled':'')+'><svg width="100%" viewBox="0 0 99 63" aria-hidden="true" style="max-width:110px">'+
+    '<g transform="'+mirrorX+' '+mirrorY+'" stroke="#31545e" stroke-width="1.2"><path d="'+shapes[type][0]+'" fill="#86a9b7"/>'+
+    '<path d="'+shapes[type][1]+'" fill="#a4c9bd"/></g></svg><span>'+esc(label)+'</span></label>').join('')+'</div>'+
+   (!joint.equal?'<p class="help">L’onglet à 45° requiert des largeurs visibles égales.</p>':'')+'</div>';
+ }
  function memberJunctionFields(m,member,kind){
   if(!m||m.issues.length)return '<p>Complétez la géométrie pour afficher les blocages en début et en fin.</p>';
   const post=kind==='post';
@@ -146,7 +165,8 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
   if(!member)return '';
   if(post){
    if(externalDimensions)return '';
-   return '<h4>Appuis aux extrémités du montant</h4><p>Case cochée = mouvement bloqué par rapport au bâtiment, dans le repère global. Laisse les cases décochées à une extrémité libre. Une attache au même nœud définit à elle seule les blocages de cette extrémité. Les liaisons avec les traverses se règlent dans chaque traverse.</p>'+
+   return (member.spanMode==='between'?'<p>Montant fixé contre les traverses sélectionnées · coupes à 90°.</p>':'')+
+    '<h4>Appuis aux extrémités du montant</h4><p>Case cochée = mouvement bloqué par rapport au bâtiment, dans le repère global. Laisse les cases décochées à une extrémité libre. Une attache au même nœud définit à elle seule les blocages de cette extrémité. Les liaisons avec les traverses se règlent dans chaque traverse.</p>'+
     [['start','En bas · début (pied)'],['end','En haut · fin (tête)']].map(([end,label])=>'<fieldset class="geometry-junction"><legend>'+label+' du montant</legend><div class="row">'+
      supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-post-end="'+end+'" data-post-id="'+esc(member.id)+'" value="'+d+'"'+(member.endLocks?.[end]?.includes(d)?' checked':'')+'>'+['UX','UY','UZ','θX','θY','θZ'][i]+'</label>').join('')+'</div></fieldset>').join('');
   }
@@ -177,7 +197,7 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
     const labels=rowFrame==='global'?['uX','uY','uZ','θX','θY','θZ']:['ux','uy','uz','θx','θy','θz'];
     const foreign=!choices.includes(rowFrame);
     const currentFrame=frame&&!foreign?'':' · '+frameNames[rowFrame];
-    return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong><div class="row">'+
+    return '<div class="geometry-junction"><strong>'+esc(position+' · '+name+currentFrame)+'</strong>'+cutJointFields(key,m.fabrication.joints[key],index)+'<div class="row">'+
      supportDofs.map((d,i)=>'<label class="check"><input type="checkbox" data-junction="'+esc(key)+'" value="'+d+'" '+(!f.junctions?.[key]?.includes(d)?'checked':'')+(foreign?' disabled':'')+'>'+labels[i]+'</label>').join('')+'</div>'+
      '<div class="row"><button type="button" data-junction-preset="'+esc(key)+'" data-free-rotations="ry,rz">Libérer θY et θZ</button>'+
      '<button type="button" data-junction-preset="'+esc(key)+'" data-free-rotations="rx,ry,rz">Libérer les trois rotations</button></div></div>';
@@ -203,11 +223,14 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
  function render(){
   f.width=dimensions[0].valueAsNumber*factor/1000;f.height=dimensions[1].valueAsNumber*factor/1000;
   const valid=f.width>0&&f.height>0, m=valid?model():null;
+  const pendingCorners=Object.values(m?.fabrication.joints??{}).filter(joint=>joint.corner&&!joint.confirmed).length;
+  const cornerHint=pendingCorners?'<p class="help" data-pending-corners>'+pendingCorners+
+   (pendingCorners===1?' raccord d’angle à valider':' raccords d’angle à valider')+' dans les traverses.</p>':'';
   const slopeControl=roof?'<label class="field">Inclinaison (°) · 0° = horizontale · 90° = verticale<input id="geometry-slope" type="number" min="0" max="90" step="any" value="'+esc(slope)+'"></label>':'';
   host.innerHTML='<div class="facade-editor"><div class="facade-settings">'+
    card('01',faceTitle||'Dimensions','', (externalDimensions?'':'<div class="form-grid" id="geometry-dimensions"></div>')+slopeControl+facadeField('Accessoires / quincaillerie / compléments','data-facade-prop="extraPercent"',f.extraPercent,'%'))+
    card('02','Montants','',f.posts.map((p,i)=>linkedMember(p,i,'post',m)).join('')+'<button type="button" id="post-add">+ Montant intermédiaire</button>')+
-   card('03','Traverses','',f.beams.map((b,i)=>linkedMember(b,i,'beam',m)).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
+   card('03','Traverses','',cornerHint+f.beams.map((b,i)=>linkedMember(b,i,'beam',m)).join('')+'<button type="button" id="beam-add">+ Traverse intermédiaire</button>')+
    card('04','Remplissages','',m?linkedFills(m):'Renseignez les dimensions.')+card('05','Points d’attache et réactions','',supportsEditor())+
    '</div><div class="facade-visualization">'+card('',roof?'Plan de la verrière':'Élévation de la façade','R1…Rn','<p id="geometry-feedback" role="status"></p>'+(readOnly?'':'<p class="geometry-stability" data-geometry-stability data-state="pending" role="status"><strong>Contrôle de stabilité…</strong> <span></span></p>')+(m&&!m.issues.length?cutControls():'')+(m?facadeDiagram(m):'Renseignez les dimensions.')+(roof&&valid&&Number.isFinite(slope)?roofProfile(f.height*1000,slope,unit??'mm'):''))+
    (m?card('','Poids propre','',m.issues.length?m.issues.map(esc).join('<br>'):missing.length?'Masse à renseigner : '+esc(missing.join(', ')): '<div class="geometry-mass"><strong>'+fmt(m.mass,2)+' kg</strong> · '+fmt(m.weight)+' kN<br>Accessoires : '+fmt(m.accessoryMass,2)+' kg</div>'+facadeComponentsTable(m)+(roof&&slope!==90?'<p>Le modèle de réactions de l’Atelier s’applique aux éléments verticaux.</p>':reactionResults(f,m))):'')+'</div></div>';
@@ -220,6 +243,11 @@ export function mountFacade(form,project,old,{readOnly=false,externalDimensions=
    host.querySelector('.facade-editor').style.gridTemplateColumns='minmax(0, 1fr)';
   }
   host.querySelectorAll('button').forEach(b=>b.type='button');
+  host.querySelectorAll('[data-cut-joint]').forEach(input=>input.onchange=()=>{
+   (f.cutJoints??={})[input.dataset.cutJoint]=input.value;
+   render();
+   [...host.querySelectorAll('[data-cut-joint]:checked')].find(el=>el.dataset.cutJoint===input.dataset.cutJoint)?.focus({preventScroll:true});
+  });
   host.querySelectorAll('[data-post-end]').forEach(input=>input.onchange=()=>{
    const post=f.posts.find(p=>p.id===input.dataset.postId);
    post.endLocks??={};
@@ -356,7 +384,7 @@ function facadeDiagram(model){
  const f=state.facade;if(model.issues.length)return `<div class="pad"><p class="help">Le schéma se met à jour lorsque la géométrie est cohérente.</p></div>`;
  const {scale,ox,oy,W,H,base}=facadeDrawingMetrics(f),xx=x=>ox+x*scale,yy=y=>base-y*scale,mm=v=>fmt(v*perMetre,6);
  let svg=model.cells.map(c=>`<g data-facade-cell="${esc(c.id)}" role="button" tabindex="0" aria-label="Sélectionner remplissage R${c.index}"><rect x="${xx(c.x)}" y="${yy(c.y+c.height)}" width="${c.width*scale}" height="${c.height*scale}" fill="${c.id===f.activeCell?'#f5d4b7':c.fill.template?.includes('double')||c.fill.template==='triple'?'#c6e1e9':'#d8e1c9'}" stroke="#fff"/><text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)}" text-anchor="middle" font-size="12" fill="#356171">R${c.index}</text>${c.fill.name?`<text x="${xx(c.x+c.width/2)}" y="${yy(c.y+c.height/2)+14}" text-anchor="middle" font-size="9" fill="#356171">${esc(c.fill.name)}</text>`:''}</g>`).join('');
- svg+=model.solids.map(r=>`<rect x="${xx(r.x)}" y="${yy(r.y+r.height)}" width="${r.width*scale}" height="${r.height*scale}" fill="${r.kind==='post'?'#507168':'#587a70'}"/>`).join('');
+ svg+=model.fabrication.parts.map(part=>`<polygon points="${part.points.map(([x,y])=>xx(x)+','+yy(y)).join(' ')}" fill="${part.kind==='post'?'#507168':'#587a70'}" stroke="#284e4f" stroke-width=".65" data-fabrication-member="${esc(part.owner)}"/>`).join('');
  for(const cell of model.cells){
   for(const block of cell.bearingBlocks??[]){
    svg+='<rect x="'+xx(block.x-block.length/2)+'" y="'+(yy(cell.y)-2)+'" width="'+block.length*scale+'" height="4" fill="#b54b2b" stroke="#fff" stroke-width=".5" pointer-events="none"><title>Cale · R'+cell.index+'</title></rect>';

@@ -34,6 +34,15 @@ function plateDrawing(width,height,tiles,label){
   }).join('')+'</svg>';
 }
 
+function cutLabel(piece){
+ if(!piece.cut)return '—';
+ const {ends,edges,kind}=piece.cut;
+ const [start,end]=kind==='post'?['Bas','Haut']:['Gauche','Droite'];
+ const sides=kind==='post'?['gauche','droite']:['bas','haut'];
+ return start+' '+ends[0]+'° · '+end+' '+ends[1]+'°'+(ends.includes(45)?
+  ' · Arêtes '+sides.map((label,i)=>label+' '+mm(edges[i])).join(' / '):'');
+}
+
 function barDrawing(bar,length,kerf){
  const legend=new Map();
  let cursor=0;
@@ -61,7 +70,8 @@ function barDrawing(bar,length,kerf){
   '<g font-size="12" font-weight="700">'+blocks+'</g>'+
   (remaining*k>74?'<text x="'+((cursor+remaining/2)*k)+'" y="24" dominant-baseline="central" font-size="12" text-anchor="middle" fill="#394f5a">Chute</text>':'')+'</g></svg>'+
   '<ul class="cut-bar-legend">'+[...legend.values()].map(({piece,index,count})=>'<li><span class="cut-bar-key" style="background:'+color(index)+'" aria-hidden="true"></span>'+
-   '<strong>P'+(index+1)+' · '+esc(mm(piece.length))+'</strong> · '+esc(sourceLabel(piece.source,piece.mark))+(count>1?' × '+count:'')+'</li>').join('')+'</ul>';
+   '<strong>P'+(index+1)+' · '+esc(mm(piece.length))+'</strong> · '+esc(sourceLabel(piece.source,piece.mark))+(count>1?' × '+count:'')+
+   (piece.cut?' · '+esc(cutLabel(piece)):'')+'</li>').join('')+'</ul>';
 }
 
 function barPlans(patterns,length,kerf){
@@ -76,8 +86,8 @@ function barChapter(group,config){
  const length=Number(config.profileLengths?.[group.id]??config.barLength);
  const plan=planBars(items,length,Number(config.kerf));
  const name=[group.profile.name,group.profile.sectionName!==group.profile.name?group.profile.sectionName:'',group.profile.material].filter(Boolean).join(' · ');
- const cuts=table(['Pièce','Longueur (mm)','Quantité','Élément / marquise'],items.map(piece=>[
-  piece.mark,fmt(piece.length,2),piece.count,piece.source.label]));
+ const cuts=table(['Pièce','Longueur hors tout (mm)','Coupes aux extrémités','Quantité','Élément / marquise'],items.map(piece=>[
+  piece.mark,fmt(piece.length,2),cutLabel(piece),piece.count,piece.source.label]));
  const setup='<section class="panel"><h3>'+esc(name)+'</h3>'+number('profile:'+group.id,'Longueur de la barre pour ce profilé (mm)',length);
  if(plan.error)return setup+'<p role="status">'+esc(plan.error)+'</p>'+cuts+'</section>';
  const patterns=groupedPlans(plan.bars,bar=>JSON.stringify(bar.cuts.map(piece=>[piece.length,piece.source.id,piece.mark])));

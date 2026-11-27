@@ -36,14 +36,14 @@ export function collectCutDemand(project){
  const barGroups=new Map(),glass=[],panels=[],issues=[];
  const profiles=new Map((project.profiles??[]).map(item=>[item.id,item]));
  const fills=new Map((project.fills??[]).map(item=>[item.id,item]));
- function bars(ref,length,source,mark,count){
+ function bars(ref,length,source,mark,count,cut){
   const profile=profiles.get(ref);
   if(!profile||!positive(length)){
    issues.push({source,detail:mark+' · '+(!profile?'profilé à affecter':'longueur à renseigner')});
    return;
   }
   if(!barGroups.has(ref))barGroups.set(ref,{id:ref,profile,category:sectionGroup(profile),pieces:[]});
-  barGroups.get(ref).pieces.push({length:round(length),source,mark,count});
+  barGroups.get(ref).pieces.push({length:round(length),source,mark,count,cut});
  }
  function filling(ref,width,height,source,mark,count){
   const fill=fills.get(ref);
@@ -64,17 +64,17 @@ export function collectCutDemand(project){
   const geometryIssue=model.issues.find(message=>!/poids|masse|feuillure/i.test(message));
   if(geometryIssue){issues.push({source,detail:prefix+geometryIssue});return;}
   if(model.issues.some(message=>/feuillure/i.test(message)))issues.push({source,detail:prefix+'Feuillures à vérifier'});
-  for(const member of model.posts){
-   if(shared&&member.id==='left'){
-    if(shared.ref===undefined)shared.ref=member.ref??'';
-    else{if(shared.ref!==(member.ref??''))issues.push({source,detail:'Montant d’angle · profilés différents sur les deux faces'});continue;}
-   }
-   bars(member.ref,(member.y1-member.y0)*1000,source,shared&&member.id==='left'?'Montant d’angle':prefix+member.name,count);
+  for(const issue of model.fabrication.issues){
+   const name=issue.key?[model.postMap[issue.post]?.name,model.beamMap[issue.beam]?.name].join(' / '):issue.part.owner;
+   issues.push({source,detail:prefix+name+' · '+issue.reason});
   }
-  for(const member of model.beams){
+  for(const part of model.fabrication.parts){
+   const member=(part.kind==='post'?model.postMap:model.beamMap)[part.owner];
    const segments=model.beamSegments[member.id]??[];
-   for(const [i,segment] of segments.entries())
-    bars(member.ref,segment.width*1000,source,prefix+member.name+(segments.length>1?' · tronçon '+(i+1):''),count);
+   const mark=prefix+member.name+(segments.length>1?' · tronçon '+(segments.findIndex(segment=>segment.x===part.x)+1):'');
+   const cut={kind:part.kind,ends:part.ends,edges:part.edgeLengths.map(length=>round(length*1000))};
+   if(shared&&part.owner==='left'){shared.push({member,part,cut});continue;}
+   if(!part.unconfirmed)bars(member.ref,part.length*1000,source,mark,count,cut);
   }
   for(const cell of model.cells){
    const invalidRebate=model.issues.some(message=>message.endsWith(' R'+cell.index+'.')&&/feuillure/i.test(message));
@@ -91,9 +91,17 @@ export function collectCutDemand(project){
   if(element.geometryDraft){issues.push({source,detail:'Géométrie en brouillon'});continue;}
   try{
    if(element.corner){
-    const shared={};
+    const shared=[];
     face(cornerFace(element.corner,'A'),source,count,'Face A · ',shared);
     face(cornerFace(element.corner,'B'),source,count,'Face B · ',shared);
+    if(shared.length===2&&shared.every(item=>!item.part.unconfirmed)){
+     const [a,b]=shared;
+     const sameSection=a.member.ref===b.member.ref;
+     const sameCut=[a,b].every(item=>item.part.ends.every(angle=>angle===90))&&
+      Math.abs(a.part.points[0][1]-b.part.points[0][1])<1e-8&&Math.abs(a.part.length-b.part.length)<1e-8;
+     if(sameSection&&sameCut)bars(a.member.ref,a.part.length*1000,source,'Montant d’angle',count,a.cut);
+     else issues.push({source,detail:'Montant commun aux deux faces · confirmer le profilé et le détail de coupe avant débitage.'});
+    }
    }else if(element.facade||['Panneau de façade','Verrière'].includes(element.kind)){
     const facade=element.facade??legacyFacade(element);
     if(facade)face({...facade,fills:facade.fills??{}},source,count);

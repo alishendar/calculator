@@ -1,3 +1,5 @@
+import {facadeFabrication} from './facade-fabrication.mjs';
+
 const GRAVITY=9.81;
 // Generic, editable material compositions; these are assumptions, not manufacturer product weights.
 const FILL_TEMPLATES={
@@ -124,7 +126,9 @@ function facadeModel(f){
  if(f.extraPercent)components.push({name:'Accessoires / quincaillerie / autres',tag:'ACC',type:'Complément',percent:f.extraPercent,mass:accessoryMass,x:cg.x,y:cg.y});
  if(components.some(c=>!valid(c.mass)))issues.push('Une valeur de poids ou une unité est invalide.');
  const mass=components.reduce((sum,c)=>sum+c.mass,0),area=f.width*f.height;
- return {issues:[...new Set(issues)],posts,beams,cells,components,solids,beamSegments,cg,mass,baseMass,accessoryMass,weight:mass*GRAVITY/1000,area,kgM2:mass/area,knM2:mass*GRAVITY/1000/area,kgM:mass/f.width,knM:mass*GRAVITY/1000/f.width,fillArea:cells.reduce((v,c)=>v+c.area,0),postMap,beamMap,leftEdge,rightEdge,beamRange};
+ const model={issues:[...new Set(issues)],posts,beams,cells,components,solids,beamSegments,cg,mass,baseMass,accessoryMass,weight:mass*GRAVITY/1000,area,kgM2:mass/area,knM2:mass*GRAVITY/1000/area,kgM:mass/f.width,knM:mass*GRAVITY/1000/f.width,fillArea:cells.reduce((v,c)=>v+c.area,0),postMap,beamMap,leftEdge,rightEdge,beamRange};
+ model.fabrication=facadeFabrication(f,model);
+ return model;
 }
 // Global in-plane gravity model: rigid panel and vertical supports. No frame/member stiffness analysis.
 function facadeReactions(f,model){
