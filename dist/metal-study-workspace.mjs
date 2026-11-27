@@ -1,3 +1,4 @@
+import {effortDiagramLegend} from './effort-diagram.mjs';
 import {reportSection} from './facade-report.mjs';
 import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
@@ -500,13 +501,14 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCat
  }
  const adhesiveCase=()=>studyCases().find(c=>c.id===record.activeAdhesiveCase)??currentCase('ELU')??studyCases()[0];
  function adhesiveDiagram(rows,key,label,unit){
+  const direction=key==='V'||key==='M'?1:-1;
   const max=Math.max(...rows.map(row=>Math.abs(row[key])))||1;
   const length=rows.at(-1).x;
-  const points=rows.map(row=>[(25+460*row.x/length).toFixed(2),(65-48*row[key]/max).toFixed(2)].join(',')).join(' ');
+  const points=rows.map(row=>[(25+460*row.x/length).toFixed(2),(65+direction*48*row[key]/max).toFixed(2)].join(',')).join(' ');
   return '<figure style="margin:0"><figcaption><strong>'+label+' ('+unit+')</strong></figcaption>'+
    '<svg viewBox="0 0 575 135" role="img" aria-label="'+label+'" style="width:100%;background:#f2f5f7;font:11px system-ui">'+
    '<line x1="25" x2="485" y1="65" y2="65" stroke="#8398a2"/><polyline points="'+points+'" fill="none" stroke="#176477" stroke-width="1.5"/>'+
-   '<text x="492" y="20">'+esc(fmt(max,unit))+'</text><text x="492" y="115">'+esc(fmt(-max,unit))+'</text>'+
+   '<text x="492" y="20">'+esc(fmt(-direction*max,unit))+'</text><text x="492" y="115">'+esc(fmt(direction*max,unit))+'</text>'+
    '<text x="25" y="130">0</text><text x="485" y="130" text-anchor="end">'+esc(fmt(length,'mm'))+'</text></svg></figure>';
  }
  function reinforcementResults(interactive=true){
@@ -582,7 +584,7 @@ export function mountMetalStudy(host,project,page,save,uid,siaActions=[],openCat
      utilization(r.stress,fyd),utilization(r.shear,shearResistance)]))+
    (item.state==='ELU'?'<p>Résistance élastique fᵧ,d : '+(fyd>0?fmt(fyd,'MPa'):'à déterminer avec la nuance, l’épaisseur et γM du renfort')+
     ' · Résistance au cisaillement : '+fmt(shearResistance/1000,'kN')+'.</p>':'')+elasticCheck+
-   '<h4>Diagrammes de la barre '+(chosen+1)+'</h4><div class="form-grid">'+
+   '<h4>Diagrammes de la barre '+(chosen+1)+'</h4><p>'+effortDiagramLegend+'</p><div class="form-grid">'+
    adhesiveDiagram(plots,'N','Effort normal Nₓ','kN')+adhesiveDiagram(plots,'V','Effort tranchant V𝓏','kN')+
    adhesiveDiagram(plots,'M','Moment fléchissant Mᵧ','kN·m')+'</div>'+
    '<p>L’interaction combine les maxima de contrainte normale et de cisaillement sur la même section. Le modèle plan couvre Nₓ, Mᵧ et V𝓏. Le voilement, le flambement et la torsion restent à justifier.</p>';

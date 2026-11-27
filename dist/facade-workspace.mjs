@@ -1,3 +1,4 @@
+import {sectionEffort,ordinateDirection,localEffortDirection,effortDiagramLegend} from './effort-diagram.mjs';
 import {reportSection} from './facade-report.mjs';
 import {mountToolNotes,toolNotesMarkup} from './personal-notes.mjs';
 import {supportReactions} from './support-reactions.mjs';
@@ -62,12 +63,17 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
  const globalEfforts=effortFrame==='global';
  const names=globalEfforts?globalEffortNames:effortNames;
  const component=Number(kind), effortUnit=component<3?' kN':' kN·m';
+ const effortValue=e=>globalEfforts?e[component]:sectionEffort(names[component],e[component]);
+ const offset=(p,base,value,peak)=>{
+  const direction=globalEfforts?[1,0,0]:localEffortDirection(p.T,names[component]);
+  return base.map((v,i)=>v+(peak?direction[i]*value/peak*size*.24:0));
+ };
  let critical=null;
  if(kind!=='ELS')for(const piece of pieces){
   const values=globalEfforts?piece.globalEfforts:piece.efforts;
   const stations=globalEfforts?piece.globalEffortStations:piece.effortStations;
   values.forEach((effort,i)=>{
-   const value=effort[component];
+   const value=effortValue(effort);
    if(Number.isFinite(value)&&(!critical||Math.abs(value)>Math.abs(critical.value)))
     critical={piece,value,station:stations[i]};
   });
@@ -79,7 +85,7 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=piece.ends.map(i=>nodes[i]);
   const member=result.members?.find(item=>item.id===piece.member);
   const base=a.map((v,i)=>v+(b[i]-v)*station/piece.L);
-  const tip=[value/largest*size*.24,base[1],base[2]];
+  const tip=offset(piece,base,value,largest);
   const [x,y]=point(tip),[footX,footY]=point(base);
   const localStation=piece.start+station-(member?.start??piece.start);
   maximumLocation=' · '+esc(member?.name??piece.member)+' · x = '+length(project,localStation)+' '+unit(project);
@@ -88,10 +94,14 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
    '<circle cx="'+footX+'" cy="'+footY+'" r="2.6" fill="#a71930"/>'+
    '<circle cx="'+x+'" cy="'+y+'" r="4.3" fill="#a71930" stroke="white" stroke-width="1.4"/></g>';
  }
+ const effortBounds=[];
  const efforts=kind!=='ELS'?pieces.map(p=>{
   const [a,b]=p.ends.map(i=>nodes[i]);
-  const curve=(globalEfforts?p.globalEffortCurve:p.effortCurve).map((e,i)=>[largest?e[Number(kind)]/largest*size*.24:0,a[1]+(b[1]-a[1])*i/16,a[2]+(b[2]-a[2])*i/16]);
-  return path([a,...curve,b],'#007f84',2)+curve.filter((_,i)=>i%2===0).map(v=>path([[0,v[1],v[2]],v],'#53919a',.65)).join('');
+  const samples=globalEfforts?p.globalEffortCurve:p.effortCurve;
+  const bases=samples.map((_,i)=>a.map((v,j)=>v+(b[j]-v)*i/Math.max(1,samples.length-1)));
+  const curve=samples.map((e,i)=>offset(p,bases[i],effortValue(e),largest));
+  for(const v of curve)effortBounds.push(point(v));
+  return path([a,...curve,b],'#007f84',2)+curve.map((v,i)=>i%2===0?path([bases[i],v],'#53919a',.65):'').join('');
  }).join(''):'';
  const anchors=reactions.map(a=>{
   const [x,y]=point(nodes[a.n]);
@@ -110,7 +120,9 @@ function diagram(result,kind,view,project,{global=true,local=true,amplification=
   const [a,b]=p.ends.map(i=>nodes[i]);
   return triad(a.map((v,i)=>(v+b[i])/2),p.T.slice(0,3).map(r=>r.slice(0,3)),['x','y','z'],'#bc1327',point,size*.065,8,.9);
  }).join(''):'';
- return '<svg class="facade-3d" viewBox="100 100 320 285" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+localAxes+maximum+displacementPin+axes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+' déporté suivant X · maximum absolu '+fmt(largest)+effortUnit+maximumLocation+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
+ const left=Math.min(100,...effortBounds.map(p=>p[0]-10)),top=Math.min(100,...effortBounds.map(p=>p[1]-10));
+ const right=Math.max(420,...effortBounds.map(p=>p[0]+10)),bottom=Math.max(385,...effortBounds.map(p=>p[1]+10));
+ return '<svg class="facade-3d" viewBox="'+[left,top,right-left,bottom-top].join(' ')+'" role="img" aria-label="Ossature et résultats en trois dimensions">'+original+deformed+efforts+anchors+localAxes+maximum+displacementPin+axes+'</svg><p class="muted">'+(kind==='ELS'?'Déformée amplifiée × '+fmt(scale,1)+' · déplacement maximal par composante '+length(project,peak)+' '+unit(project):'Diagramme '+names[Number(kind)]+(globalEfforts?' déporté suivant X':' dans le repère de la barre')+' · maximum absolu '+fmt(largest)+effortUnit+maximumLocation+(globalEfforts?' · repère global':' · repère local des barres'))+'</p>'+(showLegend?diagramLegend:'');
 }
 
 function tributaryDiagram(model){
@@ -250,7 +262,7 @@ function memberPlots(member,result,project){
  if(!spans.length||!(L>0))return '';
  const draw=(component)=>{
   const peak=maxAbs(spans.flatMap(p=>p.effortCurve.map(v=>v[component])));
-  const x=s=>40+510*(s-member.start)/L,y=v=>62-(peak?v/peak*36:0);
+  const x=s=>40+510*(s-member.start)/L,name=effortNames[component],direction=ordinateDirection(name),y=v=>62+direction*(peak?sectionEffort(name,v)/peak*36:0);
   let path='',previousEnd;
   for(const {start,L:length,effortCurve} of spans){
    if(!effortCurve.length)continue;
@@ -262,7 +274,7 @@ function memberPlots(member,result,project){
    });
    previousEnd=start+length;
   }
-  return '<svg class="facade-profile-plot" viewBox="0 0 600 123" role="img" aria-label="'+effortNames[component]+' en fonction de x local"><path d="M40 62H550" stroke="#98a5a9"/>'+
+  return '<svg class="facade-profile-plot" viewBox="0 0 600 123" role="img" aria-label="'+effortNames[component]+' en fonction de x local, positif vers le '+(direction===1?'bas':'haut')+'"><path d="M40 62H550" stroke="#98a5a9"/>'+
    '<path d="'+path+'" fill="none" stroke="#007f84" stroke-width="2"/>'+
    '<text x="40" y="20">'+effortNames[component]+' · |max| '+fmt(peak)+(component<3?' kN':' kN·m')+'</text><text x="40" y="117">0</text><text x="550" y="117" text-anchor="end">'+length(project,L)+' '+unit(project)+' → x local</text></svg>';
  };
@@ -444,7 +456,7 @@ export function mountCalculation(host,project,availableActions,save){
   const names=viewOptions.effortFrame==='global'?globalEffortNames:effortNames;
   const cards=names.map((name,i)=>'<div class="facade-effort-card"><h4>'+name+'</h4>'+
    diagram(value,String(i),angle,project,{...viewOptions,showLegend:false})+'</div>');
-  return diagramLegend+(printing?[0,2,4].map(i=>'<div class="report-effort-row">'+cards[i]+cards[i+1]+'</div>').join(''):
+  return diagramLegend+'<p class="muted">'+(viewOptions.effortFrame==='global'?'Composantes vectorielles globales.':effortDiagramLegend)+'</p>'+(printing?[0,2,4].map(i=>'<div class="report-effort-row">'+cards[i]+cards[i+1]+'</div>').join(''):
    '<div class="facade-effort-grid">'+cards.join('')+'</div>');
  }
  function reactionsView({nodes,pieces,reactions}){
@@ -506,7 +518,7 @@ export function mountCalculation(host,project,availableActions,save){
      rigidity;
     };
 
-    const profilePlots=status=>cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project,status)+'<h4>Diagrammes des efforts</h4>'+memberPlots(m,r.value,project)).join('');
+    const profilePlots=status=>cases.filter(([,r])=>r.value).map(([c,r])=>'<h4>'+esc(c.name)+'</h4>'+'<h4>Schéma statique et charges ELU</h4><p>Abscisses depuis le début de la barre. Sens des charges dans le repère global.</p>'+memberStaticScheme(m,basis,r.value,c.terms,project,status)+'<h4>Diagrammes des efforts</h4><p>'+effortDiagramLegend+'</p>'+memberPlots(m,r.value,project)).join('');
     const steel=elasticSteelResistance(p),aluminium=aluminiumSectionResistance(p);
     const capacity=steel??aluminium;
     const available=cases.flatMap(([c,r])=>(r.value?.pieces??[]).filter(p=>p.member===m.id).flatMap(p=>p.efforts.map(e=>({c,e}))));

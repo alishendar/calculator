@@ -1,3 +1,4 @@
+import {sectionEffort,ordinateDirection,localEffortDirection,effortDiagramLegend} from './effort-diagram.mjs';
 import {esc,table} from './facade-report.mjs';
 import {staticScheme} from './static-scheme.mjs';
 import {restraintSymbol} from './restraint-symbol.mjs';
@@ -35,9 +36,10 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
  const project=p=>plane(p).map((v,i)=>(i?115:175)+(v-(bounds[i][0]+bounds[i][1])/2)*scale);
  const data=elements.map(el=>({bar:el.owner,points:el.samples.map(s=>{
   const t=(s.s-el.at)/el.L;
-  return {station:s.s,p:el.start.map((v,i)=>v+t*(el.end[i]-v)),disp:s.globalDisp,efforts:sampleValues(s,el.R,o.basis==='global'),local:sampleValues(s,el.R,false)};
+  return {axes:el.R,station:s.s,p:el.start.map((v,i)=>v+t*(el.end[i]-v)),disp:s.globalDisp,efforts:sampleValues(s,el.R,o.basis==='global'),local:sampleValues(s,el.R,false)};
  })}));
  const labels=o.basis==='global'?['Fx','Fy','Fz','Mx','My','Mz']:names;
+ const effortValue=(p,k)=>o.basis==='global'?p.efforts[k]:sectionEffort(names[k],p.local[k]);
  const extent=Math.max(...bars.map(b=>norm(b.start,b.end)),1);
  function triad(at,dirs,color,labels){
   return dirs.map((dir,i)=>{const v=plane(dir),tip=at.map((a,k)=>a+18*v[k]);return path([at,tip],color)+text(tip,labels[i],color);}).join('');
@@ -48,11 +50,21 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
   if(kind==='els'||typeof kind==='number'){
    let peak=0,critical;
    for(const el of data)for(const p of el.points){
-    const value=kind==='els'?Math.hypot(...p.disp):p.efforts[kind];
+    const value=kind==='els'?Math.hypot(...p.disp):effortValue(p,kind);
     if(!critical||Math.abs(value)>peak){peak=Math.abs(value);critical={id:el.bar,p,value};}
    }
    const amp=kind==='els'&&o.amp!==''?Number(o.amp):peak?extent*.14/peak:0;
-   const tip=p=>project(p.p.map((v,i)=>v+amp*(kind==='els'?p.disp[i]:i===2?p.efforts[kind]:0)));
+   const tip=p=>{
+    if(kind==='els')return project(p.p.map((v,i)=>v+amp*p.disp[i]));
+    let direction;
+    if(o.basis==='local')direction=localEffortDirection(p.axes,names[kind]);
+    else {
+     const x=p.axes[0],perpendicular=x.map((v,i)=>(i===2?1:0)-v*x[2]);
+     const length=Math.hypot(...perpendicular);
+     direction=length>1e-10?perpendicular.map(v=>v/length):p.axes[1];
+    }
+    return project(p.p.map((v,i)=>v+amp*direction[i]*effortValue(p,kind)));
+   };
    for(const el of data){
     const curve=el.points.map(tip);
     content+=path(curve,kind==='els'?'#bc1327':'#007f84',2.4);
@@ -106,9 +118,9 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
    const direction=globalVector(b.end.map((v,i)=>(v-b.start[i])/length));
    card+='<p>Effort axial suivant x local · '+fmt(points[0].local[0])+' kN. Composantes globales (Fx, Fy, Fz) · '+direction.map(v=>fmt(v*points[0].local[0])).join(' / ')+' kN.</p>';
   }
-  card+='<h4>Diagrammes des efforts</h4><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem">'+names.map((name,k)=>{
+  card+='<h4>Diagrammes des efforts</h4><p>'+effortDiagramLegend+'</p><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem">'+names.map((name,k)=>{
    const max=maximum(v=>Math.abs(v[k]));
-   return '<figure style="margin:0"><figcaption>'+name+' · |max| '+fmt(max)+' '+units[k]+'</figcaption><svg viewBox="0 0 230 40" width="100%">'+path([[5,20],[225,20]],'#adbcc1')+samples.map(el=>path(el.points.map(p=>[5+220*p.station/length,20-17*p.local[k]/(max||1)]),'#13747b')).join('')+'</svg></figure>';
+   return '<figure style="margin:0"><figcaption>'+name+' · |max| '+fmt(max)+' '+units[k]+'</figcaption><svg viewBox="0 0 230 40" width="100%">'+path([[5,20],[225,20]],'#adbcc1')+samples.map(el=>path(el.points.map(p=>[5+220*p.station/length,20+ordinateDirection(name)*17*sectionEffort(name,p.local[k])/(max||1)]),'#13747b')).join('')+'</svg></figure>';
   }).join('')+'</div><h4>Contrôle élastique de section · SIA 263</h4>';
   card+=cap?'<p>fyd = '+fmt(cap.fd)+' MPa · γM1 = '+fmt(cap.gammaM1)+'</p>':'<p>Nuance et résistance de calcul à vérifier.</p>';
   card+=table(['Effort','Ed','Rd','Ed / Rd','Comparaison'],keys.map((key,i)=>[key+(i<4?' (kN)':' (kN·m)'),fmt(demands[i]),fmt(cap?.[key]),ratios[i]==null?'—':fmt(100*ratios[i])+' %',!points.length||r.slack?'À vérifier':demands[i]<=1e-8?'Non sollicité':ratios[i]==null?'À vérifier':ratios[i]>1?'Dépassé':'Dans la limite']));
@@ -152,5 +164,5 @@ export function canopyResultViews(result,state,mode,limit,strength,options){
  }
  const checks=()=>'<p>SIA 263 · Comparaisons élastiques individuelles sur section brute pour le cas sélectionné. Les interactions, le voilement, le flambement, le déversement et les assemblages restent à vérifier.</p>'+cards();
  if(mode==='profiles')return checks();
- return viewControls(o,state)+'<p>X global vers la façade · Y le long de la façade · Z vers le haut. Le x local suit chaque barre de son origine à son extrémité.</p><div class="facade-effort-grid">'+(state==='ELS'?'<div><h3>Déformée ELS</h3>'+scene('els')+'</div>':labels.map((label,i)=>'<div><h3>'+label+'</h3>'+scene(i)+'</div>').join(''))+'</div>'+(state==='ELU'&&mode!=='diagrams'?'<h2>ELU · Contrôle des profilés</h2>'+checks():'');
+ return viewControls(o,state)+'<p>X global vers la façade · Y le long de la façade · Z vers le haut. Le x local suit chaque barre de son origine à son extrémité.</p>'+(state==='ELU'?'<p>'+(o.basis==='global'?'Composantes vectorielles globales.':effortDiagramLegend)+'</p>':'')+'<div class="facade-effort-grid">'+(state==='ELS'?'<div><h3>Déformée ELS</h3>'+scene('els')+'</div>':labels.map((label,i)=>'<div><h3>'+label+'</h3>'+scene(i)+'</div>').join(''))+'</div>'+(state==='ELU'&&mode!=='diagrams'?'<h2>ELU · Contrôle des profilés</h2>'+checks():'');
 }

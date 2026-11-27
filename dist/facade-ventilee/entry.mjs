@@ -7,4 +7,4 @@ window.ServiceKit=ServiceKit;
 import * as ProfileKit from './profiles.mjs';
 window.ProfileKit=ProfileKit;
 ProfileKit.installInputs();
-const app=document.createElement('script');app.src='./app.js?v=grille-cas-charges';app.onload=async()=>{await initStudy();initProjects();TrameI18n.init();Settings.init();};document.body.append(app);
+const app=document.createElement('script');app.src='./app.js?v=signes-efforts';app.onload=async()=>{await initStudy();initProjects();TrameI18n.init();Settings.init();};document.body.append(app);

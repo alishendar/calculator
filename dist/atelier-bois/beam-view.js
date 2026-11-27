@@ -183,19 +183,18 @@ function drawBeamView(v,r){
       trace([[left,y0],[right,y0]],"#a3b5ad");
       if(maximum>0){
         const curve=stations.flatMap(s=>key==="shear"?
-          [[x(s),y0-dy*fn(s,true)/maximum],[x(s),y0-dy*fn(s)/maximum]]:
+          [[x(s),y0+dy*fn(s,true)/maximum],[x(s),y0+dy*fn(s)/maximum]]:
           [[x(s),y0+dy*fn(s)/maximum]]);
         trace(curve,color,2);
       }
       trace([[x(cut),top+22],[x(cut),top+band-7]],"#704a9988",1.1);
-      const signed=key==="shear"?-1:1;
-      const y=maximum>0?y0+signed*dy*fn(cut)/maximum:y0;
+      const y=maximum>0?y0+dy*fn(cut)/maximum:y0;
       ctx.beginPath();ctx.arc(x(cut),y,3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
     });
     const shearBefore=r.u.shear(cut,true),shearAfter=r.u.shear(cut);
     $("beamAtStation").textContent="Coupe x = "+fmt(cut,3)+" m · MEd "+fmt(r.u.moment(cut))+" kN·m · VEd "+
       (shearBefore===shearAfter?fmt(shearAfter):fmt(shearBefore)+" / "+fmt(shearAfter))+
-      " kN · flèche finale "+fmt(r.final.displacement(cut)*1000)+" mm";
+      " kN · V et M positifs sous l’axe · flèche finale "+fmt(r.final.displacement(cut)*1000)+" mm";
   });
   const angle=$("beamAngle"),station=$("beamStation"),elevation=$("beamElevation");
   const update=()=>{
