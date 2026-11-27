@@ -1,56 +1,98 @@
 import {esc,fmt,table,reportSection} from './facade-report.mjs';
-import {connectionSnapshot,screwDemand,placementQuality,proposeFasteners,screwCatalogue} from './ventile-connections-model.mjs';
+import {connectionSnapshot,screwDemand,placementQuality,proposeFasteners,screwCatalogue,connectionReferenceTables} from './ventile-connections-model.mjs';
 
-const eta='https://www.ejot.com/medias/sys_master/ETA-Building-Fasteners/eta-bf/hdc/hb8/9038295171102/ETA-10-0200.pdf';
-const defaults={count:2,diameter:4.8,edge:10,pitch:20,slotLength:12,gamma:1.33,grade1:'',grade2:'',manualName:'',manualReference:'',manualN:'',manualV:''};
+const eta='https://www.ejot.co.uk/medias/sys_master/UK-product-data-sheets/UK-product-data-sheets/h7a/h83/9360147644446/ETA-10-0200-1-.pdf';
+const defaults={count:2,diameter:4.8,edge:10,pitch:20,slotLength:12,gamma:1.33,grade1:'',grade2:'',
+ rm1:'',rm2:'',slotHeadRd:'',slotHeadReference:'',manualName:'',manualReference:'',manualN:'',manualV:''};
 const settingsFor=(config,joint)=>({...defaults,...config[joint.id]});
 const number=(key,label,value,attrs='')=>'<label class="field">'+esc(label)+'<input type="number" step="'+(key==='count'?1:'any')+'" data-connection-setting="'+key+'" value="'+esc(value)+'" '+attrs+'></label>';
 const field=(key,label,value)=>'<label class="field">'+esc(label)+'<input data-connection-setting="'+key+'" value="'+esc(value)+'"></label>';
 const coords=points=>points.map((point,index)=>['Vis '+(index+1),fmt(point.z,3),fmt(point.y,3)]);
-const loadsText=joint=>joint.slotted?'Point dilatant · X seul · oblong vertical dans F2':'Point porteur · X et Y · trou rond';
+const loadsText=joint=>joint.slotted?'Point dilatant · X seul · oblong vertical dans la filière extérieure F2':'Point porteur · X et Y · trou rond';
 
-function scheme(joint,points,settings,rail){
- if(!joint.pads.length)return '';
- const z0=Math.min(0,...joint.pads.map(p=>p.z0)),z1=Math.max(0,...joint.pads.map(p=>p.z1));
- const y0=Math.min(0,...joint.pads.map(p=>p.y0)),y1=Math.max(0,...joint.pads.map(p=>p.y1));
- const span=Math.max(z1-z0,y1-y0,15),margin=span*.24;
- const outline=joint.pads.map(p=>'<rect x="'+p.z0+'" y="'+(-p.y1)+'" width="'+(p.z1-p.z0)+'" height="'+(p.y1-p.y0)+'" fill="'+(p.leg%2?'#bdd8dc':'#dfdee9')+'" stroke="#3e5765"/>').join('');
- const holes=points.map(({y,z},i)=>{
-  if(!Number.isFinite(y)||!Number.isFinite(z)||z<z0-margin||z>z1+margin||y<y0-margin||y>y1+margin)return '';
-  const d=settings.diameter;
-  const hole=joint.slotted&&rail==='F2'?'<rect x="'+(z-d/2)+'" y="'+(-y-settings.slotLength/2)+'" width="'+d+'" height="'+settings.slotLength+'" rx="'+(d/2)+'"':
-    '<circle cx="'+z+'" cy="'+(-y)+'" r="'+(d/2)+'"';
-  return hole+' fill="#fff" stroke="#a3182b"/><text x="'+(z+d*.72)+'" y="'+(-y-d*.6)+'">'+(i+1)+'</text>';
+function scheme(joint,points,settings){
+ const colors=[{fill:'#df9147',edge:'#8c4715'},{fill:'#53acc8',edge:'#16627e'}];
+ // Vue depuis +X (extérieur), +Y vers le haut, avec un léger biais pour lire l’épaisseur.
+ const project=([x,y,z])=>[x*.36-z*.94,-y+x*.17+z*.065];
+ const depth=([x,y,z])=>x+y*.195+z*.383;
+ const xy=point=>project(point).map(n=>n.toFixed(3)).join(',');
+ const path=vertices=>'M'+vertices.map(xy).join('L')+'Z';
+ const padPoints=joint.pads.flatMap(p=>[[0,p.y0,p.z0],[0,p.y1,p.z1]]);
+ const reach=Math.max(45,...padPoints.flat().map(Math.abs),...joint.geometry.flatMap(g=>g.section.map(p=>Math.abs(p[1]))))*2.15;
+ const faces=[];
+ for(const [index,{limits,section,horizontal}] of joint.geometry.entries()){
+  const point=([x,b],s)=>horizontal?[x,b,s]:[x,s,b];
+  const ends=[Math.max(-reach,limits[0]),Math.min(reach,limits[1])];
+  const [a,b]=ends.map(s=>section.map(p=>point(p,s)));
+  const push=(vertices,kind)=>faces.push({vertices,index,kind,d:vertices.reduce((sum,p)=>sum+depth(p),0)/vertices.length});
+  push(a,'cap');push(b,'cap');
+  a.forEach((p,i)=>{const j=(i+1)%a.length;push([p,a[j],b[j],b[i]],'side');});
+ }
+ const frame=faces.flatMap(face=>face.vertices.map(project));
+ const xs=frame.map(p=>p[0]),ys=frame.map(p=>p[1]);
+ const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+ const margin=span*.13;
+ const view=[Math.min(...xs)-margin,Math.min(...ys)-margin,Math.max(...xs)-Math.min(...xs)+2*margin,Math.max(...ys)-Math.min(...ys)+2*margin];
+ const usable=points.map((point,i)=>({...point,i})).filter(({y,z})=>Number.isFinite(y)&&Number.isFinite(z)&&Math.abs(y)<=reach&&Math.abs(z)<=reach);
+ function hole({y,z},slotted){
+  const r=settings.diameter/2,extension=slotted?Math.max(0,settings.slotLength/2-r):0;
+  return Array.from({length:32},(_,i)=>{
+   const angle=(i%16)*Math.PI/15+(i<16?0:Math.PI);
+   return [0,y+r*Math.sin(angle)+(i<16?extension:-extension),z+r*Math.cos(angle)];
+  });
+ }
+ const surfaces=faces.sort((a,b)=>a.d-b.d).map(({vertices,index,kind})=>{
+  const color=colors[index];
+  return '<path data-rail-face="F'+(index+1)+'" d="'+path(vertices)+'" fill="'+color.fill+'" fill-opacity="'+(kind==='cap'?'.62':'.40')+'" stroke="'+color.edge+'" stroke-opacity=".65"/>';
  }).join('');
- return '<svg viewBox="'+[z0-margin,-y1-margin,z1-z0+2*margin,y1-y0+2*margin].join(' ')+'" role="img" aria-label="'+esc(rail+' · '+(joint.slotted&&rail==='F2'?'Trou oblong selon Y':'Trou rond'))+'" style="width:100%;max-height:290px;background:#f2f5f6">'+
-  '<g stroke-width="'+span/200+'">'+outline+
-  '<path d="M'+(z0-margin*.7)+' 0H'+(z1+margin*.7)+' M0 '+(-y1-margin*.7)+'V'+(-y0+margin*.7)+'" fill="none" stroke="#7b8e98" stroke-dasharray="'+span/27+'"/></g>'+
-  '<g fill="#253c48" font-size="'+span/23+'" stroke-width="'+span/170+'">'+holes+
-  '<text x="'+(z1+margin*.45)+'" y="'+(-span/24)+'">Z</text><text x="'+(span/24)+'" y="'+(-y1-margin*.48)+'">Y</text></g></svg>';
+ const stops=usable.map(p=>{
+  const holeOutline=path(hole(p,joint.slotted));
+  const end=project([span*.032,p.y,p.z]),start=project([span*.18,p.y,p.z]);
+  const arrowhead=[end,[end[0]+span*.015,end[1]+span*.001],[end[0]+span*.009,end[1]+span*.012]];
+  return '<path d="'+holeOutline+'" fill="none" stroke="white" stroke-width="'+span/145+'"/>'+
+   '<path d="'+holeOutline+'" fill="none" stroke="'+colors[1].edge+'"'+(joint.slotted?' data-slot-outline':'')+'/>'+
+   (joint.slotted?'<path d="'+path(hole(p,false))+'" fill="none" stroke="'+colors[0].edge+'" stroke-dasharray="'+span/220+' '+span/240+'"/>':'')+
+   '<path d="M'+start.join(',')+'L'+end.join(',')+'" stroke="#243949" fill="none" data-screw-insertion/>'+
+   '<polygon points="'+arrowhead.map(point=>point.join(',')).join(' ')+'" fill="#243949"/>'+
+   '<text x="'+(start[0]+span*.008)+'" y="'+(start[1]+span*.015)+'" fill="#243949" stroke="#f2f5f6" stroke-width="'+span/110+'" paint-order="stroke">'+(p.i+1)+'</text>';
+ }).join('');
+ const axesOrigin=[view[0]+margin*.67,view[1]+view[3]-margin*.62],axisLength=span*.072;
+ const axes=[[axisLength,0,0],[0,axisLength,0],[0,0,axisLength]].map((p,i)=>{
+  const end=project(p).map((c,j)=>c+axesOrigin[j]),label=['X','Y','Z'][i];
+  return '<path d="M'+axesOrigin.join(',')+'L'+end.join(',')+'" stroke="#344d5b"/><text x="'+(end[0]+span*.008)+'" y="'+(end[1]-span*.006)+'" fill="#344d5b">'+label+'</text>';
+ }).join('');
+ return '<figure style="margin:0"><svg viewBox="'+view.join(' ')+'" role="img" aria-label="Vue 3D du croisement depuis l’extérieur de la façade" style="display:block;width:100%;max-height:430px;background:#f2f5f6" data-joint-3d>'+
+  '<g stroke-width="'+span/660+'" stroke-linejoin="round">'+surfaces+'</g><g stroke-width="'+span/325+'" font-size="'+span/29+'">'+stops+axes+'</g></svg>'+
+  '<figcaption style="display:flex;gap:10px 20px;flex-wrap:wrap;margin:8px 0 16px"><span>Vue extérieure · flèches de pose des vis</span>'+colors.map((color,i)=>
+   '<span><span aria-hidden="true" style="color:'+color.edge+'">■</span> <strong>'+['F1 · côté support','F2 · côté extérieur'][i]+'</strong> · '+(i===1&&joint.slotted?'Oblong vertical suivant Y':'Trou rond')+'</span>').join('')+'</figcaption></figure>';
 }
 
 function check(snapshot,joint,s){
  const points=Array.isArray(s.points)?s.points:proposeFasteners(joint,s);
- const shapeIssue=joint.splice?'Croisement à un raccord de filière. Il faut préciser le détail de la liaison avant de vérifier les vis.':
+ const shapeIssue=joint.slotted&&Math.abs(joint.Vy)>1e-7?'Le modèle transmet un cisaillement à ce point déclaré dilatant. Vérifie le modèle avant le contrôle en traction seule.':
+  joint.splice?'Croisement à un raccord de filière. Il faut préciser le détail de la liaison avant de vérifier les vis.':
   !joint.pads.length?'Le croisement ne présente aucun recouvrement des plats en contact.':
   !points.length?'Aucun placement trouvé pour ces distances et ce nombre de fixations.':placementQuality(joint,points,s);
  const loads=shapeIssue?null:screwDemand(joint,points);
  const catalogue=screwCatalogue(snapshot,joint,s);
  const gamma=Number(s.gamma);
+ const reduction=snapshot.rails[0].asymmetric&&snapshot.rails[0].t<5?.7:1;
  const reference=catalogue
   .filter(()=>Number.isFinite(gamma)&&gamma>=1)
-  .map(row=>({...row,nRd:row.n/gamma*(snapshot.rails[0].asymmetric&&snapshot.rails[0].t<5?.7:1),vRd:row.v/gamma}))
+  .map(row=>({...row,gamma,reduction,nRd:row.n/gamma*reduction,vRd:row.v==null?null:row.v/gamma}))
   .sort((a,b)=>{
    if(!loads)return b.nRd-a.nRd;
-   const score=capacity=>Math.max(...loads.map(load=>load.N/capacity.nRd+load.V/capacity.vRd));
+   const score=capacity=>Math.max(...loads.map(load=>load.N/capacity.nRd+(load.V?load.V/capacity.vRd:0)));
    return score(a)-score(b);
   })[0];
  const manual=s.manualName.trim()&&s.manualReference.trim()&&Number(s.manualN)>0&&(joint.slotted||Number(s.manualV)>0)?
   {product:s.manualName,nRd:Number(s.manualN),vRd:Number(s.manualV),manual:s.manualReference}:null;
- const capacity=manual??reference;
+ const slotHead=s.slotHeadReference.trim()&&Number(s.slotHeadRd)>0?Number(s.slotHeadRd):null;
+ const capacity=manual??(joint.slotted?
+  (reference&&slotHead?{...reference,nRd:Math.min(reference.nRd,slotHead),vRd:null}:null):reference);
  const results=loads?.map(row=>({...row,tension:capacity?row.N/capacity.nRd:null,
   shear:capacity?(row.V?row.V/capacity.vRd:0):null,utilization:capacity?row.N/capacity.nRd+(row.V?row.V/capacity.vRd:0):null}));
- return {points,shapeIssue,capacity,reference,results};
+ return {points,shapeIssue,capacity,reference,slotHead,results};
 }
 
 function description(snapshot,joint,s,result){
@@ -58,29 +100,49 @@ function description(snapshot,joint,s,result){
  const row=table(['Croisement','Y (mm)','Z (mm)','Contact (mm²)','Nₓ,Ed (kN)','Vᵧ,Ed (kN)','Mᶻ,Ed (kN·m)'],[
   [joint.label,fmt(joint.y*1000,2),fmt(joint.z*1000,2),fmt(area,2),fmt(joint.Nx),fmt(joint.Vy),fmt(joint.MzLocal)]]);
  const plates=table(['Filière','Nuance du modèle','Épaisseur de contact (mm)','Perçage'],snapshot.rails.map((rail,i)=>[
-  rail.label,rail.grade,fmt(rail.t,2),joint.slotted&&i===1?'Oblong selon Y · '+fmt(s.slotLength,2)+' mm':'Rond']));
+  rail.label+(i===1?' · extérieure':' · côté support'),rail.grade,fmt(rail.t,2),joint.slotted&&i===1?'Oblong selon Y · '+fmt(s.slotLength,2)+' mm':'Rond']));
  return '<p><strong>'+loadsText(joint)+'</strong></p>'+row+plates+
-  '<p>Vue du recouvrement dans le plan Y–Z. Origine au croisement des axes. Les plats en contact sont colorés.</p>'+
-  (joint.pads.length?'<div class="form-grid">'+['F1','F2'].map(rail=>'<figure style="margin:0"><figcaption>'+
-   rail+' · '+(joint.slotted&&rail==='F2'?'Oblongs verticaux':'Trous ronds')+'</figcaption>'+scheme(joint,result.points,s,rail)+'</figure>').join('')+'</div>':'');
+  (joint.pads.length?scheme(joint,result.points,s):'');
+}
+
+function etaTables(){
+ const show=value=>value==null?'—':typeof value==='number'?fmt(value,2):value;
+ const matrix=(ref,values)=>table(['F2 · tI (mm) / F1 · tII (mm)',...ref.axisII.map(show)],
+  ref.axisI.map((thickness,i)=>[show(thickness),...values[i].map(show)]));
+ return '<details class="connection-eta-tables"><summary>Tableaux ETA-10/0200 · vis Ø 4,8 mm</summary>'+connectionReferenceTables().map(ref=>
+  '<h4>Annexe '+ref.annex+' · '+esc(ref.products.join(' / '))+'</h4>'+
+  (ref.pullOut?
+   '<p>Aluminium EN 573, Rm ≥ 165 MPa pour les deux filières. Valeurs de base. Les suffixes a et ac désignent des configurations détaillées dans l’ETA.</p>'+
+   table(['F1 · tII (mm)',...ref.axisII.map(show)],[['Arrachement Nᵣ,II,k (kN)',...ref.pullOut.map(show)]]) :
+   '<p>Acier. Les cases avec des conditions particulières dans l’ETA sont exclues des valeurs utilisables ici.</p>'+
+   '<h5>Traction caractéristique Nᵣ,k (kN)</h5>'+matrix(ref,ref.n))+
+  '<h5>Cisaillement caractéristique Vᵣ,k (kN)</h5>'+matrix(ref,ref.v)+
+  '<p><a href="'+eta+'#page='+ref.page+'">Annexe '+ref.annex+' · page '+ref.page+' de l’ETA</a></p>').join('')+'</details>';
 }
 
 function verdict(joint,result){
- const {capacity,reference,results,shapeIssue}=result;
- const proposed=reference?'<p>Vis proposée · <strong>'+esc(reference.product)+'</strong> · ETA-10/0200, annexe 8, p. '+reference.page+
-  ' · tI '+fmt(reference.t1,2)+' mm / tII '+fmt(reference.t2,2)+' mm. <a href="'+eta+'">Consulter l’ETA</a></p>':'';
+ const {capacity,reference,slotHead,results,shapeIssue}=result;
+ const proposed=reference?'<p>Vis du catalogue · <strong>'+esc(reference.product)+'</strong> · ETA-10/0200, annexe '+reference.annex+', p. '+reference.page+
+  ' · tI '+fmt(reference.t1,2)+' mm / tII '+fmt(reference.t2,2)+' mm.</p>'+
+  table(['Vérification','Résistance caractéristique (kN)','γM','Facteur','Résistance de calcul (kN)'],[
+   [reference.pullOutOnly?'Arrachement dans F1':joint.slotted?'Traction · valeur de référence du tableau':'Traction',
+    fmt(reference.n,3),fmt(reference.gamma,2),fmt(reference.reduction,2),fmt(reference.nRd,3)],
+   ...(joint.slotted?[['Passage de tête au droit de l’oblong','—','—','—',slotHead?fmt(slotHead,3):'À documenter']]:
+     [['Cisaillement',fmt(reference.v,3),fmt(reference.gamma,2),'1',fmt(reference.vRd,3)]])]):'';
  if(shapeIssue)return proposed+'<p class="cut-warning">'+esc(shapeIssue)+'</p>';
  if(!results)return proposed+'<p class="cut-warning">Bras de levier insuffisant pour reprendre le moment.</p>';
  const head=capacity?
   '<p><strong>'+esc(capacity.product)+'</strong> · N<sub>Rd</sub> '+fmt(capacity.nRd,3)+' kN'+
    (capacity.vRd?' · V<sub>Rd</sub> '+fmt(capacity.vRd,3)+' kN':'')+
-   (capacity.manual?' · '+esc(capacity.manual):' · Interaction linéaire selon l’ETA, annexe 2')+'</p>':
-  '<p class="cut-warning">'+(joint.slotted?'L’ETA intégrée ne fournit pas de résistance pour cet oblong. Renseigne une résistance documentée pour le montage dilatant.':
+   (capacity.manual?' · '+esc(capacity.manual):joint.slotted?' · Valeur minimale des résistances de calcul':' · Interaction linéaire selon l’ETA, annexe 2')+'</p>':
+  '<p class="cut-warning">'+(joint.slotted?(reference?'Renseigne la résistance de calcul au passage de tête, documentée pour la vis et l’oblong de F2.':
+   'Aucune résistance ETA correspondante pour ces données. Renseigne les caractéristiques certifiées ou la résistance documentée du montage.'):
    'Aucune vis du tableau intégré ne correspond à cette paire de nuances, épaisseurs et diamètre. Renseigne les résistances documentées d’une autre vis.')+'</p>';
  const rows=results.map((v,i)=>[i+1,fmt(v.N,3),fmt(v.V,3),v.utilization==null?'—':fmt(v.utilization*100,1)+' %',
   v.utilization==null?'Résistance à compléter':v.utilization>1?'Dépassé':'Sous les limites saisies']);
- return proposed+head+table(['Vis','Nₑd (kN)','Vₑd (kN)','Nₑd / Nᵣd + Vₑd / Vᵣd','Comparaison'],rows,row=>row[4]==='Dépassé')+
-  '<p>Le cisaillement est réparti entre les vis. La traction combine l’effort normal et le moment repris avec une compression au bord du contact. Les distances saisies, le serrage et la résistance du montage doivent être confirmés pour la fixation retenue.</p>';
+ return proposed+head+table(['Vis','Nₑd (kN)','Vₑd (kN)',joint.slotted?'Nₑd / Nᵣd':'Nₑd / Nᵣd + Vₑd / Vᵣd','Comparaison'],rows,row=>row[4]==='Dépassé')+
+  '<p>'+(joint.slotted?'L’oblong libère le déplacement suivant Y. Le contrôle porte sur la traction.':'Le cisaillement est réparti entre les vis.')+
+  ' La traction combine l’effort normal et le moment repris avec une compression au bord du contact.</p>';
 }
 
 export function ventileConnectionsReport(model,config={},selected=''){
@@ -91,7 +153,7 @@ export function ventileConnectionsReport(model,config={},selected=''){
   const s=settingsFor(config,joint),result=check(snapshot,joint,s);
   return '<h3>'+esc(joint.label)+(joint===worst?' · Liaison la plus sollicitée':'')+'</h3>'+
    description(snapshot,joint,s,result)+table(['Fixation','Z (mm)','Y (mm)'],coords(result.points))+verdict(joint,result);
- }).join(''));
+ }).join('')+etaTables());
 }
 
 function coordinateTable(s,points){
@@ -117,13 +179,16 @@ export function mountVentileConnections(host,model,config={},selected='',save){
     (joint.slotted?number('slotLength','Longueur de l’oblong (mm)',s.slotLength,'min="1"'):'')+'</div>'+
    '<button type="button" data-auto-connection>Reproposer le placement</button>'+
    '<div data-connection-coordinates>'+coordinateTable(s,result.points)+'</div>'+
-   '<details data-connection-material'+(s.manualReference?' open':'')+'><summary>Nuances certifiées et autre vis</summary><div class="form-grid">'+
+   '<details data-connection-material'+(s.manualReference||s.slotHeadReference?' open':'')+'><summary>Caractéristiques certifiées et résistances du montage</summary><div class="form-grid">'+
    field('grade2','Nuance certifiée F2 / composant I',s.grade2)+field('grade1','Nuance certifiée F1 / composant II',s.grade1)+
    number('gamma','Coefficient γM de l’ETA',s.gamma,'min="1"')+
+   (joint.slotted?number('rm1','Rm minimal certifié de F1 (MPa)',s.rm1,'min="1"')+number('rm2','Rm minimal certifié de F2 (MPa)',s.rm2,'min="1"')+
+    number('slotHeadRd','Résistance de calcul au passage de tête dans l’oblong (kN par vis)',s.slotHeadRd,'min="0.001"')+
+    field('slotHeadReference','Justificatif de l’oblong et de la vis du catalogue',s.slotHeadReference):'')+
    field('manualName','Référence de la vis',s.manualName)+field('manualReference','Document justifiant les résistances du montage',s.manualReference)+
    number('manualN','Résistance N Rd (kN par vis)',s.manualN,'min="0.001"')+
    (joint.slotted?'':number('manualV','Résistance V Rd (kN par vis)',s.manualV,'min="0.001"'))+'</div></details>'+
-   '<h3>Contrôle des vis à l’ELU</h3><div data-connection-verdict>'+verdict(joint,result)+'</div><p role="status" data-connection-status></p>';
+   '<h3>Contrôle des vis à l’ELU</h3><div data-connection-verdict>'+verdict(joint,result)+'</div>'+etaTables()+'<p role="status" data-connection-status></p>';
  }
  function commit(next,nextSelection=selected,updateCoordinates=true){
   if(!save(next,nextSelection)){host.querySelector('[data-connection-status]').textContent='Enregistrement impossible.';return false;}
@@ -144,7 +209,7 @@ export function mountVentileConnections(host,model,config={},selected='',save){
   const key=input.dataset.connectionSetting;
   if(key){
    if(!input.checkValidity()){input.reportValidity();return;}
-   if(input.type==='number'&&!input.value&&!key.startsWith('manual'))return;
+   if(input.type==='number'&&!input.value&&!['manualN','manualV','rm1','rm2','slotHeadRd'].includes(key))return;
    const next={...config[joint.id],[key]:input.type==='number'?(input.value?input.valueAsNumber:''):input.value.trim()};
    const replan=['count','diameter','edge','pitch','slotLength'].includes(key);
    if(replan)delete next.points;
@@ -164,4 +229,3 @@ export function mountVentileConnections(host,model,config={},selected='',save){
  };
  render();
 }
-

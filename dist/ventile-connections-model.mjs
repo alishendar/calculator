@@ -1,4 +1,4 @@
-import {etaSuggestions} from './eta-fasteners.mjs';
+import {etaReferenceTables,etaSuggestions} from './eta-fasteners.mjs';
 
 const EPS=1e-7;
 
@@ -25,6 +25,10 @@ export function connectionSnapshot(state){
  const datum2=(f2.yMin+f2.yMax)/2;
  const runs1=contactRuns(f1,0).map(([a,b])=>[crossDatum1-b,crossDatum1-a]);
  const runs2=contactRuns(f2,1).map(([a,b])=>[a-datum2,b-datum2]);
+ const sections=[
+  f1.boundary.map(([a,b])=>[f1.yMin-a,crossDatum1-b]),
+  f2.boundary.map(([a,b])=>[b-f2.zMin,a-datum2])
+ ];
  const verticalFixed=v.o2!=='V'||v.verticalMode==='all'?null:r.splices[1].analysisPieces.map(piece=>piece.supports.at(-1));
  const xOnly=joint=>verticalFixed!==null&&!verticalFixed.some(position=>Math.abs(position-joint.y)<EPS);
  function limits(splice,at){
@@ -44,7 +48,10 @@ export function connectionSnapshot(state){
   const height=pads.length?Math.max(...pads.map(p=>p.y1))-Math.min(...pads.map(p=>p.y0)):0;
   const traction=Math.max(0,joint.Nx),shear=Math.abs(joint.Vy),moment=Math.abs(joint.MzLocal);
   const demand=Math.hypot(traction,shear,height?1000*moment/height:moment?Infinity:0);
-  return {...joint,label:'F1.'+(joint.j+1)+' × F2.'+(joint.k+1),pads,splice,demand,slotted:xOnly(joint)};
+  const geometry=[limit1,limit2].map((limits,i)=>({
+   limits,section:sections[i],horizontal:(i===0?v.o1:v.o2)==='H'
+  }));
+  return {...joint,label:'F1.'+(joint.j+1)+' × F2.'+(joint.k+1),pads,geometry,splice,demand,slotted:xOnly(joint)};
  });
  joints.sort((a,b)=>b.demand-a.demand||a.id-b.id);
  return {joints,rails:[
@@ -118,11 +125,54 @@ export function proposeFasteners(joint,settings){
  return best??[];
 }
 
+// ETA-10/0200, 23.03.2018, annexe 146, p. 159. Les suffixes indiquent les montages de l’ETA.
+const aluminiumTable={
+ annex:146,page:159,products:['JT4-(FR)-4-4,8×L','JT9-(FR)-4-4,8×L'],
+ axisI:[.5,.6,.7,.8,.9,1,1.2,1.5,2],axisII:[2,2.5,3],pullOut:[1.4,1.9,2.39],
+ v:[['0,67 ac','0,67 ac','0,67 ac'],['0,87 ac','0,87 ac','0,87 ac'],['1,06 ac','1,06 ac','1,06 ac'],
+  ['1,37','1,37','1,37 ac'],['1,67','1,67','1,67 a'],['1,98','1,98','1,98 a'],
+  ['2,21','2,41','2,60 a'],['2,56','3,04','3,52 a'],[null,null,null]]
+};
+
+export function connectionReferenceTables(){
+ const [steel]=etaReferenceTables('vis-tole');
+ const withNotes=(matrix,values)=>[Array(steel.axisII.length).fill(null),Array(steel.axisII.length).fill(null),
+  ...matrix.map((row,i)=>row.map((value,j)=>values[i]?.[j]??value))];
+ return [{
+  ...steel,axisI:[.5,.55,...steel.axisI],
+  n:withNotes(steel.n,[
+   {5:'1,40 ac',6:'1,40 ac',7:'1,40 ac'},{5:'1,50 ac',6:'1,50 ac',7:'1,50 ac'},
+   {5:'1,60 a',6:'1,60 a',7:'1,60 a'},{6:'1,80 a',7:'1,80 a'}
+  ]),
+  v:withNotes(steel.v,[
+   {5:'1,90 ac',6:'1,90 ac',7:'1,90 ac'},{5:'2,00 ac',6:'2,00 ac',7:'2,00 ac'},
+   {5:'2,30 a',6:'2,30 a',7:'2,30 a'},{5:'2,60 a',6:'2,60 a',7:'2,60 a'}
+  ])
+ },aluminiumTable];
+}
+
+function interpolate(x,axis,values){
+ const upper=axis.findIndex(value=>value>=x);
+ if(upper<0||x<axis[0])return null;
+ if(axis[upper]===x)return values[upper];
+ const a=axis[upper-1],b=axis[upper];
+ return values[upper-1]+(values[upper]-values[upper-1])*(x-a)/(b-a);
+}
+
 export function screwCatalogue(snapshot,joint,settings){
  // Component I is the outer F2 plate. Component II is the F1 plate into which the screw threads.
  const grades=[settings.grade2||snapshot.rails[1].grade,settings.grade1||snapshot.rails[0].grade];
  const plates=[snapshot.rails[1],snapshot.rails[0]].map((rail,i)=>({etaGrade:grades[i],material:'Acier',thickness:rail.t}));
- if(joint.slotted||settings.diameter!==4.8||snapshot.rails.some(rail=>!/^S\d{3}(?:GD)?$/.test(rail.grade)))return [];
- return etaSuggestions('vis-tole',{stack:'2',screwType:'Autoforeuse',diameter:4.8,plates},[],[]);
+ if(settings.diameter!==4.8)return [];
+ if(snapshot.rails.every(rail=>/^S\d{3}(?:GD)?$/.test(rail.grade))){
+  return etaSuggestions('vis-tole',{stack:'2',screwType:'Autoforeuse',diameter:4.8,plates},[],[]);
+ }
+ if(!joint.slotted||!snapshot.rails.every(rail=>/^(?:EN\s+AW[- ]?)?\d{4}/i.test(rail.grade))||
+    !(Number(settings.rm1)>=165&&Number(settings.rm2)>=165))return [];
+ const [t1,t2]=plates.map(plate=>plate.thickness),{axisI,axisII,pullOut,page,annex,products}=aluminiumTable;
+ if(t1<axisI[0]||t1>axisI.at(-1)||t1+t2>4.5+EPS)return [];
+ const n=interpolate(t2,axisII,pullOut);
+ if(n===null)return [];
+ return [{product:products.join(' / '),page,annex,t1,t2,n,v:null,pullOutOnly:true}];
 }
 
