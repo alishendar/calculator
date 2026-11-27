@@ -1,12 +1,18 @@
 import {esc} from './facade-report.mjs';
 
 const materials={
- zinc:'Acier électrozingué',galvanized:'Acier galvanisé à chaud',steel:'Acier brut',
- stainless:'Acier inoxydable',aluminium:'Aluminium',copper:'Cuivre',brass:'Laiton',
- 'painted-steel':'Acier peint ou thermolaqué','painted-aluminium':'Aluminium thermolaqué',
+ zinc:'Acier électrozingué',galvanized:'Acier galvanisé à chaud',
+ 'duplex-steel':'Acier duplex (galvanisé à chaud et thermolaqué)',steel:'Acier brut','painted-steel':'Acier peint ou thermolaqué',
+ stainless:'Acier inoxydable','stainless-a2':'Inox A2','stainless-a4':'Inox A4','stainless-a8':'Inox A8',
+ aluminium:'Aluminium','anodized-aluminium':'Aluminium éloxé (anodisé)','painted-aluminium':'Aluminium thermolaqué',
+ copper:'Cuivre',brass:'Laiton',
  other:'Autre / matériau à confirmer'
 };
-const base={galvanized:'zinc','painted-steel':'steel','painted-aluminium':'aluminium'};
+const base={
+ galvanized:'zinc','duplex-steel':'zinc','painted-steel':'steel',
+ 'painted-aluminium':'aluminium','anodized-aluminium':'aluminium',
+ 'stainless-a2':'stainless','stainless-a4':'stainless','stainless-a8':'stainless'
+};
 const material=(key)=>base[key]??key;
 const environments={
  location:{'':'À préciser',dry:'Intérieur sec',humid:'Intérieur humide ou condensation',
@@ -18,7 +24,9 @@ const numberFormat=new Intl.NumberFormat('fr-CH',{maximumFractionDigits:2});
 const positive=value=>Number.isFinite(Number(value))&&Number(value)>0;
 
 export function materialFromAssembly(materialName,grade=''){
- if(materialName==='Inox'||/^A[24]-/.test(grade))return 'stainless';
+ const inox=/^A([248])L?(?:\s*[-–]|$)/i.exec(String(grade??'').trim());
+ if(inox)return 'stainless-a'+inox[1];
+ if(materialName==='Inox')return 'stainless';
  if(materialName==='Aluminium')return 'aluminium';
  if(materialName==='Acier'||/^\d+\.\d+$/.test(grade))return 'steel';
  return '';
@@ -47,7 +55,11 @@ const select=(key,label,values,value)=>'<label class="field">'+label+'<select da
  Object.entries(values).map(([k,v])=>'<option value="'+k+'"'+(k===(value??'')?' selected':'')+'>'+v+'</option>').join('')+'</select></label>';
 const dimension=(key,label,value,integer=false)=>'<label class="field">'+label+'<input type="number" data-mc="'+key+'" min="'+(integer?'1':'0.01')+'" step="'+(integer?'1':'any')+'" value="'+esc(value??'')+'"></label>';
 const contacts={'':'À confirmer',direct:'Contact conducteur possible',isolated:'Isolation électrique continue confirmée'};
-const finishes={'':'À confirmer',bare:'Métal de base exposé',zinc:'Électrozingué',galvanized:'Galvanisé à chaud',paint:'Peint ou thermolaqué',other:'Autre finition'};
+const finishes={
+ '':'À confirmer',bare:'Métal de base exposé',zinc:'Électrozingué',galvanized:'Galvanisé à chaud',
+ 'duplex-steel':materials['duplex-steel'],paint:'Peint ou thermolaqué',
+ 'anodized-aluminium':materials['anodized-aluminium'],other:'Autre finition'
+};
 const neutralFinish={'':'Consulter la référence produit',...Object.fromEntries(Object.entries(materials))};
 const headShapes={'':'À préciser',standard:'Tête standard',wide:'Tête large',countersunk:'Tête fraisée'};
 function surface(part,finish){
@@ -125,7 +137,7 @@ export function mountMaterialCompatibility(host,{assembly,storage='sottas-compat
  const fastenerFields=assembly?
   '<p>'+esc(assembly.fastener.description)+'</p>'+
   (assembly.fastener.material?
-   select('fastenerFinish','Finition de la fixation au contact',finishes,state.fastenerFinish??(assembly.fastener.material==='stainless'?'bare':'')):
+   select('fastenerFinish','Finition de la fixation au contact',finishes,state.fastenerFinish??(material(assembly.fastener.material)==='stainless'?'bare':'')):
    select('fastenerMaterial','Matériau ou finition de la fixation',neutralFinish,state.fastenerMaterial)):
   select('type','Type de fixation',fastenerTypes,fastenerType)+(fastenerType==='none'?'':
    select('fastenerMaterial','Matériau ou finition de la fixation',neutralFinish,state.fastenerMaterial)+
@@ -146,7 +158,7 @@ export function mountMaterialCompatibility(host,{assembly,storage='sottas-compat
  });
  if(fastenerType!=='none')parts.forEach((p,i)=>results.push([
   fastenerTypes[fastenerType]+' / '+p.label,'—',
-  assessment(fastenerMaterial??(assembly?.fastener.material==='stainless'?'stainless':''),plateMaterial(i),state['fastenerContact'+i],state)
+  assessment(fastenerMaterial??(material(assembly?.fastener.material)==='stainless'?assembly.fastener.material:''),plateMaterial(i),state['fastenerContact'+i],state)
  ]));
  const diagram=active?assemblyDiagram(parts,fastenerType,state,assembly?.fastener):'';
  const chemical=state.location==='chemical'||state.acid||state.aggressive;
