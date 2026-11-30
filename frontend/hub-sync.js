@@ -56,7 +56,7 @@
       token.open('POST', login.authority + '/oauth2/v2.0/token', false);
       token.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
       token.send(new URLSearchParams({client_id: login.clientId, grant_type: 'authorization_code', code: query.get('code'),
-        redirect_uri: login.redirectUri, code_verifier: login.verifier, scope: 'openid profile email'}).toString());
+        redirect_uri: login.redirectUri, code_verifier: login.verifier, scope: login.scope || 'openid profile'}).toString());
       const tokens = parse(token.responseText, {});
       if (token.status !== 200 || !tokens.id_token) throw Error(tokens.error_description || tokens.error || 'jeton refusé');
       const session = new XMLHttpRequest();

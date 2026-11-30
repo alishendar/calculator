@@ -19,6 +19,10 @@ export function loadConfig(env = process.env) {
     authority: (env.ENTRA_AUTHORITY ?? 'https://login.microsoftonline.com').replace(/\/+$/, ''),
   };
   entra.flow = entra.clientSecret ? 'web' : 'spa';
+  // Autorisations demandées : les mêmes que l'ancienne plateforme (accord administrateur déjà donné pour
+  // l'API « access_as_user »). « email » n'est pas demandé : il exige un accord administrateur chez Sottas ;
+  // l'adresse vient de preferred_username.
+  entra.scopes = env.ENTRA_SCOPES || `openid profile ${env.ENTRA_API_SCOPE_URI || `api://${entra.clientId}/access_as_user`}`;
   const publicUrl = (env.PUBLIC_URL ?? '').replace(/\/+$/, '');
   const sessionSecret = env.SESSION_SECRET ?? '';
   if (authMode === 'entra') {

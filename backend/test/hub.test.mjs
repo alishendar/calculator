@@ -209,6 +209,8 @@ test('connexion Microsoft, inscription existante (SPA) : jeton signé vérifié 
     const pending = JSON.parse(login.body.match(/const p = (\{.*\});/)[1]);
     assert.equal(pending.redirectUri, 'https://calculator.sottas.ch/');
     assert.equal(pending.clientId, client);
+    assert.equal(pending.params.scope, `openid profile api://${client}/access_as_user`);
+    assert.equal(pending.scope, pending.params.scope);
     const cookie = [].concat(login.headers['set-cookie'])[0].split(';')[0];
     const claims = {aud: client, tid: tenant, iss: `https://login.microsoftonline.com/${tenant}/v2.0`, nonce: pending.params.nonce,
       exp: Date.now() / 1000 + 600, preferred_username: 'Shendar.Ali@sottas.ch', name: 'Ali Shendar', oid: '6eb6d30f-d5ae-49f1-931e-1903362692ab'};

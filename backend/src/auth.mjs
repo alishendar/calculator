@@ -161,7 +161,7 @@ export function authRoutes(app, config, store) {
     const state = b64url(crypto.randomBytes(24));
     const nonce = b64url(crypto.randomBytes(24));
     const params = {client_id: e.clientId, response_type: 'code', redirect_uri: redirectUri, response_mode: 'query',
-      scope: 'openid profile email', state, nonce, code_challenge_method: 'S256'};
+      scope: e.scopes, state, nonce, code_challenge_method: 'S256'};
     if (e.flow === 'web') {
       const verifier = b64url(crypto.randomBytes(48));
       setCookie(reply, config, LOGIN_COOKIE, sign(config.sessionSecret, {state, nonce, verifier, back, exp: Date.now() + 10 * 60_000}), 600);
@@ -172,7 +172,7 @@ export function authRoutes(app, config, store) {
     // SPA : le vérificateur PKCE reste dans le navigateur (sessionStorage) ; frontend/hub-sync.js échange le code
     // au retour sur la page d'accueil, puis envoie le jeton d'identité à POST /auth/session.
     setCookie(reply, config, LOGIN_COOKIE, sign(config.sessionSecret, {state, nonce, back, exp: Date.now() + 10 * 60_000}), 600);
-    const pending = {state, authority, clientId: e.clientId, redirectUri, params};
+    const pending = {state, authority, clientId: e.clientId, redirectUri, scope: e.scopes, params};
     return reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-store').send(`<!doctype html><meta charset="utf-8"><title>Connexion…</title>
 <body style="font:16px system-ui,sans-serif;margin:4rem auto;max-width:40rem">Connexion Microsoft…<script>
 (async () => {
@@ -180,7 +180,7 @@ export function authRoutes(app, config, store) {
   const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
   const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  sessionStorage.setItem('calc-login', JSON.stringify({state: p.state, verifier, authority: p.authority, clientId: p.clientId, redirectUri: p.redirectUri}));
+  sessionStorage.setItem('calc-login', JSON.stringify({state: p.state, verifier, authority: p.authority, clientId: p.clientId, redirectUri: p.redirectUri, scope: p.scope}));
   const url = new URL(p.authority + '/oauth2/v2.0/authorize');
   for (const [k, v] of Object.entries({...p.params, code_challenge: challenge})) url.searchParams.set(k, v);
   location.replace(url);
@@ -221,7 +221,7 @@ export function authRoutes(app, config, store) {
         headers: {'content-type': 'application/x-www-form-urlencoded'},
         body: new URLSearchParams({
           client_id: e.clientId, client_secret: e.clientSecret, grant_type: 'authorization_code',
-          code, redirect_uri: redirectUri, code_verifier: pending.verifier, scope: 'openid profile email',
+          code, redirect_uri: redirectUri, code_verifier: pending.verifier, scope: e.scopes,
         }),
         signal: AbortSignal.timeout(15_000),
       });
