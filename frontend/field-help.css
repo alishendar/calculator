@@ -18,7 +18,7 @@ label:has(>.site-help-in-label)>.site-field-help { transform:translateY(-2px); }
 #site-help-toggle { white-space:nowrap; }
 #site-help-toggle[aria-pressed=true] { background:#f5faff; color:#132f42; }
 .site-help-inspect {
- position:fixed; inset:auto 14px 14px auto; z-index:1000; max-width:calc(100vw - 28px);
+ position:fixed; inset:auto auto 14px 14px; z-index:1000; max-width:calc(100vw - 28px);
  padding:7px 12px; border:1px solid #52717d; border-radius:5px; background:#fff; color:#174965;
  box-shadow:0 1px 5px #18334026; font:600 13px/1.4 system-ui,sans-serif; cursor:help;
 }
