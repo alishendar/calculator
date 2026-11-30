@@ -39,6 +39,39 @@
   const conflicts = [];   // éléments remplacés par la version du serveur, mis de côté
   const notices = new Set();
 
+  // ---------------------------------------------------------------- retour de la connexion Microsoft
+  // Inscription Entra « application monopage » : Microsoft revient ici avec ?code=…&state=…
+  // Le code s'échange contre un jeton d'identité (PKCE, vérificateur gardé par /auth/login dans sessionStorage),
+  // que le serveur vérifie avant d'ouvrir la session (POST /auth/session).
+  let loginError = '';
+  const query = new URLSearchParams(location.search);
+  if (query.has('state') && (query.has('code') || query.has('error'))) {
+    const login = parse(sessionStorage.getItem('calc-login'), null);
+    sessionStorage.removeItem('calc-login');
+    let back = location.pathname + location.hash;
+    try {
+      if (query.has('error')) throw Error(query.get('error_description') || query.get('error'));
+      if (!login || login.state !== query.get('state')) throw Error('demande de connexion expirée');
+      const token = new XMLHttpRequest();
+      token.open('POST', login.authority + '/oauth2/v2.0/token', false);
+      token.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+      token.send(new URLSearchParams({client_id: login.clientId, grant_type: 'authorization_code', code: query.get('code'),
+        redirect_uri: login.redirectUri, code_verifier: login.verifier, scope: 'openid profile email'}).toString());
+      const tokens = parse(token.responseText, {});
+      if (token.status !== 200 || !tokens.id_token) throw Error(tokens.error_description || tokens.error || 'jeton refusé');
+      const session = new XMLHttpRequest();
+      session.open('POST', '/auth/session', false);
+      session.setRequestHeader('Content-Type', 'application/json');
+      session.send(JSON.stringify({id_token: tokens.id_token, state: login.state}));
+      const opened = parse(session.responseText, {});
+      if (session.status !== 200) throw Error(opened.error || 'session refusée');
+      back = opened.back || back;
+    } catch (e) {
+      loginError = String(e?.message ?? e).split('\n')[0].slice(0, 200);
+    }
+    history.replaceState(null, '', back);
+  }
+
   // ---------------------------------------------------------------- chargement
   let server = null;
   try {
@@ -46,15 +79,21 @@
     x.open('GET', '/api/hub', false);
     x.setRequestHeader('Accept', 'application/json');
     x.send();
+    if (x.status === 401 && loginError) {
+      hub.status = 'offline';
+      document.addEventListener('DOMContentLoaded', () => banner('session', 'Connexion Microsoft impossible : ' + loginError, 'Réessayer', () => location.assign('/auth/login?return_to=' + encodeURIComponent(location.pathname + location.hash))));
+      return;
+    }
     if (x.status === 401) {
+      // Connexion requise : on arrête le chargement de la page (le script principal ne s'exécute pas) et on part vers Microsoft.
       document.documentElement.style.visibility = 'hidden';
+      window.stop();
       location.replace('/auth/login?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash));
-      throw Error('connexion requise');
+      return;
     }
     if (x.status === 200) server = JSON.parse(x.responseText);
     else if (x.status !== 404) hub.status = 'offline';
-  } catch (e) {
-    if (String(e?.message) === 'connexion requise') throw e;
+  } catch {
     hub.status = 'offline';
   }
   if (!server?.sync) {

@@ -8,15 +8,21 @@ const backendDir = path.resolve(here, '..');
 export function loadConfig(env = process.env) {
   const authMode = env.AUTH_MODE ?? 'dev';
   if (!['dev', 'header', 'entra'].includes(authMode)) throw Error(`AUTH_MODE invalide : « ${authMode} » (dev, header ou entra).`);
+  // Inscription Entra existante (ancienne plateforme) : ENTRA_PORTAL_CLIENT_ID accepté comme ENTRA_CLIENT_ID.
+  //  - sans ENTRA_CLIENT_SECRET : application monopage (SPA), redirection https://calculator.sottas.ch/ ;
+  //    le navigateur obtient le jeton d'identité, le serveur en vérifie la signature (clés publiques Microsoft) ;
+  //  - avec ENTRA_CLIENT_SECRET : application « Web », le serveur échange lui-même le code (/auth/callback).
   const entra = {
     tenantId: env.ENTRA_TENANT_ID ?? '',
-    clientId: env.ENTRA_CLIENT_ID ?? '',
+    clientId: env.ENTRA_CLIENT_ID || env.ENTRA_PORTAL_CLIENT_ID || '',
     clientSecret: env.ENTRA_CLIENT_SECRET ?? '',
+    authority: (env.ENTRA_AUTHORITY ?? 'https://login.microsoftonline.com').replace(/\/+$/, ''),
   };
+  entra.flow = entra.clientSecret ? 'web' : 'spa';
   const publicUrl = (env.PUBLIC_URL ?? '').replace(/\/+$/, '');
   const sessionSecret = env.SESSION_SECRET ?? '';
   if (authMode === 'entra') {
-    const missing = ['ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'ENTRA_CLIENT_SECRET', 'PUBLIC_URL'].filter(k => !env[k]);
+    const missing = [['ENTRA_TENANT_ID', entra.tenantId], ['ENTRA_CLIENT_ID', entra.clientId], ['PUBLIC_URL', publicUrl]].filter(([, v]) => !v).map(([k]) => k);
     if (missing.length) throw Error(`AUTH_MODE=entra : variable(s) manquante(s) ${missing.join(', ')}.`);
     if (sessionSecret.length < 32) throw Error('AUTH_MODE=entra : SESSION_SECRET doit compter au moins 32 caractères (openssl rand -hex 32).');
   }
@@ -38,7 +44,7 @@ export function loadConfig(env = process.env) {
     // Page de connexion du proxy SSO (mode header). {return_to} est remplacé par l'adresse de retour.
     loginUrl: env.LOGIN_URL ?? '',
     logLevel: env.LOG_LEVEL ?? 'info',
-    // entra : connexion Microsoft gérée par le serveur (inscription d'application « Web » avec secret).
+    // entra : connexion Microsoft (voir ENTRA_* ci-dessus).
     entra,
     publicUrl,
     sessionSecret,

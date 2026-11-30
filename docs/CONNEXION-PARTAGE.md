@@ -15,10 +15,10 @@
 |---|---|
 | Synchronisation (navigateur) | `frontend/hub-sync.js`, chargé avant le script principal de `index.html` |
 | API | `backend/src/routes/hub.mjs` : `GET /api/hub`, `POST /api/hub/sync`, `/api/hub/projects/:id/members`, `/api/hub/users` |
-| Connexion Microsoft | `backend/src/auth.mjs` : `/auth/login`, `/auth/callback`, `/auth/logout` |
+| Connexion Microsoft | `backend/src/auth.mjs` : `/auth/login`, `/auth/session` (SPA), `/auth/callback` (Web), `/auth/logout` |
 | Stockage | `backend/src/hub-store/mssql.mjs` (SQL Server) · `backend/src/hub-store/sqlite.mjs` (développement) |
 | Tables SQL Server | `T_User`, `T_Project` (+ `HubId`, `HubData`, `DeletedAt`), `T_ProjectMember` (owner/editor/viewer), `T_ProjectData`, `T_UserData`, `T_AuditEvent` ; vue `V_HubProject`. Migration `backend/migrations/mssql/0002_hub.sql`, appliquée au démarrage |
-| Tests | `npm test` (API) · `npm run test:e2e:hub` (Chromium, 3 utilisateurs) |
+| Tests | `npm test` (API, + SQL Server avec `TEST_DATABASE_URL`) · `npm run test:e2e:hub` (Chromium, 3 utilisateurs) · `npm run test:e2e:entra` (Chromium, faux Microsoft) |
 
 Une clé du navigateur est rattachée à un projet quand elle contient l'identifiant du projet (ex. `atelier-poutres-v2:<projet>:<élément>`) : elle est alors partagée avec les membres. Les autres clés sont personnelles.
 
@@ -44,43 +44,39 @@ La suite « SQL Server » doit passer (les identifiants de test portent un suffi
 
 Dans SSMS : `SELECT * FROM dbo.V_HubProject` liste les projets du site, leur propriétaire, le nombre de membres et de données.
 
-## Activation
+## Connexion Microsoft
 
-La synchronisation est **désactivée en `AUTH_MODE=dev`** (aujourd'hui sur le serveur) : tous les postes partageraient le compte `DEV_USER`. La mise à jour peut donc être déployée sans rien changer pour les utilisateurs. Elle s'active avec la connexion Microsoft.
+**Aucune demande à l'IT** : l'inscription Entra créée pour l'ancienne plateforme sert telle quelle.
 
-## Demande à l'IT (inscription d'application Entra)
+| Valeur | |
+|---|---|
+| Annuaire (tenant) | `d5cd0993-a4b8-4b29-8d76-f5492baa55ce` |
+| Application (client) | `13e2558c-1977-4e85-a184-29ade29d3bcf` (une seule inscription, API et portail) |
+| Type | application monopage (SPA), redirection `https://calculator.sottas.ch/`, pas de secret |
 
-> Bonjour,
->
-> Pour l'outil interne Calculator (https://calculator.sottas.ch), nous avons besoin d'une inscription d'application dans Entra ID :
->
-> - Nom : **Calculator**
-> - Types de comptes : **comptes de cet annuaire uniquement** (locataire unique)
-> - Plateforme : **Web**, URI de redirection : `https://calculator.sottas.ch/auth/callback`
-> - URL de déconnexion frontale : `https://calculator.sottas.ch/`
-> - **Secret client** (validité 24 mois), à me transmettre par un canal sûr
-> - Autorisations déléguées Microsoft Graph : `openid`, `profile`, `email` (et `User.Read` par défaut), avec consentement administrateur
-> - Optionnel : « Affectation requise » avec le groupe des personnes autorisées
->
-> Merci de me renvoyer l'**ID de l'annuaire (tenant)**, l'**ID d'application (client)** et le **secret**.
-> Le serveur `sotexpress01` doit aussi pouvoir joindre `https://login.microsoftonline.com` (port 443).
+Déroulement : sans session, `hub-sync.js` envoie vers `/auth/login`, qui prépare le PKCE dans le navigateur et part chez Microsoft. Microsoft revient sur `https://calculator.sottas.ch/?code=…` ; `hub-sync.js` échange le code contre un jeton d'identité et l'envoie à `POST /auth/session`. Le serveur vérifie la signature avec les clés publiques Microsoft (`…/discovery/v2.0/keys`), l'annuaire, l'application, le nonce et l'expiration, puis pose le cookie de session (12 h). Les personnes déjà présentes dans `T_User` sont reconnues par leur identifiant Entra (`oid`).
+
+Le serveur doit joindre `https://login.microsoftonline.com` (déjà le cas pour l'ancienne plateforme).
 
 ## Mise en service sur le serveur
 
-Quand l'IT a répondu, dans `/opt/calculator-v2/app/backend/.env` :
+Dans `/opt/calculator-v2/app/backend/.env`, remplacer `AUTH_MODE=dev` et `DEV_USER=…` par :
 
 ```bash
 AUTH_MODE=entra
-ENTRA_TENANT_ID=<ID annuaire>
-ENTRA_CLIENT_ID=<ID application>
-ENTRA_CLIENT_SECRET=<secret>
+ENTRA_TENANT_ID=d5cd0993-a4b8-4b29-8d76-f5492baa55ce
+ENTRA_CLIENT_ID=13e2558c-1977-4e85-a184-29ade29d3bcf
 PUBLIC_URL=https://calculator.sottas.ch
+PUBLIC_ORIGINS=https://calculator.sottas.ch
 SESSION_SECRET=<résultat de : openssl rand -hex 32>
+DATABASE_URL=mssql://calculator_app:<mot de passe encodé>@sotdata01.sottas.ch/Calculator?instanceName=outsystems&trustServerCertificate=true
 ```
 
-Supprimer la ligne `DEV_USER`, puis `sudo systemctl restart calculator-v2`. Contrôle : ouvrir le site, se connecter, vérifier le nom en haut à droite et l'état « Enregistré ».
+Puis `sudo systemctl restart calculator-v2`. Contrôle : ouvrir le site, se connecter avec Microsoft, vérifier le nom en haut à droite et l'état « Enregistré » ; dans SSMS, `SELECT * FROM dbo.V_HubProject`.
 
 Retour arrière : remettre `AUTH_MODE=dev` et redémarrer (les données restent dans la base).
+
+Variante : inscription « Web » avec secret (`ENTRA_CLIENT_SECRET`), redirection `<PUBLIC_URL>/auth/callback` ; le serveur échange alors le code lui-même.
 
 ## Sauvegarde de la base
 

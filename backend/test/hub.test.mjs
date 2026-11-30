@@ -180,3 +180,55 @@ test('connexion Microsoft (Entra) : code, contrôle du jeton, session', async ()
     await e.close();
   }
 });
+
+test('connexion Microsoft, inscription existante (SPA) : jeton signé vérifié par le serveur', async () => {
+  const crypto = await import('node:crypto');
+  const tenant = 'd5cd0993-a4b8-4b29-8d76-f5492baa55ce', client = '13e2558c-1977-4e85-a184-29ade29d3bcf';
+  const {privateKey, publicKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});
+  const other = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});
+  const jwk = {...publicKey.export({format: 'jwk'}), kid: 'k1', use: 'sig'};
+  let keyRequests = 0;
+  const fakeFetch = async url => {
+    assert.equal(url, `https://login.microsoftonline.com/${tenant}/discovery/v2.0/keys`);
+    keyRequests++;
+    return new Response(JSON.stringify({keys: [jwk]}), {status: 200, headers: {'content-type': 'application/json'}});
+  };
+  const b64 = v => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const token = (claims, key = privateKey, kid = 'k1') => {
+    const head = b64({alg: 'RS256', kid, typ: 'JWT'}) + '.' + b64(claims);
+    return head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), key).toString('base64url');
+  };
+  // Variables reprises de l'ancienne plateforme (ENTRA_PORTAL_CLIENT_ID), sans secret.
+  const config = {...loadConfig({DATABASE_FILE: ':memory:', LOG_LEVEL: 'silent', AUTH_MODE: 'entra', ENTRA_TENANT_ID: tenant,
+    ENTRA_PORTAL_CLIENT_ID: client, PUBLIC_URL: 'https://calculator.sottas.ch', SESSION_SECRET: 'z'.repeat(40)}), fetch: fakeFetch};
+  assert.equal(config.entra.flow, 'spa');
+  const e = await buildApp(config);
+  try {
+    const login = await e.inject({method: 'GET', url: '/auth/login?return_to=/%23projets'});
+    assert.equal(login.statusCode, 200);
+    const pending = JSON.parse(login.body.match(/const p = (\{.*\});/)[1]);
+    assert.equal(pending.redirectUri, 'https://calculator.sottas.ch/');
+    assert.equal(pending.clientId, client);
+    const cookie = [].concat(login.headers['set-cookie'])[0].split(';')[0];
+    const claims = {aud: client, tid: tenant, iss: `https://login.microsoftonline.com/${tenant}/v2.0`, nonce: pending.params.nonce,
+      exp: Date.now() / 1000 + 600, preferred_username: 'Shendar.Ali@sottas.ch', name: 'Ali Shendar', oid: '6eb6d30f-d5ae-49f1-931e-1903362692ab'};
+    const post = (id_token, state = pending.state, c = cookie) => e.inject({method: 'POST', url: '/auth/session', headers: {...H, cookie: c}, payload: JSON.stringify({id_token, state})});
+    // Refus : mauvaise signature, autre application, autre nonce, état faux, sans cookie.
+    assert.equal((await post(token(claims, other.privateKey))).statusCode, 401);
+    assert.equal((await post(token({...claims, aud: 'autre'}))).statusCode, 401);
+    assert.equal((await post(token({...claims, nonce: 'rejoue'}))).statusCode, 401);
+    assert.equal((await post(token({...claims, exp: Date.now() / 1000 - 3600}))).statusCode, 401);
+    assert.equal((await post(token(claims), 'faux')).statusCode, 400);
+    assert.equal((await post(token(claims), pending.state, '')).statusCode, 400);
+    const ok = await post(token(claims));
+    assert.equal(ok.statusCode, 200);
+    assert.deepEqual(ok.json(), {user: 'shendar.ali@sottas.ch', back: '/#projets'});
+    assert.equal(keyRequests, 1);
+    const session = [].concat(ok.headers['set-cookie']).find(c => c.startsWith('calc_session=') && !c.startsWith('calc_session=;')).split(';')[0];
+    const me = (await e.inject({method: 'GET', url: '/api/me', headers: {cookie: session}})).json();
+    assert.deepEqual([me.user, me.name], ['shendar.ali@sottas.ch', 'Ali Shendar']);
+    assert.equal((await e.inject({method: 'GET', url: '/auth/callback?code=x&state=y'})).statusCode, 302);
+  } finally {
+    await e.close();
+  }
+});

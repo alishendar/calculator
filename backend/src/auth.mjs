@@ -86,13 +86,45 @@ export function sameOrigin(request, config = {}) {
   }
 }
 
-/** Lit le contenu (non vérifié) d'un jeton JWT. Le jeton d'identité vient directement du point de jeton
- *  Microsoft, par TLS et avec le secret de l'application : la vérification de signature n'est pas requise
- *  (OpenID Connect Core, 3.1.3.7). Émetteur, audience, annuaire, nonce et expiration sont contrôlés. */
-function jwtClaims(token) {
-  const part = String(token ?? '').split('.')[1];
-  if (!part) return null;
-  try { return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')); } catch { return null; }
+/** Lit le contenu (non vérifié) d'un jeton JWT. */
+function jwtParts(token) {
+  const parts = String(token ?? '').split('.');
+  if (parts.length !== 3) return null;
+  try {
+    return {header: JSON.parse(Buffer.from(parts[0], 'base64url')), claims: JSON.parse(Buffer.from(parts[1], 'base64url')), parts};
+  } catch { return null; }
+}
+
+/** Clés publiques de Microsoft (JWKS), gardées une heure ; relues si une clé inconnue apparaît. */
+function keyStore(url, doFetch) {
+  let keys = null, at = 0;
+  const load = async () => {
+    const r = await doFetch(url, {signal: AbortSignal.timeout(15_000)});
+    if (!r.ok) throw Error(`clés Microsoft : ${r.status}`);
+    keys = new Map((await r.json()).keys.filter(k => k.kty === 'RSA' && k.kid).map(k => [k.kid, crypto.createPublicKey({key: k, format: 'jwk'})]));
+    at = Date.now();
+  };
+  return async kid => {
+    if (!keys || Date.now() - at > 3_600_000) await load();
+    if (!keys.has(kid) && Date.now() - at > 60_000) await load();
+    return keys.get(kid) ?? null;
+  };
+}
+
+/** Vérifie un jeton d'identité Microsoft : signature RS256, émetteur, audience, annuaire, nonce, expiration. */
+export async function verifyIdToken(token, {tenantId, clientId, authority, nonce, signed, keyOf}) {
+  const jwt = jwtParts(token);
+  if (!jwt) return null;
+  const {header, claims, parts} = jwt;
+  if (signed) {
+    if (header.alg !== 'RS256') return null;
+    const key = await keyOf(header.kid);
+    if (!key || !crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'))) return null;
+  }
+  const now = Date.now() / 1000;
+  const ok = claims.aud === clientId && claims.tid === tenantId && claims.iss === `${authority}/${tenantId}/v2.0`
+    && claims.nonce === nonce && claims.exp > now - 60 && !(claims.nbf > now + 300);
+  return ok ? claims : null;
 }
 
 function page(reply, status, message) {
@@ -101,9 +133,26 @@ function page(reply, status, message) {
 }
 
 export function authRoutes(app, config, store) {
-  const authority = `https://login.microsoftonline.com/${encodeURIComponent(config.entra?.tenantId ?? '')}`;
-  const redirectUri = `${config.publicUrl}/auth/callback`;
+  const e = config.entra ?? {};
+  const authority = `${e.authority ?? 'https://login.microsoftonline.com'}/${encodeURIComponent(e.tenantId ?? '')}`;
+  const issuerBase = e.authority ?? 'https://login.microsoftonline.com';
+  // SPA : Microsoft revient sur la page d'accueil (URI enregistrée dans l'inscription existante).
+  // Web : sur /auth/callback.
+  const redirectUri = e.flow === 'spa' ? `${config.publicUrl}/` : `${config.publicUrl}/auth/callback`;
   const doFetch = config.fetch ?? globalThis.fetch;
+  const keyOf = keyStore(`${authority}/discovery/v2.0/keys`, doFetch);
+
+  /** Ouvre la session après un jeton d'identité valide. */
+  async function openSession(reply, claims) {
+    const email = String(claims.preferred_username ?? claims.email ?? '').trim().toLowerCase();
+    if (!EMAIL.test(email)) return null;
+    const name = String(claims.name ?? '').slice(0, 200);
+    // Personne enregistrée (ou complétée) avec son identifiant Entra : rattache un partage fait avant sa première connexion.
+    await store?.touchUser(email, name, String(claims.oid ?? ''), String(claims.tid ?? ''));
+    setCookie(reply, config, LOGIN_COOKIE, '', 0);
+    setCookie(reply, config, SESSION_COOKIE, sign(config.sessionSecret, {u: email, n: name, exp: Date.now() + config.sessionHours * 3_600_000}), config.sessionHours * 3600);
+    return email;
+  }
 
   app.get('/auth/login', async (request, reply) => {
     const back = safeReturn(request.query.return_to);
@@ -111,19 +160,56 @@ export function authRoutes(app, config, store) {
     if (config.authMode !== 'entra') return reply.redirect(back);
     const state = b64url(crypto.randomBytes(24));
     const nonce = b64url(crypto.randomBytes(24));
-    const verifier = b64url(crypto.randomBytes(48));
-    const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
-    setCookie(reply, config, LOGIN_COOKIE, sign(config.sessionSecret, {state, nonce, verifier, back, exp: Date.now() + 10 * 60_000}), 600);
-    const url = new URL(`${authority}/oauth2/v2.0/authorize`);
-    for (const [k, v] of Object.entries({
-      client_id: config.entra.clientId, response_type: 'code', redirect_uri: redirectUri, response_mode: 'query',
-      scope: 'openid profile email', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
-    })) url.searchParams.set(k, v);
-    return reply.redirect(url.toString());
+    const params = {client_id: e.clientId, response_type: 'code', redirect_uri: redirectUri, response_mode: 'query',
+      scope: 'openid profile email', state, nonce, code_challenge_method: 'S256'};
+    if (e.flow === 'web') {
+      const verifier = b64url(crypto.randomBytes(48));
+      setCookie(reply, config, LOGIN_COOKIE, sign(config.sessionSecret, {state, nonce, verifier, back, exp: Date.now() + 10 * 60_000}), 600);
+      const url = new URL(`${authority}/oauth2/v2.0/authorize`);
+      for (const [k, v] of Object.entries({...params, code_challenge: b64url(crypto.createHash('sha256').update(verifier).digest())})) url.searchParams.set(k, v);
+      return reply.redirect(url.toString());
+    }
+    // SPA : le vérificateur PKCE reste dans le navigateur (sessionStorage) ; frontend/hub-sync.js échange le code
+    // au retour sur la page d'accueil, puis envoie le jeton d'identité à POST /auth/session.
+    setCookie(reply, config, LOGIN_COOKIE, sign(config.sessionSecret, {state, nonce, back, exp: Date.now() + 10 * 60_000}), 600);
+    const pending = {state, authority, clientId: e.clientId, redirectUri, params};
+    return reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-store').send(`<!doctype html><meta charset="utf-8"><title>Connexion…</title>
+<body style="font:16px system-ui,sans-serif;margin:4rem auto;max-width:40rem">Connexion Microsoft…<script>
+(async () => {
+  const p = ${JSON.stringify(pending).replace(/</g, '\\u003c')};
+  const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  sessionStorage.setItem('calc-login', JSON.stringify({state: p.state, verifier, authority: p.authority, clientId: p.clientId, redirectUri: p.redirectUri}));
+  const url = new URL(p.authority + '/oauth2/v2.0/authorize');
+  for (const [k, v] of Object.entries({...p.params, code_challenge: challenge})) url.searchParams.set(k, v);
+  location.replace(url);
+})();
+</script></body>`);
+  });
+
+  // SPA : jeton d'identité obtenu par le navigateur.
+  app.post('/auth/session', async (request, reply) => {
+    if (config.authMode !== 'entra' || e.flow !== 'spa') return reply.code(404).send({error: 'not_found'});
+    if (!sameOrigin(request, config)) return reply.code(403).send({error: 'origin'});
+    const pending = unsign(config.sessionSecret, cookies(request)[LOGIN_COOKIE]);
+    const {id_token: token, state} = request.body ?? {};
+    if (!pending || typeof state !== 'string' || state !== pending.state) return reply.code(400).send({error: 'login_expired'});
+    let claims;
+    try {
+      claims = await verifyIdToken(token, {tenantId: e.tenantId, clientId: e.clientId, authority: issuerBase, nonce: pending.nonce, signed: true, keyOf});
+    } catch (err) {
+      request.log.warn({err: String(err?.message ?? err)}, 'Entra : clés publiques indisponibles');
+      return reply.code(502).send({error: 'keys_unavailable'});
+    }
+    if (!claims) return reply.code(401).send({error: 'invalid_token'});
+    const email = await openSession(reply, claims);
+    if (!email) return reply.code(401).send({error: 'no_email'});
+    return {user: email, back: safeReturn(pending.back)};
   });
 
   app.get('/auth/callback', async (request, reply) => {
-    if (config.authMode !== 'entra') return reply.redirect('/');
+    if (config.authMode !== 'entra' || e.flow !== 'web') return reply.redirect('/');
     const pending = unsign(config.sessionSecret, cookies(request)[LOGIN_COOKIE]);
     const {code, state, error, error_description: description} = request.query;
     if (error) return page(reply, 401, `Microsoft a refusé la connexion (${String(error).slice(0, 80)}). ${String(description ?? '').slice(0, 300).replace(/[<>&]/g, '')}`);
@@ -134,29 +220,21 @@ export function authRoutes(app, config, store) {
         method: 'POST',
         headers: {'content-type': 'application/x-www-form-urlencoded'},
         body: new URLSearchParams({
-          client_id: config.entra.clientId, client_secret: config.entra.clientSecret, grant_type: 'authorization_code',
+          client_id: e.clientId, client_secret: e.clientSecret, grant_type: 'authorization_code',
           code, redirect_uri: redirectUri, code_verifier: pending.verifier, scope: 'openid profile email',
         }),
         signal: AbortSignal.timeout(15_000),
       });
       tokens = await response.json();
       if (!response.ok) throw Error(tokens.error_description ?? tokens.error ?? response.status);
-    } catch (e) {
-      request.log.warn({err: String(e?.message ?? e)}, 'Entra : échange du code refusé');
+    } catch (err) {
+      request.log.warn({err: String(err?.message ?? err)}, 'Entra : échange du code refusé');
       return page(reply, 502, 'Le serveur n’a pas pu valider la connexion auprès de Microsoft.');
     }
-    const claims = jwtClaims(tokens.id_token);
-    const now = Date.now() / 1000;
-    if (!claims || claims.aud !== config.entra.clientId || claims.tid !== config.entra.tenantId
-      || claims.iss !== `https://login.microsoftonline.com/${config.entra.tenantId}/v2.0`
-      || claims.nonce !== pending.nonce || !(claims.exp > now)) return page(reply, 401, 'Jeton d’identité refusé.');
-    const email = String(claims.preferred_username ?? claims.email ?? '').trim().toLowerCase();
-    if (!EMAIL.test(email)) return page(reply, 401, 'Le compte Microsoft ne fournit pas d’adresse e-mail.');
-    const name = String(claims.name ?? '').slice(0, 200);
-    // Personne enregistrée (ou complétée) avec son identifiant Entra : rattache un partage fait avant sa première connexion.
-    await store?.touchUser(email, name, String(claims.oid ?? ''), String(claims.tid ?? ''));
-    setCookie(reply, config, LOGIN_COOKIE, '', 0);
-    setCookie(reply, config, SESSION_COOKIE, sign(config.sessionSecret, {u: email, n: name, exp: Date.now() + config.sessionHours * 3_600_000}), config.sessionHours * 3600);
+    // Jeton reçu directement du point de jeton (TLS + secret) : signature non requise (OpenID Connect Core 3.1.3.7).
+    const claims = await verifyIdToken(tokens.id_token, {tenantId: e.tenantId, clientId: e.clientId, authority: issuerBase, nonce: pending.nonce, signed: false});
+    if (!claims) return page(reply, 401, 'Jeton d’identité refusé.');
+    if (!await openSession(reply, claims)) return page(reply, 401, 'Le compte Microsoft ne fournit pas d’adresse e-mail.');
     return reply.redirect(safeReturn(pending.back));
   });
 
