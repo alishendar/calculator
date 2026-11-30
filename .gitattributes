@@ -1,0 +1,2 @@
+# Scripts exécutés sur le serveur Linux : fins de ligne LF, même depuis Windows (git archive).
+*.sh text eol=lf
