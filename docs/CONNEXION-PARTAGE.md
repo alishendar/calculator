@@ -60,6 +60,16 @@ Le serveur doit joindre `https://login.microsoftonline.com` (déjà le cas pour 
 
 ## Mise en service sur le serveur
 
+Avec les scripts (après avoir déployé la version) :
+
+```bash
+bash /opt/calculator-v2/app/deploy/tester-sqlserver.sh     # tests sur Calculator_Test, rien ne change
+bash /opt/calculator-v2/app/deploy/activer-connexion.sh    # .env : entra + SQL Server, redémarrage, contrôle
+bash /opt/calculator-v2/app/deploy/revenir-dev.sh          # retour arrière
+```
+
+Les scripts reprennent `DATABASE_URL` (et le mot de passe) dans `/etc/calculator/calculator.env`, sans l'afficher. À la main :
+
 Dans `/opt/calculator-v2/app/backend/.env`, remplacer `AUTH_MODE=dev` et `DEV_USER=…` par :
 
 ```bash
