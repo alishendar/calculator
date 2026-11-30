@@ -1,3 +1,5 @@
+import {facadeFabrication} from './facade-fabrication.mjs';
+
 const GRAVITY=9.81;
 // Generic, editable material compositions; these are assumptions, not manufacturer product weights.
 const FILL_TEMPLATES={
@@ -30,13 +32,16 @@ const PROFILE_MATERIALS={
 };
 function profileDensity(m){return m.density??PROFILE_MATERIALS[m.material||'aluminium']?.rho}
 function profileKgM(m){return m.massMode==='section'?m.section*1e-6*profileDensity(m):componentMass(m.value,m.unit,1,m.face)}
+export const beamLevel=(beam,height)=>beam.id==='bottom'?beam.edgeLevel??0:beam.id==='top'?beam.edgeLevel??height:beam.y;
 function facadeModel(f){
  const issues=[],eps=1e-8,valid=v=>Number.isFinite(v),tag=m=>({left:'MG',right:'MD',bottom:'TI',top:'TS'})[m.id]||m.id.toUpperCase();
  if(!valid(f.width)||f.width<=0||!valid(f.height)||f.height<=0)issues.push('Saisir une largeur et une hauteur de façade strictement positives.');
- const posts=f.posts.map(p=>({...p,x:p.id==='left'?0:p.id==='right'?f.width:p.x})).sort((a,b)=>a.x-b.x),beams=f.beams.map(b=>({...b,y:b.id==='bottom'?0:b.id==='top'?f.height:b.y}));
+ const posts=f.posts.map(p=>({...p,x:p.id==='left'?0:p.id==='right'?f.width:p.x})).sort((a,b)=>a.x-b.x),beams=f.beams.map(b=>({...b,y:beamLevel(b,f.height)}));
  const postMap=Object.fromEntries(posts.map(p=>[p.id,p])),beamMap=Object.fromEntries(beams.map(b=>[b.id,b]));
  const leftEdge=p=>p.id==='left'?0:p.id==='right'?f.width-p.face:p.x-p.face/2,rightEdge=p=>p.id==='left'?p.face:p.id==='right'?f.width:p.x+p.face/2;
- const beamRange=b=>[b.id==='bottom'?0:b.id==='top'?f.height-b.face:b.y-b.face/2,b.id==='bottom'?b.face:b.id==='top'?f.height:b.y+b.face/2];
+ const beamRange=b=>[b.id==='bottom'?b.y:b.id==='top'?b.y-b.face:b.y-b.face/2,b.id==='bottom'?b.y+b.face:b.id==='top'?b.y:b.y+b.face/2];
+ if(beamMap.bottom&&beamMap.top&&beamRange(beamMap.bottom)[1]>=beamRange(beamMap.top)[0]-eps)
+  issues.push('Laisser une hauteur libre entre les traverses inférieure et supérieure.');
  for(const b of beams)if(postMap[b.start]&&postMap[b.end]&&postMap[b.start].x>postMap[b.end].x)[b.start,b.end]=[b.end,b.start];
  for(const m of [...posts,...beams]){
   if(!valid(m.face)||m.face<=0||m.massMode==='section'&&(!valid(m.section)||m.section<=0||!valid(profileDensity(m))||profileDensity(m)<=0)||m.massMode!=='section'&&(!valid(m.value)||m.value<0))issues.push('Vérifier la largeur, la section et le poids de '+tag(m)+'.');
@@ -70,6 +75,7 @@ function facadeModel(f){
   const levels=[...new Set([0,f.height,...solids.flatMap(s=>[s.y,s.y+s.height])].map(y=>Math.round(y*1e9)/1e9))].sort((a,b)=>a-b);let previous=[];
   for(let j=0;j<levels.length-1;j++){
    const low=levels[j],high=levels[j+1],mid=(low+high)/2;if(high-low<eps)continue;
+   if(mid<(beamMap.bottom?.y??0)||mid>(beamMap.top?.y??f.height))continue;
    const occupied=solids.filter(s=>s.y<mid&&s.y+s.height>mid).map(s=>[s.x,s.x+s.width]).sort((a,b)=>a[0]-b[0]);let cursor=0;const gaps=[];
    for(const [a,b] of occupied){if(a>cursor+eps)gaps.push([cursor,a]);cursor=Math.max(cursor,b)}if(cursor<f.width-eps)gaps.push([cursor,f.width]);
    const current=[];for(const [a,b] of gaps){const old=previous.find(c=>Math.abs(c.x-a)<eps&&Math.abs(c.width-(b-a))<eps&&Math.abs(c.y+c.height-low)<eps);if(old){old.height=high-old.y;current.push(old)}else{const c={x:a,y:low,width:b-a,height:high-low};cells.push(c);current.push(c)}}previous=current;
@@ -120,7 +126,9 @@ function facadeModel(f){
  if(f.extraPercent)components.push({name:'Accessoires / quincaillerie / autres',tag:'ACC',type:'Complément',percent:f.extraPercent,mass:accessoryMass,x:cg.x,y:cg.y});
  if(components.some(c=>!valid(c.mass)))issues.push('Une valeur de poids ou une unité est invalide.');
  const mass=components.reduce((sum,c)=>sum+c.mass,0),area=f.width*f.height;
- return {issues:[...new Set(issues)],posts,beams,cells,components,solids,beamSegments,cg,mass,baseMass,accessoryMass,weight:mass*GRAVITY/1000,area,kgM2:mass/area,knM2:mass*GRAVITY/1000/area,kgM:mass/f.width,knM:mass*GRAVITY/1000/f.width,fillArea:cells.reduce((v,c)=>v+c.area,0),postMap,beamMap,leftEdge,rightEdge,beamRange};
+ const model={issues:[...new Set(issues)],posts,beams,cells,components,solids,beamSegments,cg,mass,baseMass,accessoryMass,weight:mass*GRAVITY/1000,area,kgM2:mass/area,knM2:mass*GRAVITY/1000/area,kgM:mass/f.width,knM:mass*GRAVITY/1000/f.width,fillArea:cells.reduce((v,c)=>v+c.area,0),postMap,beamMap,leftEdge,rightEdge,beamRange};
+ model.fabrication=facadeFabrication(f,model);
+ return model;
 }
 // Global in-plane gravity model: rigid panel and vertical supports. No frame/member stiffness analysis.
 function facadeReactions(f,model){
@@ -148,6 +156,4 @@ function setFillUnit(fill,unit){
 
 export {defaultFacade,facadeModel,facadeReactions,PROFILE_MATERIALS,profileDensity,profileKgM,fillMassRate,FILL_TEMPLATES,GRAVITY};
 
-const articulatedRotations=['rx','ry','rz'];
-export const facadeJunctionReleases=(facade,key)=>facade.junctions?.[key]??articulatedRotations;
-export const isArticulatedJunction=(facade,key)=>articulatedRotations.every(dof=>facadeJunctionReleases(facade,key).includes(dof));
+export {junctionFrame} from './facade-junction-frame.mjs';

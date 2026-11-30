@@ -1,4 +1,12 @@
-import {cornerReferences} from './corner-model.mjs';
+function cornerReferences(config){
+ if(!config?.faces)return {profiles:config?.profiles??[],fills:[]};
+ const profiles=new Set(),fills=new Set();
+ for(const f of Object.values(config.faces)){
+  for(const member of [...f.posts,...f.beams])if(member.ref)profiles.add(member.ref);
+  for(const fill of Object.values(f.fills))if(fill.ref)fills.add(fill.ref);
+ }
+ return {profiles:[...profiles],fills:[...fills]};
+}
 const storageKey='sottas-plausibility-attestation-v1';
 const read=()=>{try{return JSON.parse(localStorage.getItem(storageKey))??{}}catch{return {}}};
 const id=c=>JSON.stringify([c.project,c.tool,c.id]);
@@ -187,8 +195,8 @@ export function calculationReview(project,availableActions,studies=[],siaSignatu
  if(updated)try{localStorage.setItem(storageKey,JSON.stringify(stored));}catch{}
  return review;
 }
-export function beamValidationContext(height,profile){
- return fingerprint([Number(height)||0,profile??null]);
+export function beamValidationContext(height,profile,info){
+ return fingerprint([Number(height)||0,profile??null,...(info&&Object.values(info).some(Boolean)?[info]:[])]);
 }
 export function beamSignature(model){
  const {inspection,...inputs}=model;
@@ -198,7 +206,19 @@ export function cornerSignature(project,element,cases){
  const refs=cornerReferences(element.corner);
  const parts=[element.corner,cases,refs.profiles.map(id=>project.profiles.find(p=>p.id===id))];
  if(element.corner.faces)parts.push(refs.fills.map(id=>project.fills.find(f=>f.id===id)));
+ const version=project.cornerStudies?.$versions?.[element.id];
+ if(version)cases=[...cases,{calculationRevision:version.previous?.length??0,revisionDate:version.date}];
  return fingerprint(parts);
+}
+export function inheritedFacadeLoads(project,elementId,availableActions){
+ const element=project.elements.find(e=>e.id===elementId&&e.kind==='Panneau de façade'&&!e.geometryDraft);
+ const source=project.facadeStudies?.[elementId];
+ if(!element||!source?.cases?.length)return null;
+ const candidates=[{id:'G',name:'Poids propre · géométrie',source:'Géométrie de l’élément',unit:'kN',family:'Permanente',group:'Poids propre'},...availableActions.filter(a=>a.id!=='G')];
+ const actions=candidates.filter(a=>source.actions.includes(a.id));
+ if(source.actions.some(id=>!actions.some(a=>a.id===id)))return null;
+ const cases=source.cases.map(({terms,...c})=>({...c,factors:{...terms},notes:c.notes??''}));
+ return {actions,cases};
 }
 export function technicalSignature(study){
  return JSON.stringify(study,(_,value)=>value instanceof File?[value.name,value.size,value.lastModified]:value);
@@ -214,6 +234,7 @@ export function currentValidations(project,availableActions,studies=[],siaSignat
   if(['Acrotères','Sous-constructions'].includes(record.tool)){
    const study=studies.find(s=>s.id===record.id);
    if(!study)return false;
+   if(study.inheritedElement&&fingerprint(inheritedFacadeLoads(project,study.inheritedElement,availableActions))!==study.inheritedSignature)return false;
    const signature=technicalSignature(study);
    return record.signature===signature||record.signature===fingerprint(signature);
   }
@@ -235,7 +256,7 @@ function currentElementValidation(record,project,availableActions){
   try{
    const model=JSON.parse(localStorage.getItem('atelier-poutres-v2:'+project.id+':'+element.id));
    const profile=project.profiles.find(p=>'sottas:'+p.id===model.profile);
-   return record.signature===beamSignature(model)&&record.context===beamValidationContext(element.height,profile);
+   return record.signature===beamSignature(model)&&record.context===beamValidationContext(element.height,profile,readLocal('atelier-poutres-v2:'+project.id+':'+element.id+':general'));
   }catch{return false;}
 }
 export function validationFor(c){
@@ -256,11 +277,12 @@ export const attestationText=attestationParagraphs.join(' ');
 export const attestationCheckbox=(checked=false)=>'<label class="attestation-check"><input required type="checkbox" name="review" '+(checked?'checked':'')+'>'+
  '<span>'+attestationParagraphs.map(text=>'<span>'+esc(text)+'</span>').join('')+'</span></label>';
 
-export function plausibilityMarkup(c){
+export function plausibilityMarkup(c,options={}){
  if(!c)return '<p>Termine le calcul avant de pouvoir l’attester.</p>';
- const saved=validationFor(c);
- return '<div class="attestation-card"><h2>Contrôle de plausibilité</h2><p class="attestation-object">'+esc(c.label)+'</p><form data-plausibility>'+
-  attestationCheckbox(Boolean(saved))+'<div class="attestation-actions"><button class="attestation-save" type="submit">Enregistrer l’attestation</button><p role="status">'+
+ const saved=options.saved??validationFor(c);
+ const requestContext=options.requestContext??JSON.stringify([c.project,c.tool,c.id,fingerprint([c.signature,c.context])]);
+ return '<div class="attestation-card"><h2>Contrôle de plausibilité</h2><p class="attestation-object">'+esc(c.label)+'</p><form data-plausibility data-double-context="'+esc(requestContext)+'">'+
+  attestationCheckbox(Boolean(saved))+'<div data-review-request data-workflow="control"><button type="button">Demander un double contrôle</button><small aria-live="polite"></small></div><div class="attestation-actions"><button class="attestation-save" type="submit">Enregistrer l’attestation</button><p role="status">'+
   (saved?'Attestation enregistrée.':'Enregistre l’attestation pour autoriser l’impression du rapport.')+'</p></div></form></div>';
 }
 const internalRecipients=['chef','rt','dessin'];

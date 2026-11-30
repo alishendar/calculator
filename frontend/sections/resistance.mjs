@@ -10,12 +10,15 @@ export function elasticSteelResistance(profile,section=profiles[profile?.catalog
  if(!/^S(?:235|355)$/.test(profile?.grade??''))return null;
  if(!positive(profile.fy))return null;
  const fd=profile.fy/gammaM1;
+ const dxf=dxfShearAreas(profile),approved=isDxfShearValidated(profile,dxf);
+ const shearFactor=fd/Math.sqrt(3)/1e3;
  const resistance=(value,factor)=>positive(value)?Number(value)*factor:null;
  return {
   Nt:resistance(profile.area,fd/1e3),
   Nc:resistance(profile.area,fd/1e3),
-  Vy:resistance(section?.Avy,fd/Math.sqrt(3)/10),
-  Vz:resistance(section?.Avz,fd/Math.sqrt(3)/10),
+  Vy:resistance(approved?dxf.Avy:null,shearFactor)??resistance(section?.Avy,fd/Math.sqrt(3)/10),
+  Vz:resistance(approved?dxf.Avz:null,shearFactor)??resistance(section?.Avz,fd/Math.sqrt(3)/10),
+  validatedShearAreas:approved?{Avy:dxf.Avy,Avz:dxf.Avz}:null,
   My:profile.fold||Number(profile.iyz)?null:resistance(profile.wy,fd/1e6),
   Mz:profile.fold||Number(profile.iyz)?null:resistance(profile.wz,fd/1e6),
   fd,gammaM1
@@ -62,14 +65,15 @@ export function aluminiumSectionResistance(profile,material=elasticAluminiumBend
  const axial=resistance(profile.aeff??profile.Aeff??profile.area,fd/1e3);
  const shearFactor=fd/Math.sqrt(3)/1e3;
  const grossShear=resistance(profile.area,shearFactor);
- const dxf=dxfShearAreas(profile);
+ const dxf=dxfShearAreas(profile),approved=isDxfShearValidated(profile,dxf);
  const vy=resistance(profile.Avy??profile.avy??section?.sottasSection?.Avy??section?.manual?.Avy,shearFactor);
  const vz=resistance(profile.Avz??profile.avz??section?.sottasSection?.Avz??section?.manual?.Avz,shearFactor);
  return {
   ...material,Nt:resistance(profile.area,fd/1e3),Nc:axial,
-  Vy:vy??resistance(dxf.Avy,shearFactor)??grossShear,
-  Vz:vz??resistance(dxf.Avz,shearFactor)??grossShear,
-  dxfShearAxes:(isDxfShearValidated(profile,dxf)?[]:['Vy','Vz']).filter(axis=>axis==='Vy'?!vy&&dxf.Avy:!vz&&dxf.Avz),
+  Vy:resistance(approved?dxf.Avy:null,shearFactor)??vy??resistance(dxf.Avy,shearFactor)??grossShear,
+  Vz:resistance(approved?dxf.Avz:null,shearFactor)??vz??resistance(dxf.Avz,shearFactor)??grossShear,
+  validatedShearAreas:approved?{Avy:dxf.Avy,Avz:dxf.Avz}:null,
+  dxfShearAxes:(approved?[]:['Vy','Vz']).filter(axis=>axis==='Vy'?!vy&&dxf.Avy:!vz&&dxf.Avz),
   grossShearAxes:grossShear?['Vy','Vz'].filter(axis=>!(axis==='Vy'?vy||dxf.Avy:vz||dxf.Avz)):[],
   My:resistance(profile.wy,fd/1e6),Mz:resistance(profile.wz,fd/1e6),Mt:null
  };

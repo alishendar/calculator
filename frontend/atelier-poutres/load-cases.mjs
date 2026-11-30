@@ -28,18 +28,10 @@ export function validateCases(s){
 export function effectiveModel(s){
  if(s.actionMode==='per-load'){
   const limitState=s.limitState==='ELS'?'ELS':'ELU';
-  const factor=(load,id)=>s.beamCaseFactors?(s.beamCaseFactors[id]??0):actionFactor(load,limitState);
-  const scale=(type,list)=>list.map((load,index)=>{
-   const value=factor(load,load.combinationId??type+'-'+index);
-   return {...load,m:load.m*value,characteristic:load.m,factor:value};
-  });
-  const axialFactor=s.C?factor(s.axialAction,'axial'):1;
-  const weightFactor=factor(s.selfAction,'G');
-  return {...s,C:s.C*axialFactor,points:scale('points',s.points),distributed:scale('distributed',s.distributed),
-   torques:scale('torques',s.torques??[]),torqueDistributed:scale('torqueDistributed',s.torqueDistributed??[]),
-   gammaG:weightFactor,selfWeight:s.selfWeight&&weightFactor!==0,axialFactor,loadLevel:limitState,
-   loadFactors:actionList(s).map(a=>({...a,gamma:a.gammaU,psi:a.psiS,factor:factor(a,a.id==='self'?'G':a.combinationId??a.id)}))};
-
+  const weight=(a,id)=>s.beamCaseFactors?(s.beamCaseFactors[id]??0):actionFactor(a,limitState);
+  const scale=type=>(l,i)=>{const factor=weight(l,l.combinationId??type+'-'+i);return {...l,m:l.m*factor,characteristic:l.m,factor};};
+  const axialFactor=s.C?weight(s.axialAction,'axial'):1,weightFactor=weight(s.selfAction,'G');
+  return {...s,C:s.C*axialFactor,points:s.points.map(scale('points')),distributed:s.distributed.map(scale('distributed')),torques:(s.torques??[]).map(scale('torques')),torqueDistributed:(s.torqueDistributed??[]).map(scale('torqueDistributed')),gammaG:weightFactor,selfWeight:s.selfWeight&&weightFactor!==0,axialFactor,loadLevel:limitState,loadFactors:actionList(s).map(a=>({...a,gamma:a.gammaU,psi:a.psiS,factor:weight(a,a.combinationId??(a.id==='self'?'G':a.id))}))};
  }
  if(!s.loadCases)return {...s,loadFactors:baseCases(s.gammaG).map(c=>({...c,factor:c.gamma*c.psi})),loadLevel:'legacy'};
  const scale=l=>{const factor=caseFactor(s,l.caseId??'base');return {...l,m:l.m*factor,characteristic:l.m,factor,caseId:l.caseId??'base'};};

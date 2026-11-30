@@ -1,0 +1,23 @@
+.eta-panel { margin: 0 0 18px; }
+.eta-layout { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.9fr); gap: 18px; align-items: start; }
+.eta-layout h4 { margin: 0 0 10px; }
+.eta-proposals, .eta-reference { min-width: 0; }
+.eta-reference { border: 1px solid #becbd2; border-radius: 8px; padding: 12px; background: #f8fafb; }
+.bolt-eta-option { border: 1px solid #d0d8dd; border-left: 4px solid #a96917; border-radius: 7px; padding: 12px; margin-bottom: 10px; background: white; }
+.bolt-eta-option.eta-confirmed { border-left-color: #1f6c4a; }
+.bolt-eta-option p { margin: 5px 0; }
+.eta-resistances { font-size: 1.04rem; font-weight: 700; }
+.eta-layout button[aria-pressed=true] { color: #164857; background: #e1f0f4; border-color: #4c879b; }
+.eta-matrix-scroll { overflow-x: auto; margin: 10px 0; }
+.eta-matrix { border-collapse: collapse; width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .88rem; }
+.eta-matrix caption { text-align: left; font-weight: 750; padding-bottom: 5px; }
+.eta-matrix th, .eta-matrix td { text-align: center; padding: 4px 6px; border: 1px solid #cad4da; }
+.eta-matrix th { background: #edf1f3; }
+.eta-matrix .eta-axis, .eta-matrix .eta-guide { background: #e4f0f6; color: #214e67; }
+.eta-matrix .eta-proposed { background: #ffde85; color: #513200; outline: 2px solid #ad7012; outline-offset: -2px; }
+.eta-matrix .eta-used { background: #a9e2c0; color: #123e28; outline: 2px solid #247146; outline-offset: -2px; }
+.eta-legend { margin: 8px 0; }
+.eta-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+@media (max-width: 800px) {
+ .eta-layout { grid-template-columns: minmax(0, 1fr); }
+}

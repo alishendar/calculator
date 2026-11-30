@@ -14,3 +14,7 @@
 .context-manual [data-manual-content]{overflow:auto;padding:18px 24px;max-height:61vh;line-height:1.55}
 .context-manual article>ol{background:#f4f7f8;padding:12px 16px 12px 32px;margin:0 0 20px}.context-manual article>section{margin:0 0 18px}.context-manual article h3{margin:0 0 5px;font-size:1rem}.context-manual article p{margin:0}
 .context-manual-language{color:#526671;margin-top:0}
+
+.attestation-print[hidden]{display:none}
+
+.attestation-print[hidden],[data-print-geometry][hidden]{display:none!important}.report-review{display:flex;align-items:start;gap:.5rem}.report-review input{width:auto}

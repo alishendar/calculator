@@ -1,11 +1,16 @@
-import {etaPresets,etaSuggestions} from './eta-fasteners.mjs';
+import {reportSection} from './facade-report.mjs';
+import {mountToolNotes,toolNotesMarkup,studyNoteTitle} from './personal-notes.mjs';
+import {bindCalculationVersions} from './calculation-versions.mjs';
+import {etaPresets,etaSuggestions,etaReferenceTables} from './eta-fasteners.mjs?v=diametres-eta';
 import {reportLoad} from './report-opening.mjs';
 import {prepareCoverImage} from './project-cover.mjs';
-import {windTable,combinationGrid} from './charge-tables.mjs';
+import {windTable,combinationGrid,newLoadCase} from './charge-tables.mjs?v=elu-els';
 import {factorFor,validModes} from './sia260-factors.mjs';
 import {plausibilityMarkup,savePlausibility,validationFor,fingerprint,calculationDependencies,changedProjectActions} from './plausibility.mjs';
-import {esc,fmt,table,printReport} from './facade-report.mjs';
+import {esc,fmt,table,printReport,reportButtons} from './facade-report.mjs';
 import {mountAnnexes,annexMarkup} from './plan-annexes.mjs';
+import {materialFromAssembly,mountMaterialCompatibility} from './material-compatibility.mjs?v=diagnostic';
+import {slotMotionMarkup} from './bolt-slot-motion.mjs';
 
 const areas={3:5.03,'3.5':6.78,4:8.78,5:14.2,6:20.1,7:28.9,8:36.6,10:58,12:84.3,14:115,16:157,18:192,20:245,22:303,24:353,27:459,30:561};
 const grades={'4.6':400,'5.6':500,'8.8':800,'10.9':1000,'A2-50':500,'A2-70':700,'A2-80':800,'A4-50':500,'A4-70':700,'A4-80':800};
@@ -16,7 +21,7 @@ const noLoad={x:75,y:75,vx:0,vy:0,n:0,m:0,t:0};
 const dimensions=[['width','Largeur X (mm)'],['height','Longueur Y (mm)'],['originX','Bord gauche X (mm)'],['originY','Bord bas Y (mm)']];
 const etaSources={
  'assemblages-rives':['GESIPA · ETA-13/0255 · 22.07.2022','https://www.dibt.de/pdf_storage/2022/ETA-13%210255%288.06.02-495%2116%29e.pdf'],
- 'vis-tole':['EJOT · ETA-10/0200 · 23.03.2018','https://www.ejot.com/medias/sys_master/ETA-Building-Fasteners/eta-bf/hdc/hb8/9038295171102/ETA-10-0200.pdf']
+ 'vis-tole':['EJOT · ETA-10/0200 · 23.03.2018','https://www.dibt.de/pdf_storage/2018/ETA-10%210200%288.06.02-23%2115%29e.pdf']
 };
 const etaGrades={
  Acier:['S235','S275','S355','S280GD','S320GD','S350GD','S450GD','HX300LAD','HX340LAD','HX380LAD','HX420LAD','HX460LAD'],
@@ -32,42 +37,59 @@ export function plateGeometry(data,i){
  return {width:p.width??data.width,height:p.height??data.height,originX:p.originX??0,originY:p.originY??0};
 }
 const localPoints=(points,p)=>points.map(([x,y])=>[x-p.originX,y-p.originY]);
-const holeSpans=(type,length,width)=>{
- const major=type==='round'||length==null?width:length;
- return [type==='x'?major:width,type==='y'?major:width];
+const oblong=(data,plate,i)=>{
+ if(data.plateHoles)return data.plateHoles[plate]?.[i]??null;
+ const type=data.holeTypes?.[i];
+ return plate===1&&(type==='x'||type==='y')?{angle:type==='x'?0:90,length:data.slotLengths?.[i]}:null;
 };
+const angleRadians=angle=>(((angle%180)+180)%180)*Math.PI/180;
+const boreOf=data=>Number(data.hole)>0?Number(data.hole):Number(data.diameter);
 const plateBounds=(data,points,diameter)=>{
- const width=Math.max(diameter,Number(data.hole)||0);
- const spans=points.map((_,i)=>{
-  const type=data.holeTypes?.[i]??'round',length=data.slotLengths?.[i];
-  if(type!=='round'&&length!=null&&(!Number.isFinite(length)||length<=0||length<width))
-   throw Error('La longueur de l’oblong doit être au moins égale à sa largeur. · '+(i+1));
-  return holeSpans(type,length,width);
- });
+ const width=boreOf(data);
  for(let i=0;i<Number(data.stack??2);i++){
   const p=plateGeometry(data,i);
   if(![p.width,p.height].every(v=>Number.isFinite(v)&&v>0)||![p.originX,p.originY].every(Number.isFinite))
    throw Error('Vérifie les dimensions et la position de la plaque '+(i+1)+'.');
-  if(localPoints(points,p).some(([x,y],j)=>{
-   const [w,h]=spans[j];
-   return !(x>w/2&&x<p.width-w/2&&y>h/2&&y<p.height-h/2);
-  }))
-   throw Error('Une fixation ou son perçage sort de la plaque '+(i+1)+' ou touche son bord.');
+  for(const [j,[x,y]] of localPoints(points,p).entries()){
+   const slot=oblong(data,i,j);
+   if(slot&&(!(width>=diameter)||!Number.isFinite(slot.length)||slot.length<width||!Number.isFinite(slot.angle)))
+    throw Error('Plaque '+(i+1)+' · fixation '+(j+1)+' : vérifie le diamètre du trou, l’angle et la longueur totale de l’oblong.');
+   const radius=(slot?slot.length-width:0)/2, a=angleRadians(slot?.angle??0);
+   const dx=width/2+radius*Math.abs(Math.cos(a)),dy=width/2+radius*Math.abs(Math.sin(a));
+   if(!(x>dx&&x<p.width-dx&&y>dy&&y<p.height-dy))
+    throw Error('La fixation '+(j+1)+' ou son perçage touche ou dépasse le bord de la plaque '+(i+1)+'.');
+  }
  }
 };
 const loads=[['x','Application X (mm)'],['y','Application Y (mm)'],['vx','Vx · dans le plan (kN)'],['vy','Vy · dans le plan (kN)'],['n','N · traction hors plan (kN)'],['m','Mz additionnel (kN·m)'],['t','Traction additionnelle par vis (kN)']];
 const assumptions='<p>Assemblage acier–acier, vis non précontraintes à tête non fraisée, un plan pour deux tôles ou deux plans à partage égal pour un sandwich symétrique. Répartition élastique du cisaillement dans le plan, avec vis de même raideur. Vx et Vy agissent dans le plan de la platine. N agit hors plan et se répartit uniformément entre les vis. Résistances selon EN 1993-1-8:2005 pour l’acier carbone. Pour l’inox ISO 3506-1, calcul avec α = 0,5 sur filet et 0,6 sur tige selon EN 1993-1-4 (approche 2006). Vérifie le domaine d’application et la fiche du produit, en particulier pour les petits diamètres. Vérifier séparément le poinçonnement, l’effet de levier et les autres chemins de rupture.</p>';
 
-const holeTypes={round:'Rond',x:'Oblong selon X',y:'Oblong selon Y'};
-const hasSlots=d=>Boolean(d.holeTypes?.some(type=>type==='x'||type==='y'));
-const slotAssumption='Modèle de répartition : trou oblong libre le long de sa lumière et porteur perpendiculairement, avant contact en bout. Frottement, contact en bout et résistance des plaques à vérifier séparément.';
+const hasSlots=d=>d.plateHoles?d.plateHoles.some(plate=>plate.some(Boolean)):Boolean(d.holeTypes?.some(type=>type==='x'||type==='y'));
+const slotAssumption='Avant contact en bout, un oblong transmet le cisaillement perpendiculairement à sa lumière. Les frottements, le contact et la résistance locale des plaques et des lumières restent à justifier.';
 
-function directionalShear(arms,types,fx,fy,moment){
+function directionalShear(arms,data,fx,fy,moment){
  const radius=Math.max(1,...arms.map(([x,y])=>Math.hypot(x,y)));
- const directions=arms.flatMap(([x,y],i)=>[
-  types[i]==='x'?[0,0,0]:[1,0,-y/radius],
-  types[i]==='y'?[0,0,0]:[0,1,x/radius]
- ]);
+ const unit=angle=>[-Math.sin(angleRadians(angle)),Math.cos(angleRadians(angle))];
+ const parallel=(a,b)=>Math.abs(a[0]*b[1]-a[1]*b[0])<1e-9;
+ const allowed=(i,first,second)=>{
+  const a=oblong(data,first,i),b=oblong(data,second,i);
+  if(a&&b&&!parallel(unit(a.angle),unit(b.angle)))return [];
+  return a||b?[unit((a??b).angle)]:[[1,0],[0,1]];
+ };
+ const vectors=arms.map((_,i)=>{
+  const first=allowed(i,0,1);
+  if(data.stack==='3'){
+   const second=allowed(i,1,2);
+   if(first.length!==second.length||(first.length===1&&!parallel(first[0],second[0])))
+    throw Error('Les deux plans de cisaillement ont des directions d’appui différentes à la fixation '+(i+1)+'. Le partage égal des efforts ne s’applique pas.');
+  }
+  return first;
+ });
+ const components=vectors.flatMap((axes,i)=>axes.map(([dx,dy])=>{
+  const [x,y]=arms[i];
+  return {i,dx,dy,eq:[dx,dy,(x*dy-y*dx)/radius]};
+ }));
+ const directions=components.map(item=>item.eq);
  const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
  const basis=[];
  const result=directions.map(()=>0);
@@ -90,16 +112,68 @@ function directionalShear(arms,types,fx,fy,moment){
   vector.forEach((v,i)=>{result[i]+=v*missing/norm;});
   basis.push(vector);
  }
- return arms.map((_,i)=>[result[i*2],result[i*2+1]]);
+ const shear=arms.map(()=>[0,0]);
+ components.forEach(({i,dx,dy},j)=>{shear[i][0]+=result[j]*dx;shear[i][1]+=result[j]*dy;});
+ return shear;
+}
+
+function assemblyViews(data,points,fastener,{plan=true,perspective=true}={}){
+ const plates=data.plates.slice(0,Number(data.stack)).map((plate,i)=>({...plate,...plateGeometry(data,i)}));
+ const x0=Math.min(...plates.map(p=>p.originX)),y0=Math.min(...plates.map(p=>p.originY));
+ const width=Math.max(...plates.map(p=>p.originX+p.width))-x0,height=Math.max(...plates.map(p=>p.originY+p.height))-y0;
+ const scale=Math.min(400/(width+.52*height),190/height);
+ if(!(Number.isFinite(scale)&&scale>0)||!points.length)return '';
+ const bore=boreOf(data);
+ const colors=['#9bbdd1','#dcad77','#a9c5a3'];
+ const coords=points.map(([x,y],i)=>fastener+' '+(i+1)+' · X '+fmt(x,2)+' / Y '+fmt(y,2)+' mm');
+ const text=(x,y,label,anchor='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="#233e4e" stroke="white" stroke-width="2.5" paint-order="stroke">'+esc(label)+'</text>';
+ const path=(points,stroke='#527487')=>'<polyline points="'+points.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="'+stroke+'"/>';
+ const corners=p=>[[p.originX,p.originY],[p.originX+p.width,p.originY],[p.originX+p.width,p.originY+p.height],[p.originX,p.originY+p.height]];
+ const svg=(label,body,height=276)=>'<svg viewBox="0 0 560 '+height+'" role="img" aria-label="'+esc(label)+'" style="width:100%;height:auto;display:block;background:#f4f7f8;font:11px system-ui">'+body+'</svg>';
+ const plans=plan?plates.map((p,plate)=>{
+  const plot=(x,y)=>[116+(x-x0)*scale,230-(y-y0)*scale];
+  const polygon=corners(p).map(pt=>plot(...pt));
+  const [a,b,c,d]=polygon, top=d[1]-24,right=b[0]+27;
+  const outline='<polygon points="'+polygon.map(pt=>pt.join(',')).join(' ')+'" fill="'+colors[plate]+'" fill-opacity=".55" stroke="#365d72"/>';
+  const dimensions=path([d,[d[0],top],[c[0],top],c])+text((d[0]+c[0])/2,top-5,fmt(p.width,2)+' mm')+
+   path([b,[right,b[1]],[right,c[1]],c])+text(right+7,(b[1]+c[1])/2,fmt(p.height,2)+' mm','start');
+  const holes=points.map(([x,y],i)=>{
+   const [a,b]=plot(x,y),slot=oblong(data,plate,i),d=bore*scale,l=(slot?.length??bore)*scale;
+   return '<rect x="'+(a-l/2)+'" y="'+(b-d/2)+'" width="'+l+'" height="'+d+'" rx="'+d/2+'" fill="#fff" stroke="#8b2642" transform="rotate('+(-(slot?.angle??0))+' '+a+' '+b+')"><title>'+esc(coords[i])+'</title></rect>'+
+    text(a+5,b-5,String(i+1),'start');
+  }).join('');
+  const label='Plaque '+(plate+1)+' · e '+(p.thickness>0?fmt(p.thickness,2)+' mm':'à renseigner');
+  return '<figure style="margin:0 0 8px;break-inside:avoid">'+svg(label,text(16,19,label,'start')+outline+dimensions+holes)+'</figure>';
+ }).join(''):'';
+ const elevation=perspective?(()=>{
+  const project=(x,y,z)=>[75+((x-x0)+.52*(y-y0))*scale,206+(.25*(x-x0)-.46*(y-y0))*scale-z];
+  const shape=(points,fill)=>'<polygon points="'+points.map(pt=>pt.join(',')).join(' ')+'" fill="'+fill+'" fill-opacity=".64" stroke="#365d72"/>';
+  const projected=plates.map((p,i)=>{
+   const z=(plates.length-1-i)*36+18,depth=Math.min(21,Math.max(2,(p.thickness??1)*scale));
+   const top=corners(p).map(pt=>project(...pt,z)),bottom=top.map(([x,y])=>[x,y+depth]);
+   const label='P'+(i+1)+' · e '+(p.thickness>0?fmt(p.thickness,2)+' mm':'—');
+   return shape([top[0],top[1],bottom[1],bottom[0]],colors[i])+shape([top[0],top[3],bottom[3],bottom[0]],colors[i])+
+    shape(top,colors[i])+text(top[0][0]-5,top[0][1]+6,label,'end');
+  }).reverse().join('');
+  const top=(plates.length-1)*36+18;
+  const fixings=points.map(([x,y],i)=>{
+   const a=project(x,y,top),b=project(x,y,18);
+   return path([a,b],'#792841')+'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="3.5" fill="#792841"><title>'+esc(coords[i])+'</title></circle>'+
+    text(a[0]+6,a[1]-6,points.length<=12?String(i+1)+' · '+fmt(x,2)+' / '+fmt(y,2):String(i+1),'start');
+  }).join('');
+  return '<figure style="margin:0;break-inside:avoid">'+svg('Situation 3D cotée des plaques et fixations',projected+fixings,280)+
+   '<figcaption>Perspective éclatée · X / Y en mm · écartement des plaques amplifié.</figcaption></figure>';
+ })():'';
+ return (plan?'<h3>Vues en plan cotées par plaque</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px">'+plans+'</div>':'')+
+  (perspective?'<h3>Situation 3D cotée</h3>'+elevation:'');
 }
 
 export function calculate(d,points,c){
  const diameter=Number(d.diameter),area=areas[diameter],fu=grades[d.grade],gamma=d.gamma;
  if(!(Number.isFinite(diameter)&&diameter>0))throw Error('Renseigne un diamètre nominal positif.');
  if(!d.etaTool&&(!area||!fu||!Number.isFinite(gamma)||gamma<=0))throw Error('Vérifie le diamètre, la classe et γM2.');
- const result=fastenerForces(d,points,c);
  plateBounds(d,points,diameter);
- return result;
+ return fastenerForces(d,points,c);
 }
 
 function fastenerForces(d,points,c){
@@ -118,7 +192,7 @@ function fastenerForces(d,points,c){
  const planes=d.stack==='3'?2:1;
  const vr=d.etaTool?null:planes*fu*alpha*shearArea/gamma/1000,tr=d.etaTool?null:.9*fu*area/gamma/1000;
  const tension=c.t+c.n/n;
- const shear=hasSlots(d)?directionalShear(arms,d.holeTypes,totalX,c.vy,moment):null;
+ const shear=hasSlots(d)?directionalShear(arms,d,totalX,c.vy,moment):null;
  const rows=arms.map(([x,y],i)=>{
   const [vx,vy]=shear?.[i]??[totalX/n-(polar?moment*y/polar:0),c.vy/n+(polar?moment*x/polar:0)],v=Math.hypot(vx,vy);
   return {i,x,y,vx,vy,v,mx:vx-totalX/n,my:vy-c.vy/n,ratio:d.etaTool?null:Math.max(v/vr,tension/tr,v/vr+tension/(1.4*tr))};
@@ -197,9 +271,9 @@ export function plateRows(data,result){
  });
 }
 
-export function mountBolts(host,project,availableActions=[],route='assemblages-visses'){
+export function mountBolts(host,project,availableActions=[],route='assemblages-visses',storageKey){
  const variant=variants[route],tool=variant?.title??'Assemblages vissés',fastener=variant?.singular??'Vis',plural=variant?.plural??'vis';
- const storage=(variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local');
+ const storage=storageKey??((variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local'));
  const heading='Géométrie et fixations';
  const eta=etaSources[route];
  const etaNotice='Vérifie dans l’annexe le produit, l’ordre des pièces, les épaisseurs, les matériaux, le perçage, les exigences de pose et les entraxes.';
@@ -224,9 +298,9 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   ?'<figure class="bolt-situation-figure"><img src="'+esc(data.situationImage)+'" alt="Situation de l’assemblage" style="display:block;max-width:100%;max-height:105mm;object-fit:contain"><figcaption>'+
    esc(data.situationCaption?.trim()||'Situation de l’assemblage')+'</figcaption></figure>':'';
  let readingSituationImage=false;
- const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes'];
- const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
- const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1>'+content+'</div></div>';
+ const tabs=['Situation générale','Actions SIA','Cas de charge ELU / ELS',heading,'Contrôle de plausibilité','Plans et annexes','Compatibilité des matériaux','Notes'];
+ const nav=()=>'<nav aria-label="Étapes de l’assemblage" class="bolt-nav">'+[0,1,2,3,6,7,5,4].map(i=>'<button type="button" data-bolt-tab="'+i+'"'+(i===tab?' aria-current="step"':'')+'>'+tabs[i]+'</button>').join('')+'</nav>';
+ const shell=content=>'<div class="technical-workspace bolt-shell">'+nav()+'<div class="bolt-content"><h1>'+tool+'</h1>'+(storageKey?'':'<div data-calculation-versions></div>')+content+'</div></div>';
  function actionPane(){
   const groups=['Poids propre','Vent','Neige','Exploitation','Température','Séisme','Garde-corps','Valeurs du projet'];
   const groupOf=a=>a.id==='G'?'Poids propre':groups.includes(a.group??a.family)?a.group??a.family:'Valeurs du projet';
@@ -239,11 +313,18 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     return '<section class="facade-action-group"><h2>'+group+'</h2>'+choices+'</section>';
    }).join('');
  }
- const printRequested=location.hash.split('/')[1]==='imprimer';
+ const originalKey=(variant?'sottas-'+route+':':'sottas-assemblages:')+(project?.id??'local');
+ const annexId=storage===originalKey?route:storage;
+ const printRequested=location.hash.split('/').includes('imprimer');
  let tab=printRequested?4:0,active=0,viewPlate=0,viewCut=null,showForces=true;
  const save=()=>localStorage.setItem(storage,JSON.stringify(data));
- const attestation=()=>variant?null:({project:project?.id??'local',id:'assemblages-visses',tool:'Assemblages vissés',label:data.name,
-  href:'#assemblages-visses',dependencies:project?calculationDependencies(project,null,data.actions):[],signature:fingerprint(data)});
+ const attestation=()=>{
+  if(variant&&!etaReady()){
+   try{if(!hasSlots(modelFor(points())))return null;}catch{return null;}
+  }
+  return {project:project?.id??'local',id:annexId,tool,label:data.name,
+   href:location.hash||'#'+route,dependencies:project?calculationDependencies(project,null,data.actions):[],signature:fingerprint(data)};
+ };
  const pendingActions=()=>project?changedProjectActions(project,data.actions,availableActions):[];
  host.onsubmit=event=>{
   if(!event.target.matches('[data-plausibility]'))return;
@@ -275,12 +356,17 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   return Array.from({length:rows},(_,y)=>Array.from({length:columns},(_,x)=>[startX+x*pitchX,startY+y*pitchY])).flat();
  };
  const holeKey=(i)=>data.layout==='Trame'?['grid',Math.floor(i/data.grid.columns),i%data.grid.columns].join(':'):'point:'+i;
- const holeType=i=>data.holes?.[holeKey(i)]??'round';
- const slotLength=i=>holeType(i)==='round'?null:data.slotLengths?.[holeKey(i)]??null;
- const holeLabel=i=>holeTypes[holeType(i)]+(slotLength(i)==null?'':' · '+fmt(slotLength(i),2)+' mm');
+ const slot=(plate,i)=>{
+  const key=holeKey(i),perPlate=data.holeByPlate?.[key];
+  if(perPlate)return perPlate[plate]??null;
+  const legacy=data.holes?.[key];
+  return plate===1&&(legacy==='x'||legacy==='y')?{angle:legacy==='x'?0:90,length:data.slotLengths?.[key]}:null;
+ };
+ const holeLabel=(i,plate)=>{const value=slot(plate,i);return value?'Oblong '+fmt(value.angle,2)+'° · '+fmt(value.length,2)+' mm':'Rond';};
+ const holeSummary=i=>data.plates.slice(0,Number(data.stack)).map((_,plate)=>'P'+(plate+1)+' '+holeLabel(i,plate)).join(' · ');
  const etaBasis=()=>JSON.stringify([data.product,data.etaReference,data.screwType,data.stack,data.diameter,data.hole,
   data.plates.slice(0,Number(data.stack)).map((plate,i)=>[plateGeometry(data,i),plate.material,plate.etaGrade,plate.thickness]),
-  data.layout,data.layout==='Trame'?data.grid:data.points,points().map((_,i)=>holeType(i)),data.etaShear,data.etaTension,data.etaGamma]);
+  data.layout,data.layout==='Trame'?data.grid:data.points,points().map(()=>'round'),data.etaShear,data.etaTension,data.etaGamma]);
  const suggestions=()=>{
   if(!variant)return [];
   try{if(hasSlots(modelFor(points())))return [];return etaSuggestions(route,data,points(),data.plates.slice(0,2).map((_,i)=>plateGeometry(data,i)));}
@@ -289,28 +375,73 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  const etaCanConfirm=()=>Number.isFinite(data.etaGamma)&&data.etaGamma>=1;
  const recommendedGamma=route==='assemblages-rives'?1.25:1.33;
  let etaManualOpen=false;
- const etaChoices=()=>{
-  const rows=suggestions();
-  try{if(hasSlots(modelFor(points())))return '<h4>Lignes ETA proposées</h4><p>Les résistances ETA pour les trous oblongs restent à vérifier séparément.</p>';}catch{}
-  return '<h4>Lignes ETA proposées</h4><p class="muted">'+(route==='assemblages-rives'?
-   'Propositions automatiques : annexes 3 à 8, tôles acier.' :
-   'Propositions automatiques : annexe 8, JT2-3-4,8 sans rondelle, cellules sans renvoi.')+'</p>'+(rows.length?'<p>Le coefficient recommandé par l’ETA est repris par défaut. Adapte-le si le projet impose un coefficient national différent.</p>':'' )+(rows.length?
-   rows.map((item,i)=>'<div class="bolt-eta-option"><p><strong>'+esc(item.product)+'</strong> · Annexe '+item.annex+
-    ' · tI '+fmt(item.t1)+' / tII '+fmt(item.t2)+' mm</p><p>VRk '+fmt(item.v,3)+' kN · NRk '+fmt(item.n,3)+' kN</p><p>'+esc(item.note)+'</p>'+
-    '<a href="'+eta[1]+'#page='+item.page+'" target="_blank" rel="noopener">Voir la page '+item.page+'</a> '+
-    '<button type="button" class="compact" data-select-eta="'+i+'">'+'Retenir et confirmer'+'</button></div>').join(''):
-   '<p>Aucune ligne paramétrée pour cette combinaison. Saisis le diamètre, les épaisseurs et les nuances des deux plaques, ainsi que le perçage du rivet. Les autres cas restent accessibles dans le PDF.</p>');
+ let previewAnnex=null;
+ const etaReferenceText=item=>'Annexe '+item.annex+' · p. '+item.page+
+  ' · tI '+fmt(item.t1)+' / tII '+fmt(item.t2)+' mm';
+ const etaMatrix=(reference,key,label,row,col,confirmed)=>{
+  const active=(y,x)=>y===row&&x===col;
+  const axisClass=match=>match?' class="eta-axis"':'';
+  return '<div class="eta-matrix-scroll" tabindex="0" aria-label="'+label+'"><table class="eta-matrix">'+
+   '<caption>'+label+' (kN par fixation)</caption><thead><tr><th scope="col">tI ↓ / tII → (mm)</th>'+
+   reference.axisII.map((value,x)=>'<th scope="col"'+axisClass(x===col)+'>'+fmt(value,2)+'</th>').join('')+
+   '</tr></thead><tbody>'+reference.axisI.map((value,y)=>'<tr><th scope="row"'+axisClass(y===row)+'>'+fmt(value,2)+'</th>'+
+    reference.axisII.map((_,x)=>{
+     const number=reference[key][y][x];
+     const text=number==null?'—':fmt(number,2);
+     return active(y,x)?'<td class="eta-cell '+(confirmed?'eta-used':'eta-proposed')+'"><strong>'+text+
+      '</strong><span class="eta-sr">'+(confirmed?' valeur utilisée':' valeur proposée')+'</span></td>':
+      '<td'+(y===row||x===col?' class="eta-guide"':'')+'>'+text+'</td>';
+    }).join('')+'</tr>').join('')+'</tbody></table></div>';
  };
- const etaReady=()=>{try{return Boolean(variant&&data.etaBasis===etaBasis()&&data.stack==='2');}catch{return false;}};
+ const etaChoices=()=>{
+  if(route==='vis-tole'&&(data.screwType!=='Autoforeuse'||Number(data.diameter)!==4.8)){
+   return '<p>Renseigne la référence et les résistances de la vis à partir de son annexe.</p>'+
+    '<p><a href="'+eta[1]+'" target="_blank" rel="noopener">Consulter l’ETA-10/0200</a></p>';
+  }
+  const rows=suggestions();
+  const confirmed=etaReady()?rows.find(item=>item.product===data.product&&etaReferenceText(item)===data.etaReference&&
+   item.v===data.etaShear&&item.n===data.etaTension):null;
+  const references=etaReferenceTables(route,data.diameter);
+  const reference=references.find(item=>item.annex===previewAnnex)??
+   references.find(item=>item.annex===(confirmed??rows[0])?.annex)??references[0];
+  const activeRow=confirmed?.annex===reference.annex?confirmed:rows.find(item=>item.annex===reference.annex);
+  const isUsed=Boolean(confirmed&&activeRow===confirmed);
+  const row=reference.axisI.indexOf(activeRow?.t1),col=reference.axisII.indexOf(activeRow?.t2);
+  const cells=isUsed?'<strong>Valeurs utilisées</strong> · V<sub>Rd</sub> '+fmt(data.etaShear/data.etaGamma,3)+
+   ' kN · N<sub>Rd</sub> '+fmt(data.etaTension/data.etaGamma,3)+' kN · γ<sub>M</sub> '+fmt(data.etaGamma,3):
+   activeRow?'<strong>Valeurs proposées</strong> · à retenir pour les utiliser dans le calcul.':
+    '<strong>Tableau de référence</strong> · sélectionner un montage compatible pour repérer ses cellules.';
+  return '<div class="eta-layout"><div class="eta-proposals"><h4>Lignes ETA proposées</h4>'+
+   (rows.length?rows.map((item,i)=>'<article class="bolt-eta-option'+(item===confirmed?' eta-confirmed':'')+'">'+
+    '<strong>'+esc(item.product)+'</strong><p>'+esc(etaReferenceText(item))+'</p>'+
+    '<p class="eta-resistances">V<sub>Rk</sub> '+fmt(item.v,3)+' kN · N<sub>Rk</sub> '+fmt(item.n,3)+' kN</p>'+
+    '<p>'+esc(item.note)+'</p><div class="row"><button type="button" data-eta-preview="'+item.annex+
+    '" aria-pressed="'+(reference.annex===item.annex)+'">Voir le tableau</button>'+
+    '<button type="button" class="primary" data-select-eta="'+i+'">'+(item===confirmed?'Ligne retenue':'Retenir et confirmer')+
+    '</button></div></article>').join(''):
+    '<p>Aucune ligne automatique pour ce montage. Vérifier les épaisseurs, les nuances, le perçage et la géométrie dans le PDF.</p>')+
+   '</div><section class="eta-reference"><div class="row between"><h4>Tableaux ETA</h4>'+
+   '<a href="'+eta[1]+'#page='+reference.page+'" target="_blank" rel="noopener">PDF officiel · p. '+reference.page+'</a></div>'+
+   (references.length>1?'<div class="row" aria-label="Annexes ETA">'+references.map(item=>
+    '<button type="button" data-eta-preview="'+item.annex+'" aria-pressed="'+(item===reference)+'">Annexe '+item.annex+'</button>').join('')+'</div>':'')+
+   '<p><strong>Annexe '+reference.annex+'</strong> · '+reference.products.map(esc).join(' / ')+'</p>'+
+   '<p class="eta-legend">'+cells+'</p>'+
+   etaMatrix(reference,'v','Cisaillement V_Rk',row,col,isUsed)+
+   etaMatrix(reference,'n','Traction N_Rk',row,col,isUsed)+
+   '<p class="muted">— indique une cellule non intégrée au calcul automatique. Consulter le PDF pour les renvois et conditions de l’annexe.</p>'+
+   '</section></div>';
+ };
+ const etaReady=()=>{try{return Boolean(variant&&data.etaBasis===etaBasis()&&data.stack==='2'&&!hasSlots(modelFor(points())));}catch{return false;}};
  const etaRatios=(r,state)=>{
-  if(state!=='ELU'||!etaReady())return '<p>Vérification ELU en attente d’une ligne ETA et de la confirmation du montage.</p>';
+  if(hasSlots(modelFor(points())))return '<p>Montage avec oblongs · efforts avant contact. Résistances des trous oblongs à justifier séparément.</p>';
+ if(state!=='ELU'||!etaReady())return '<p>Vérification ELU en attente d’une ligne ETA et de la confirmation du montage.</p>';
   const vr=data.etaShear/data.etaGamma,tr=data.etaTension/data.etaGamma;
   return '<p>Résistances de calcul par fixation · cisaillement '+fmt(vr,3)+' kN · traction '+fmt(tr,3)+' kN.</p>'+
    table([fastener,'VEd / VRd','NEd / NRd'],r.rows.map(row=>[row.i+1,fmt(100*row.v/vr,1)+' %',fmt(100*r.tension/tr,1)+' %']),
     row=>r.rows[row[0]-1].v>vr||r.tension>tr)+
    (r.tension>0&&r.rows.some(row=>row.v>0)?'<p><strong>Interaction traction–cisaillement à vérifier selon l’ETA.</strong> Les taux ci-dessus sont calculés séparément.</p>':'');
  };
- const modelFor=p=>({...data,etaTool:Boolean(variant),holeTypes:p.map((_,i)=>holeType(i)),slotLengths:p.map((_,i)=>slotLength(i))});
+ const modelFor=p=>({...data,etaTool:Boolean(variant),plateHoles:data.plates.slice(0,Number(data.stack)).map((_,plate)=>p.map((_,i)=>slot(plate,i)))});
  const plateResults=r=>{
   if(hasSlots(modelFor(r.points)))return '<h3>Contrôle des plaques</h3><p>'+slotAssumption+'</p>';
   const checks=plateRows(data,r);
@@ -323,7 +454,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  };
  const forceResults=(c,r)=>'<h3>'+esc(c.name)+'</h3><p>Moment au centre du groupe '+fmt(r.moment,3)+' kN·m · V<sub>Rd</sub> '+fmt(r.vr,2)+' kN · T<sub>Rd</sub> '+fmt(r.tr,2)+' kN</p>'+
   (hasSlots(modelFor(r.points))?'<p>'+slotAssumption+'</p>':'')+
-  table(['Vis','Trou','X / Y depuis G (mm)',...(hasSlots(modelFor(r.points))?[]:['Vx,M / Vy,M (kN)']),'Vx / Vy (kN)','V résultante (kN)','N (kN)','Utilisation'],r.rows.map(v=>[v.i+1,holeLabel(v.i),fmt(v.x,2)+' / '+fmt(v.y,2),...(hasSlots(modelFor(r.points))?[]:[fmt(v.mx,2)+' / '+fmt(v.my,2)]),fmt(v.vx,2)+' / '+fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1);
+  table(['Vis','Trou','X / Y depuis G (mm)',...(hasSlots(modelFor(r.points))?[]:['Vx,M / Vy,M (kN)']),'Vx / Vy (kN)','V résultante (kN)','N (kN)','Utilisation'],r.rows.map(v=>[v.i+1,holeSummary(v.i),fmt(v.x,2)+' / '+fmt(v.y,2),...(hasSlots(modelFor(r.points))?[]:[fmt(v.mx,2)+' / '+fmt(v.my,2)]),fmt(v.vx,2)+' / '+fmt(v.vy,2),fmt(v.v,2),fmt(r.tension,2),fmt(v.ratio*100,1)+' %']),row=>r.rows[row[0]-1].ratio>1);
  const results=(c,r)=>forceResults(c,r)+plateResults(r);
  const blockCutId=(plate,path)=>'P'+(plate+1)+'-B'+(path.axis?'Y':'X')+(path.end?'+':'−')+'-'+path.depth+'-'+(path.first+1)+':'+(path.last+1)+' '+path.type;
  function cutViews(r){
@@ -437,19 +568,40 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    const [gx,gy]=plot([p[0][0]-r.rows[0].x,p[0][1]-r.rows[0].y]);
    const centre='<path d="M'+(gx-5)+' '+gy+'h10 M'+gx+' '+(gy-5)+'v10" stroke="#54404b"/><text x="'+(gx+6)+'" y="'+(gy-6)+'" font-size="10" fill="#54404b">G</text>';
    const axes='<g transform="translate(30 '+(h+106)+')" stroke="#176f75" stroke-width="2" fill="none"><path d="M0 -29V0H29 M-4 -24L0 -29L4 -24 M24 -4L29 0L24 4"/><g fill="#176f75" stroke="none" font-size="11" font-weight="bold"><text x="33" y="4">+X</text><text x="-8" y="-34">+Y</text></g></g>';
-   const drawing='<svg viewBox="0 0 '+(w+164)+' '+(h+140)+'" aria-label="Plan de la platine et efforts appliqués">'+marker+
+   const right=left+plate.width*scale,bottom=top+plate.height*scale;
+   const box=(x,y,key,label,value)=>'<foreignObject x="'+(x-29)+'" y="'+(y-12)+'" width="58" height="24"><input xmlns="http://www.w3.org/1999/xhtml" type="number" step="any" aria-label="'+label+'" title="'+label+'" data-plan-dim="'+key+'" value="'+esc(value)+'" style="box-sizing:border-box;width:100%;height:23px;padding:1px 3px;border:1px solid #678898;background:#fff;color:#163748;font:11px system-ui;text-align:center;border-radius:2px"/></foreignObject>';
+   const line=(x1,y1,x2,y2)=>'<path d="M'+x1+' '+y1+'L'+x2+' '+y2+'" stroke="#31586c" fill="none"/>';
+   const horizontalDim=(a,b,y,extension,key,label,value)=>line(a,y,b,y)+line(a,extension,a,y+5)+line(b,extension,b,y+5)+
+    line(a-4,y+4,a+4,y-4)+line(b-4,y+4,b+4,y-4)+box((a+b)/2,y,key,label,value);
+   const verticalDim=(a,b,x,extension,key,label,value)=>line(x,a,x,b)+line(extension,a,x+5,a)+line(extension,b,x+5,b)+
+    line(x-4,a+4,x+4,a-4)+line(x-4,b+4,x+4,b-4)+box(x,(a+b)/2,key,label,value);
+   let dimensionsMarkup=horizontalDim(left,right,top-53,top,'width','Largeur X de la plaque (mm)',plate.width)+
+    verticalDim(top,bottom,right+53,right,'height','Hauteur Y de la plaque (mm)',plate.height);
+   if(data.layout==='Trame'){
+    const [firstX,firstY]=plot(p[0]), [lastX,lastY]=plot(p.at(-1));
+    dimensionsMarkup+=horizontalDim(left,firstX,top-25,top,'edgeX','Rive gauche au premier axe (mm)',data.grid.startX-plate.originX)+
+     verticalDim(firstY,bottom,left-43,left,'edgeY','Rive basse au premier axe (mm)',data.grid.startY-plate.originY);
+    if(data.grid.columns>1)dimensionsMarkup+=horizontalDim(firstX,lastX,top-25,top,'spanX','Distance entre axes extrêmes X (mm)',data.grid.pitchX*(data.grid.columns-1));
+    if(data.grid.rows>1)dimensionsMarkup+=verticalDim(lastY,firstY,left-43,left,'spanY','Distance entre axes extrêmes Y (mm)',data.grid.pitchY*(data.grid.rows-1));
+    dimensionsMarkup+=horizontalDim(lastX,right,top-25,top,'rightEdge','Rive droite au dernier axe (mm)',plate.originX+plate.width-p.at(-1)[0])+
+     verticalDim(top,lastY,left-43,left,'topEdge','Rive haute au dernier axe (mm)',plate.originY+plate.height-p.at(-1)[1]);
+   }
+   const drawing='<svg viewBox="0 0 '+(w+184)+' '+(h+140)+'" aria-label="Plan de la platine et efforts appliqués">'+marker+
     '<defs><pattern id="bolt-plan-grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#e8dfe0"/></pattern></defs><rect width="100%" height="100%" fill="url(#bolt-plan-grid)"/>'+
     plates.map((shape,i)=>{
      const [x,y]=plot([shape.originX,shape.originY+shape.height]);
      return '<rect x="'+x+'" y="'+y+'" width="'+shape.width*scale+'" height="'+shape.height*scale+'" fill="'+(i===viewPlate?'#f0e2e5':'none')+'" fill-opacity=".68" stroke="'+(i===viewPlate?'#a71930':'#697782')+'" stroke-dasharray="'+(i===viewPlate?'none':'5 3')+'"><title>Plaque '+(i+1)+'</title></rect>';
     }).join('')+
-    '<text x="'+(left+plate.width*scale/2)+'" y="'+(top-14)+'" text-anchor="middle" fill="#854354" font-size="12">P'+(viewPlate+1)+' · '+fmt(plate.width)+' × '+fmt(plate.height)+' mm</text>'+outline+
-    p.map((pt,i)=>{const [x,y]=plot(pt);const type=holeType(i),length=slotLength(i);
-     const bore=Math.max(Number(data.hole)||0,Number(data.diameter)||0);
-     const measured=type!=='round'&&length>0&&bore>0;
-     const [width,height]=measured?holeSpans(type,Math.max(length,bore),bore).map(v=>v*scale):holeSpans(type,type==='round'?null:26,14);
-     return '<rect x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" rx="'+Math.min(width,height)/2+'" fill="'+(!errorMessage&&i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>'+fastener+' '+(i+1)+' · '+holeLabel(i)+' · '+pt.join(' / ')+' mm</title></rect>';}).join('')+
-    axes+centre+pointForces+(forcesAvailable?loadArrows:'')+'</svg>';
+    outline+
+    p.map((pt,i)=>{
+     const [x,y]=plot(pt),value=slot(viewPlate,i);
+     const width=boreOf(data)>0?boreOf(data)*scale:14;
+     const length=value?Math.max(width,value.length>0?value.length*scale:width*1.8):width;
+     const angle=value?.angle??0;
+     return '<rect x="'+(x-length/2)+'" y="'+(y-width/2)+'" width="'+length+'" height="'+width+'" rx="'+width/2+
+      '" transform="rotate('+(-angle)+' '+x+' '+y+')" fill="'+(!errorMessage&&i===worst.i?'#a71930':'white')+'" stroke="#a71930"><title>'+
+      fastener+' '+(i+1)+' · '+holeLabel(i,viewPlate)+' · '+pt.join(' / ')+' mm</title></rect>';}).join('')+
+    axes+centre+pointForces+loadArrows+dimensionsMarkup+'</svg>';
    const checkRows=(variant?[]:plateRows(model,r)).flatMap(({row,candidates})=>{
     const governing=candidates[0];
     if(!governing)return [];
@@ -459,7 +611,11 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    });
    const utilization=[{label:'Vis '+(worst.i+1)+' · Fixation',ratio:worst.ratio},...checkRows].sort((a,b)=>b.ratio-a.ratio);
    out.innerHTML='<section class="panel bolt-card bolt-drawing"><div class="bolt-drawing-head"><div><small>VUE EN PLAN</small><h2>Votre assemblage</h2></div><span>'+data.stack+' plaques / '+(Number(data.stack)-1)+' plan(s)</span></div>'+
-    controls+drawing+'<p class="bolt-legend">● '+(variant?'Cisaillement maximal':'Fixation déterminante')+' · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>';
+    controls+drawing+'<p class="bolt-legend">Cotes en mm · Clique dans une case pour modifier la géométrie.</p><p class="bolt-legend">● '+(variant?'Cisaillement maximal':'Fixation déterminante')+' · ┄ Coupe nette · ┄ Bloc L/U · ⊙ Traction hors plan</p></section>'+
+    (variant&&Number(data.diameter)>0?'<section class="panel bolt-card">'+assemblyViews(model,p,fastener,{plan:false})+'</section>':'')+
+    (p.length&&model.plateHoles.length===2&&model.plateHoles[0].every(value=>!value)&&model.plateHoles[1].every(value=>value&&[0,90].includes(value.angle))
+     ?slotMotionMarkup({...model,holeTypes:model.plateHoles[1].map(value=>value.angle===0?'x':'y'),
+      slotLengths:model.plateHoles[1].map(value=>value.length)},c,p,plates,data.plates.slice(0,2).map(plate=>plate.thickness)):'');
    if(errorMessage){output.innerHTML=casePicker()+'<p role="alert">'+esc(errorMessage)+'</p>';return;}
    if(variant){
     output.innerHTML='<section class="panel bolt-card">'+step('02','Efforts par fixation')+casePicker()+'<p>'+etaNotice+'</p>'+
@@ -479,18 +635,28 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     })))+'</details>';
   }catch(error){out.textContent=error.message;output.innerHTML=casePicker();}
  }
- const holeSelect=i=>'<div class="bolt-hole-fields"><select aria-label="Type de trou · '+fastener+' '+(i+1)+'" data-bolt-hole="'+i+'">'+
-  Object.entries(holeTypes).map(([type,label])=>option(type,label,type===holeType(i))).join('')+'</select>'+
-  '<label class="field" data-slot-field'+(holeType(i)==='round'?' hidden':'')+'><span>Longueur totale de l’oblong (mm)</span>'+
-  '<input type="number" min="0" step="any" data-bolt-slot-length="'+i+'" value="'+esc(slotLength(i)??'')+'"></label></div>';
+ const holeSelect=(i,plate)=>{
+  const value=slot(plate,i),label='P'+(plate+1)+' · '+fastener+' '+(i+1);
+  return '<div class="bolt-hole-fields" data-hole-editor="'+i+'" data-hole-plate="'+plate+'"><select aria-label="Type de trou · '+label+'" data-hole-property="type">'+
+   option('round','Rond',!value)+option('slot','Oblong',Boolean(value))+'</select><div data-slot-field'+(value?'':' hidden')+'>'+
+   '<label class="field">Longueur totale (mm)<input type="number" min="0" step="any" data-hole-property="length" value="'+esc(value?.length??'')+'"></label>'+
+   '<label class="field">Angle depuis +X (°)<input type="number" step="any" data-hole-property="angle" value="'+esc(value?.angle??0)+'"></label></div></div>';
+ };
+ const holeColumns=()=>data.plates.slice(0,Number(data.stack));
  function positionRows(editable){
   let positions;
   try{positions=editable?data.points.split(/\n/).filter(line=>line.trim()).map(line=>line.trim().split(/\s+/)):points();}
   catch{return '';}
-  return '<div class="report-table bolt-position-table"><table><thead><tr><th>'+fastener+'</th><th>X (mm)</th><th>Y (mm)</th><th>Type de trou</th></tr></thead><tbody>'+
+  return '<div class="report-table bolt-position-table"><table><thead><tr><th>'+fastener+'</th><th>X (mm)</th><th>Y (mm)</th>'+holeColumns().map((_,i)=>'<th>Plaque '+(i+1)+' · trou</th>').join('')+'</tr></thead><tbody>'+
    positions.map((position,i)=>'<tr><th scope="row">'+(i+1)+'</th>'+[0,1].map((j)=>'<td>'+
     (editable?'<input type="number" step="any" aria-label="'+(j?'Y':'X')+' · '+fastener+' '+(i+1)+'" value="'+esc(String(position[j]??'').replace(',','.'))+'">':fmt(position[j],2))+
-    '</td>').join('')+'<td>'+holeSelect(i)+'</td></tr>').join('')+'</tbody></table></div>';
+    '</td>').join('')+holeColumns().map((_,plate)=>'<td>'+holeSelect(i,plate)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ }
+ function bindVersions(){
+  bindCalculationVersions(host,{read:()=>data,refresh:render,write:next=>{
+   const previous=data;data=next;
+   try{save();return true;}catch(error){data=previous;throw error;}
+  }});
  }
  function render(){
   const c=data.cases[active];
@@ -499,6 +665,16 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    field(key,label,value).replace(' step=', ' list="'+id+'" step=')+
    '<datalist id="'+id+'">'+values.map(v=>'<option value="'+v+'"></option>').join('')+'</datalist>':
    field(key,label,value);
+  const diameterSelect=()=>{
+   const current=Number(data.diameter);
+   const legacy=current>0&&!presets.diameters.includes(current)?option(current,fmt(current)+' · valeur enregistrée',true):'';
+   return '<label class="field">Diamètre nominal (mm)<select data-key="diameter">'+
+    option('','Sélectionner',!current)+legacy+presets.diameters.map(value=>
+     option(value,fmt(value)+(route==='vis-tole'&&value===4.8?' · annexe 8 (JT2-3)':''),value===current)).join('')+'</select></label>';
+  };
+  const holeField=route==='vis-tole'
+   ?field('hole',data.screwType==='Autoforeuse'?'Diamètre de perçage (mm) · si applicable':'Diamètre de préperçage (mm) · selon la vis',data.hole)
+   :presetField('hole','Diamètre de perçage (mm)',data.hole,presets.holes,'eta-holes');
   const plateInput=(input,i)=>{
    if(variant)return '<fieldset class="bolt-plate" data-plate="'+i+'"><legend>Plaque '+(i+1)+(i===0?' · côté tête':'')+'</legend><div class="bolt-fields bolt-plate-fields">'+
     dimensions.map(([k,label])=>field(k,label,plateGeometry(data,i)[k])).join('')+
@@ -517,7 +693,29 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
      properties.map(([k,label])=>field(k,label,plate[k])).join(''))+'</div>'+summary+'</fieldset>';
 
   };
-  if([0,1,2,4,5].includes(tab)){
+  if(tab===6){
+   host.innerHTML=shell('<section class="panel" data-material-compatibility></section>');
+   const plates=data.plates.slice(0,Number(data.stack)).map((input,i)=>{
+    const plate=variant?input:plateProperties(input);
+    const grade=variant?plate.etaGrade:plate.grade;
+    return {label:'Plaque '+(i+1),material:materialFromAssembly(plate.material,grade),thickness:plate.thickness,
+     description:[plate.material,grade==='Personnalisé'?'':grade,plate.thickness>0?plate.thickness+' mm':''].filter(Boolean).join(' · ')};
+   });
+   let quantity;
+   try{quantity=points().length;}catch{}
+   const type=route==='assemblages-rives'?'rivet':variant?'sheet':'metric';
+   const size=data.diameter>0?(variant?'Ø '+data.diameter+' mm':'M'+data.diameter):'';
+   const description=[variant?(data.screwType??fastener):'Vis métrique',size,
+    variant?(etaReady()?data.product:''):data.grade,quantity?quantity+' '+plural:''].filter(Boolean).join(' · ');
+   mountMaterialCompatibility(host.querySelector('[data-material-compatibility]'),{
+    storage:storage+':compatibilite',
+    assembly:{plates,fastener:{type,description,diameter:data.diameter,quantity,
+     grip:plates.every(p=>p.thickness>0)?plates.reduce((total,p)=>total+Number(p.thickness),0):null,
+     material:variant?'':materialFromAssembly('',data.grade)}}
+   });
+   return;
+  }
+  if([0,1,2,4,5,7].includes(tab)){
    const panes={
     0:()=>'<h2>Situation générale</h2>'+field('name','Référence / nom',data.name,'text')+'<label class="field">Description et situation sur le projet<textarea data-key="situation">'+esc(data.situation)+'</textarea></label>'+
      '<label class="field">Image de la situation<input type="file" data-situation-image accept="image/png,image/jpeg,image/webp"></label>'+
@@ -525,12 +723,15 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
       '<button type="button" data-clear-situation-image>Retirer l’image</button>':''),
     1:actionPane,
     2:()=>'<h2>Cas de charge ELU / ELS</h2>'+combinationGrid(data.actions,data.cases)+'<p>Saisis les efforts de calcul déterminants de chaque cas dans Géométrie et fixations. La grille documente la combinaison, puis les efforts saisis sont utilisés directement.</p>',
-    4:()=>variant?'<h2>Contrôle de plausibilité</h2><p>'+etaNotice+'</p>':plausibilityMarkup(attestation())+(validationFor(attestation())?'<button type="button" class="attestation-print" data-print>Imprimer le rapport</button>':''),
+    4:()=>(variant?'<p>'+etaNotice+'</p>':'')+plausibilityMarkup(attestation())+(validationFor(attestation())?reportButtons('data-print',{archive:Boolean(project?.id)}):''),
+    7:()=>'<h2>Notes</h2><div data-tool-notes></div>',
     5:()=>project?'<div data-annex></div>':'<p>Sélectionne un projet pour joindre des annexes.</p>'
    };
    host.innerHTML=shell('<section class="panel">'+panes[tab]()+'<p role="status"></p></section>');
+   bindVersions();
+   mountToolNotes(host.querySelector('[data-tool-notes]'),project,annexId,tool,studyNoteTitle(data.number,data.name));
    const annex=host.querySelector('[data-annex]');
-   if(annex)mountAnnexes(annex,project.id,route).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
+   if(annex)mountAnnexes(annex,project.id,annexId).catch(error=>{if(annex.isConnected)annex.textContent=error.message;});
    return;
   }
   host.innerHTML=shell('<div class="facade-editor bolt-workspace-grid"><section class="panel bolt-input"><h2>'+heading+'</h2>'+
@@ -539,7 +740,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    [['2','1 plan · 2 plaques'],['3','2 plans · 3 plaques']].map(([value,label])=>option(value,label,data.stack===value)).join('')+'</select></label></div></section>'+
    (variant?'<section class="bolt-input-group"><h3>Fixation et référence ETA</h3><div class="bolt-fields">'+
    (route==='vis-tole'?select('screwType','Type de vis',['Autoforeuse','Vis à tôle']):'')+
-   presetField('diameter','Diamètre nominal (mm)',data.diameter,presets.diameters,'eta-diameters')+presetField('hole','Diamètre de perçage (mm)',data.hole,presets.holes,'eta-holes')+'</div></section>':
+   diameterSelect()+holeField+'</div></section>':
    '<section class="bolt-input-group"><h3>Vis et perçage</h3><div class="bolt-fields bolt-fastener-fields">'+
    '<div class="bolt-diameter-field"><label class="field">Diamètre de la vis<select data-key="diameter">'+(String(data.diameter)==='7'?[...diameters,'7']:diameters).map(d=>option(d,'M'+d,String(data.diameter)===d)).join('')+'</select></label>'+
    '<label class="check bolt-thread"><input type="checkbox" data-key="thread" '+(data.thread?'checked':'')+'> <span>Filetage dans le plan de cisaillement</span></label></div>'+
@@ -551,7 +752,8 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
     '<div data-points>'+positionRows(true)+'<button data-point-add>Ajouter une fixation</button><button data-point-remove>Retirer la dernière fixation</button></div>')+
    '</section><section class="bolt-input-group"><h3>Efforts déterminants</h3>'+casePicker()+'<div data-load><div class="bolt-fields">'+loads.map(([k,label])=>field(k,label,c[k])).join('')+
    '</div></div></section>'+
-   (variant?'<section class="bolt-input-group"><div data-eta-choices></div><div data-eta-selection></div>'+
+   '<p role="status"></p></section><section class="bolt-reference bolt-sticky-plan"><div data-out></div></section></div>'+
+   (variant?'<section class="panel eta-panel"><div data-eta-choices></div><div data-eta-selection></div>'+
     '<p><a href="'+eta[1]+'" target="_blank" rel="noopener">'+eta[0]+'</a></p>'+
     '<details'+(etaManualOpen?' open':'')+'><summary>Saisie manuelle ou coefficient national</summary><div class="bolt-fields">'+
    field('product','Produit / référence fabricant',data.product,'text')+field('etaReference','Annexe / ligne du tableau',data.etaReference,'text')+
@@ -559,12 +761,40 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    field('etaGamma','Coefficient partiel γM applicable',data.etaGamma)+'</div><p>'+etaNotice+'</p>'+
     '<button type="button" data-confirm-eta>Confirmer la ligne ETA pour ce montage</button></details>'+
     '<p role="status" data-eta-status></p></section>':'')+
-   '<p role="status"></p></section><section class="bolt-reference bolt-sticky-plan"><div data-out></div></section></div>'+
    '<div class="bolt-reference" data-bolt-results></div><details class="panel bolt-card"><summary>Hypothèses de calcul</summary>'+(variant?'<p>'+etaNotice+' La répartition suppose des fixations de même raideur et une traction directe uniforme.</p>':assumptions)+'</details>');
+  bindVersions();
   refresh();
  }
+ host.oninput=event=>{
+  if(!event.target.matches('[data-slot-progress]'))return;
+  const panel=event.target.closest('[data-slot-simulation]');
+  const fraction=event.target.valueAsNumber/100;
+  panel.querySelector('[data-slot-moving]').setAttribute('transform','translate('+panel.dataset.dx*fraction+' '+panel.dataset.dy*fraction+')');
+  const detail=panel.querySelector('[data-slot-detail]');
+  detail.setAttribute('cx',165-detail.dataset.shift*fraction);
+  panel.querySelectorAll('[data-slot-contact]').forEach(mark=>mark.setAttribute('visibility',fraction===1?'visible':'hidden'));
+  panel.querySelector('[data-slot-position]').textContent=fmt(panel.dataset.travel*fraction,2)+' mm · '+(fraction===1?'Premier contact en bout d’oblong':fraction===0?'Position centrée':'Avant le contact');
+ };
+ host.onkeydown=event=>{
+  if(event.key==='Enter'&&event.target.matches('[data-plan-dim]')){
+   event.preventDefault();
+   event.target.blur();
+  }
+ };
  host.onchange=async event=>{
   const input=event.target;
+  if(input.dataset.planDim){
+   const value=input.valueAsNumber,key=input.dataset.planDim,plate=plateGeometry(data,viewPlate);
+   if(!Number.isFinite(value)||value<=0){refresh();return;}
+   if(key==='width'||key==='height')data.plates[viewPlate][key]=value;
+   if(key==='edgeX')data.grid.startX=plate.originX+value;
+   if(key==='edgeY')data.grid.startY=plate.originY+value;
+   if(key==='spanX')data.grid.pitchX=value/(data.grid.columns-1);
+   if(key==='spanY')data.grid.pitchY=value/(data.grid.rows-1);
+   if(key==='rightEdge')data.plates[viewPlate].width=points().at(-1)[0]-plate.originX+value;
+   if(key==='topEdge')data.plates[viewPlate].height=points().at(-1)[1]-plate.originY+value;
+   save();render();return;
+  }
   if(input.hasAttribute('data-situation-image')){
    const file=input.files?.[0];
    if(!file||readingSituationImage)return;
@@ -612,21 +842,18 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    save();render();return;
   }
   if(input.name==='review')return;
-  if(input.hasAttribute('data-bolt-hole')){
-   data.holes??={};
-   const key=holeKey(Number(input.dataset.boltHole));
-   if(input.value==='round')delete data.holes[key];
-   else data.holes[key]=input.value;
-   if(input.value==='round'&&data.slotLengths)delete data.slotLengths[key];
-   const field=input.parentElement.querySelector('[data-slot-field]');
-   field.hidden=input.value==='round';
-   if(field.hidden)field.querySelector('input').value='';
-   save();refresh();return;
-  }
-  if(input.hasAttribute('data-bolt-slot-length')){
-   const key=holeKey(Number(input.dataset.boltSlotLength));
-   if(Number.isFinite(input.valueAsNumber))(data.slotLengths??={})[key]=input.valueAsNumber;
-   else if(data.slotLengths)delete data.slotLengths[key];
+  if(input.dataset.holeProperty){
+   const editor=input.closest('[data-hole-editor]');
+   const i=Number(editor.dataset.holeEditor),plate=Number(editor.dataset.holePlate),key=holeKey(i);
+   const value=slot(plate,i);
+   const values=(data.holeByPlate??={})[key]??=data.plates.map((_,index)=>slot(index,i));
+   if(input.dataset.holeProperty==='type'){
+    values[plate]=input.value==='round'?null:value??{angle:0,length:null};
+    const fields=editor.querySelector('[data-slot-field]');
+    fields.hidden=!values[plate];
+    fields.querySelector('[data-hole-property="angle"]').value=values[plate]?.angle??0;
+    fields.querySelector('[data-hole-property="length"]').value=values[plate]?.length??'';
+   }else if(value)values[plate]={...value,[input.dataset.holeProperty]:Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null};
    save();refresh();return;
   }
   const key=input.dataset.key;
@@ -639,7 +866,11 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   const plate=input.closest('[data-plate]');
   const target=plate?data.plates[Number(plate.dataset.plate)]:input.closest('[data-grid]')?data.grid:input.closest('[data-load]')?data.cases[active]:data;
   if(variant&&key==='material'&&target.material!==input.value)delete target.etaGrade;
-  target[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
+  if(route==='vis-tole'&&key==='screwType'&&data.screwType!==input.value){
+   if(!etaPresets(route,input.value).diameters.includes(Number(data.diameter)))data.diameter=null;
+   data.hole=null;
+  }
+  target[key]=input.type==='checkbox'?input.checked:input.type==='number'?(input.value===''?null:input.valueAsNumber):variant&&key==='diameter'?(Number(input.value)||null):input.value;
 
 
   host.querySelector('[role=status]:not([data-eta-status])').textContent='';
@@ -650,18 +881,25 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
  };
  host.onclick=async event=>{
   const b=event.target.closest('button');
+  if(b?.hasAttribute('data-eta-preview')){
+   previewAnnex=Number(b.dataset.etaPreview);
+   const choices=host.querySelector('[data-eta-choices]');
+   choices.innerHTML=etaChoices();
+   choices.querySelector('[data-eta-preview="'+previewAnnex+'"]')?.focus({preventScroll:true});
+   return;
+  }
   if(b?.hasAttribute('data-select-eta')){
    const selected=suggestions()[Number(b.dataset.selectEta)];
    if(!selected)return;
-   Object.assign(data,{product:selected.product,etaReference:'Annexe '+selected.annex+' · p. '+selected.page+
-    ' · tI '+fmt(selected.t1)+' / tII '+fmt(selected.t2)+' mm',etaShear:selected.v,etaTension:selected.n,etaGamma:etaCanConfirm()?data.etaGamma:recommendedGamma});
+   previewAnnex=selected.annex;
+   Object.assign(data,{product:selected.product,etaReference:etaReferenceText(selected),etaShear:selected.v,etaTension:selected.n,etaGamma:etaCanConfirm()?data.etaGamma:recommendedGamma});
    delete data.etaBasis;
    if(etaCanConfirm()){
     try{const p=points();calculate(modelFor(p),p,data.cases[active]);data.etaBasis=etaBasis();}
     catch{/* Le plan affiche le diagnostic et les valeurs restent à confirmer. */}
    }
    save();render();
-   host.querySelector('[data-eta-choices] button')?.focus({preventScroll:true});
+   host.querySelector('[data-select-eta="'+b.dataset.selectEta+'"]')?.focus({preventScroll:true});
    return;
   }
   if(b?.hasAttribute('data-confirm-eta')){
@@ -719,7 +957,7 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
   if(b?.hasAttribute('data-bolt-tab')){tab=Number(b.dataset.boltTab);render();return;}
   if(b?.matches('[data-add-case],[data-delete-case],[data-factor-preset]')){
    if(b.hasAttribute('data-add-case')){
-    data.cases.push({...sampleCase,...(variant?noLoad:{}),name:'ELU '+(data.cases.length+1),id:crypto.randomUUID(),state:'ELU',siaMode:'elu2',terms:{}});
+    data.cases.push({...sampleCase,...(variant?noLoad:{}),...newLoadCase(data.cases,b.dataset.addCase,crypto.randomUUID())});
    }else if(b.hasAttribute('data-delete-case')){
     if(data.cases.length===1){host.querySelector('[role=status]').textContent='Conserve au moins un cas.';return;}
     data.cases=data.cases.filter(c=>c.id!==b.dataset.deleteCase);active=Math.min(active,data.cases.length-1);
@@ -736,24 +974,45 @@ export function mountBolts(host,project,availableActions=[],route='assemblages-v
    if(b.matches('[data-point-add],[data-point-remove]')){
     const lines=data.points.split(/\n/).filter(line=>line.trim());
     if(b.matches('[data-point-add]'))lines.push('0 0');
-    else if(lines.length>1){lines.pop();const key=holeKey(lines.length);if(data.holes)delete data.holes[key];if(data.slotLengths)delete data.slotLengths[key];}
+    else if(lines.length>1){lines.pop();const key=holeKey(lines.length);if(data.holes)delete data.holes[key];if(data.holeByPlate)delete data.holeByPlate[key];if(data.slotLengths)delete data.slotLengths[key];}
     data.points=lines.join('\n');save();render();return;
    }
    if(readingSituationImage)throw Error('Attends la fin du chargement de l’image.');
    const p=points();
    if(pendingActions().length||!validationFor(attestation()))throw Error('Valide le contrôle de plausibilité avant l’impression.');
-   const all=data.cases.map(c=>results(c,calculate(modelFor(p),p,c))).join('');
-   const geometry=table(['Paramètre','Valeur'],[['Vis','M'+data.diameter+' · '+data.grade],['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']]);
-   const plates=table(['Plaque','Largeur X (mm)','Longueur Y (mm)','Bord X / Y (mm)','Matériau','Nuance','Trou (mm)',...plateFields.map(([,label])=>label)],data.plates.slice(0,Number(data.stack)).map(plateProperties).map((p,i)=>{const g=plateGeometry(data,i);return [i+1,g.width,g.height,g.originX+' / '+g.originY,p.material,p.grade??'Personnalisé',data.hole??'—',...plateFields.map(([k])=>p[k]??'—')];}));
-   const coords=table(['Vis','X (mm)','Y (mm)','Type de trou'],p.map(([x,y],i)=>[i+1,x,y,holeLabel(i)]));
-   const cases=table(['Cas',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,...loads.map(([k])=>['vx','vy','n','m','t'].includes(k)?reportLoad(c[k]):c[k])]));
-   const previousTab=tab;
-   tab=3;render();
-   const plan=host.querySelector('[data-out] svg')?.outerHTML??'';
-   tab=previousTab;render();
-   const actions=table(['Action','Valeur de référence'],data.actions.map(a=>[a.name,reportLoad(a.value,a.unit)]));
-   const combinations=table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')]));
-   printReport(project??{},data.name,'<h2>Situation générale</h2><p>'+esc(data.situation)+'</p>'+situationFigure()+'<h2>Actions SIA</h2>'+actions+'<h2>Cas de charge</h2>'+combinations+'<h2>Géométrie et fixations</h2>'+geometry+plates+plan+coords+cases+all+(project?await annexMarkup(project.id,'assemblages-visses'):''));
+   const model=modelFor(p),slotCase=hasSlots(model);
+   const all=data.cases.map(c=>{
+    const r=calculate(model,p,c);
+    return variant?'<h3>'+esc(c.name)+'</h3>'+table([fastener,'Vx (kN)','Vy (kN)','V (kN)','N (kN)'],
+     r.rows.map(v=>[v.i+1,fmt(v.vx),fmt(v.vy),fmt(v.v),fmt(r.tension)]))+etaRatios(r,c.state):results(c,r);
+   }).join('');
+   const geometry=table(['Paramètre','Valeur'],[
+    [fastener,variant?[(data.screwType??fastener),fmt(data.diameter,2)+' mm',data.product,data.etaReference].filter(Boolean).join(' · '):'M'+data.diameter+' · '+data.grade],
+    ['Plans de cisaillement',Number(data.stack)-1],
+    ['Diamètre de perçage (mm)',data.hole??'—'],
+    ...(variant?[]:[['γM2',data.gamma],['Filetage dans le plan',data.thread?'Oui':'Non']])
+   ]);
+   const plates=table(['Plaque','Largeur X (mm)','Longueur Y (mm)','Origine X / Y (mm)','Matériau','Nuance','Épaisseur (mm)'],
+    holeColumns().map((plate,i)=>{const g=plateGeometry(data,i),properties=plateProperties(plate);
+     return [i+1,g.width,g.height,g.originX+' / '+g.originY,properties.material??plate.material,
+      (variant?plate.etaGrade:properties.grade)||'—',plate.thickness??'—'];
+    }));
+   const coords=table([fastener,'X (mm)','Y (mm)',...holeColumns().map((_,i)=>'Trou · P'+(i+1))],
+    p.map(([x,y],i)=>[i+1,x,y,...holeColumns().map((_,plate)=>holeLabel(i,plate))]));
+   const cases=table(['Cas','État',...loads.map(([,label])=>label)],data.cases.map(c=>[c.name,c.state,
+    ...loads.map(([k])=>['vx','vy','n','m','t'].includes(k)?reportLoad(c[k]):c[k])]));
+   const actions=data.actions.length?table(['Action','Valeur de référence','Source'],data.actions.map(a=>[a.name,reportLoad(a.value,a.unit),a.source??'—'])):
+    '<p>Charges saisies directement dans les cas de charge.</p>';
+   const combinations=data.actions.length?table(['Cas','État',...data.actions.map(a=>a.name)],data.cases.map(c=>[c.name,c.state,...data.actions.map(a=>c.terms[a.id]??'—')])):'';
+   const notes=project?await toolNotesMarkup(project,annexId,tool,studyNoteTitle(data.number,data.name)):'';
+   const annexes=project?await annexMarkup(project.id,annexId):'';
+   printReport(project??{},data.name||tool,reportSection(tabs[0],'<p>'+esc(data.situation)+'</p>'+situationFigure())+
+    reportSection(tabs[1],actions)+reportSection(tabs[2],combinations+cases)+
+    reportSection(tabs[3],geometry+plates+assemblyViews(model,p,fastener)+coords+'<h3>Résultats par cas de charge</h3>'+
+     (variant?'<p>'+etaNotice+'</p>':assumptions)+(slotCase?'<p>'+slotAssumption+'</p>':'')+all)+
+    notes+annexes+reportSection(tabs[4],'<p>Attestation enregistrée.</p>'),
+    {record:data,archive:b.hasAttribute('data-archive-report')?{button:b,context:attestation(),validation:validationFor(attestation())}:null});
+
   }catch(error){status.textContent=error.message;}
  };
  render();

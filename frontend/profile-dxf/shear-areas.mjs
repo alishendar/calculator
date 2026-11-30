@@ -76,14 +76,27 @@ export function isDxfShearValidated(profile,areas=dxfShearAreas(profile)){
  return Boolean(areas.signature&&profile?.dxfShearValidation?.signature===areas.signature);
 }
 
+export const shearColors={Y:'#09869c',Z:'#a54b19'};
+
+export function shearWallMarkup(areas,clipId){
+ if(!areas.cells?.length)return '';
+ const borders=areas.zones.map(zone=>'M'+zone.points.map(p=>p.x+' '+p.y).join('L')+'Z').join('');
+ const paths=Object.entries(shearColors).map(([axis,color])=>{
+  const d=areas.cells.filter(cell=>cell.axis===axis)
+   .map(({x,top,width,height})=>'M'+x+' '+top+'h'+width+'v'+height+'h'+(-width)+'Z').join('');
+  return d?'<path data-shear-axis="'+axis+'" fill="'+color+'" d="'+d+'"/>':'';
+ }).join('');
+ return '<defs><clipPath id="'+clipId+'"><path clip-rule="evenodd" d="'+borders+'"/></clipPath></defs>'+
+  '<g clip-path="url(#'+clipId+')" pointer-events="none" aria-hidden="true">'+paths+'</g>';
+}
+
 export function shearOverlay(areas){
  if(!areas.zones?.length)return '';
  const points=areas.zones.flatMap(zone=>zone.points);
  const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x));
  const bottom=Math.min(...points.map(p=>p.y)),top=Math.max(...points.map(p=>p.y));
  const pad=Math.max(right-left,top-bottom)*.06;
- const colors={Y:'#09869c',Z:'#a54b19'};
- const shapes=areas.cells.map(c=>'<rect x="'+c.x+'" y="'+(-c.top-c.height)+'" width="'+c.width+'" height="'+c.height+'" fill="'+colors[c.axis]+'"/>').join('');
- const lines=areas.zones.map(zone=>'<polygon points="'+zone.points.map(p=>p.x+','+(-p.y)).join(' ')+'" fill="none" stroke="#263b46" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('');
- return '<svg viewBox="'+[left-pad,-top-pad,right-left+2*pad,top-bottom+2*pad].join(' ')+'" role="img" aria-label="Aires de cisaillement des parois DXF">'+shapes+lines+'</svg>';
+ const lines=areas.zones.map(zone=>'<polygon points="'+zone.points.map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#263b46" stroke-width="0.7" vector-effect="non-scaling-stroke"/>').join('');
+ return '<svg viewBox="'+[left-pad,-top-pad,right-left+2*pad,top-bottom+2*pad].join(' ')+'" role="img" aria-label="Aires de cisaillement des parois DXF"><g transform="scale(1,-1)">'+
+  shearWallMarkup(areas,'dxf-shear-review-clip')+lines+'</g></svg>';
 }

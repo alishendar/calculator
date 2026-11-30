@@ -1,0 +1,507 @@
+[
+ {
+  "name": "Liebherr MK 88-4.1",
+  "cat": "Grue mobile à tour",
+  "geometry": {
+   "radius": 45,
+   "hookHeight": 30.2,
+   "supportLength": 7.3,
+   "supportWidth": 7,
+   "chassisWidth": 2.75,
+   "padSize": 1
+  },
+  "geometrySource": "https://assets-cdn.liebherr.com/assets/api/5c4c7cc3-66dc-4591-a17f-f58fdf782fe2/Original/"
+ },
+ {
+  "name": "Spierings AT-4",
+  "cat": "Grue mobile à tour"
+ },
+ {
+  "name": "Spierings AT-6",
+  "cat": "Grue mobile à tour"
+ },
+ {
+  "name": "Egger ESK 30",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Egger ESK 75",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1050-3.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTC 1055-3.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTF 1060-5.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 4080-1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 4100L-1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 5100L",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1110-5.2",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1130-5.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 5130-2",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 5150L",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1150-5.3",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Tadano AC 5.160-1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 5220",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1230-5.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 5250L",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1300-6.2",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Grove GMK 6300L-1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Tadano AC 7.450-1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LTM 1650-8.1",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Camion-grue 23 mt Scania G490 6x2 (387/678)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 23 mt Volvo FH500 6x2 (388)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 23 mt Volvo FH500 6x2 (675)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 23 mt Volvo FM500 6x2 (672/679)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 26 mt Scania R440 6x4 (661)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 27 mt Volvo FM500 (669)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 27 mt Volvo FH500 6x2R (395)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 30 mt Scania R580 6x4 (845, grue courte)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 36 mt Scania G490 6x4 (384/676/668)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 36 mt Scania G490 6x2 (386)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 40 mt Mercedes Arocs 2953 4x4 (390)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 42 mt Mercedes Actros 2644 6x4 (394)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 45 mt Volvo FH500 8x4 (389)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 50 mt Volvo FH540 8x4 (842)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 51 mt Scania G490 4x4 (841)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 51 mt Scania G540 10x4 (671)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 54 mt Scania G500 8x4 (663)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 65 mt Scania G500 8x4 (396)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 66 mt MAN Maurer TGS 35.480 8x4 (392)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 66 mt Scania G490 10x4 (673)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 80 mt Scania G490 8x4 (393)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 80 mt Scania G490 8x4 (674)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 80 mt Scania G490 10x4 (677)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 80 mt Scania G490 10x4 (380)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 87 mt Scania R500 8x4 (840)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 95 mt Scania G480 10x4 (381/670)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 110 mt Scania G540 10x4 (385)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Camion-grue 2 mt utilitaire 3.5 t (4336/869/4349)",
+  "cat": "Camion-grue"
+ },
+ {
+  "name": "Hoeflon C6e (3 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Hoeflon C10 (4 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Hoeflon C30e (8 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Maeda CC423 (4.5 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Liebherr LR 1700",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Liebherr LR 11000",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Demag AC 500-2",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Liebherr LR 1250",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Jekko SPX328 CL (2,8 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko SPX532.2 (3,2 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko SPX650 (5 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko SPX1280 (8 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko TRX32 (3,2 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko TRX80 (8 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko MPK20.2 (2 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko JF235 (6,2 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko JF545.2 CDH (15,5 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko JF1050CDH (22 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko MPK06.2 (0,6 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko MPK10.2 (1 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Jekko MPK50 (5 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 534 · Sennebogen grue télescopique sur chenilles 30 t",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 5.546 · Maeda grue automotrice sur chenilles 26 m (8,1 t)",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 514 · grue automotrice 24 m (14 t)",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Airnace 506 · Maeda grue automotrice sur chenilles 22 m (6 t)",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 531 · Maeda grue automotrice sur chenilles 16 m avec fléchette (4,9 t)",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 502 · Maeda grue automotrice sur chenilles 16 m (4,9 t)",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 515 · Giraf Track grue articulée sur chenilles 20 m (8 t)",
+  "cat": "Grue sur chenilles"
+ },
+ {
+  "name": "Airnace 507 · Maeda MC-383M minigrue sur chenilles 9,3 m (2,93 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 512 · minigrue super compacte 4,8 m (0,62 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 5.544 · JMG grue électrique pick & carry 15 m (18 t)",
+  "cat": "Grue mobile hydraulique"
+ },
+ {
+  "name": "Airnace 5.543 · JMG grue électrique pick & carry 12 m (7 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 527 · Galizia grue industrielle électrique 7 t",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 526 · grue industrielle électrique 2,8 t",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 525 · grue industrielle électrique 6,3 m (2 t)",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 528 · grue électrique industrielle 2 t à chenilles",
+  "cat": "Minigrue"
+ },
+ {
+  "name": "Airnace 520 · BG Lift grue araignée 35 m (14,5 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 520 · BG Lift grue araignée 35 m avec JIB",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 5.556 · Bennero grue araignée 30 m (9,7 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 540 · UNIC grue araignée 26 m (6 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 511 · grue super compacte 23 m (4,25 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 533 · BG Lift grue araignée 20 m (2,9 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 5.547 · UNIC grue araignée 18 m (4 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 532 · BG Lift grue araignée 16 m (2,5 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 539 · UNIC grue araignée 14 m (2,9 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 504 · UNIC grue araignée 8,8 m (2,9 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 508 · UNIC grue araignée 8,8 m (0,995 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 513 · UNIC grue araignée 5,6 m (0,995 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 536 · grue araignée 5,5 m (0,995 t)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 501 · grue électrique sur mât K 800 (19 m)",
+  "cat": "Grue araignée"
+ },
+ {
+  "name": "Airnace 9.991 · Dieci chariot télescopique rotatif 30 m (4,5 t)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 9.973 · Chariot rotatif 25 m (6 t)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 931 · Chariot télescopique rotatif 18 m (4 t)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 317 · Chariot télescopique sur chenilles 17,8 m (3,8 t)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 935 · Chariot télescopique 4 t (16,9 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 923 · Chariot télescopique 4 t (16,9 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 921 · Chariot télescopique 7 t (9,65 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 920 · Chariot télescopique 4,5 t (9 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 925 · Chariot télescopique 3 t (8,7 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 9.990 · Chariot télescopique électrique 2,6 t (5,9 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 9.019 · Chariot télescopique 2,6 t (5,68 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 922 · Chariot télescopique 1,2 t (4,3 m)",
+  "cat": "Chariot télescopique"
+ },
+ {
+  "name": "Airnace 930 · Élévateur électrique 3 t (6,73 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 940 · Élévateur diesel tout-terrain 3,5 t (6 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 949 · Élévateur électrique 2 t (5,5 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 956 · Élévateur diesel 3 t (5 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 9.970 · Élévateur électrique 2,5 t (4,7 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 951 · Élévateur diesel 3 t (4,65 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 9.969 · Élévateur électrique 3 t (4,4 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 948 · Gerbeur Toyota 1,45 t (4,15 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 950 · Élévateur électrique 3,5 t (3,06 m)",
+  "cat": "Chariot élévateur"
+ },
+ {
+  "name": "Airnace 924 · Élévateur latéral diesel 3 t (5 m)",
+  "cat": "Chariot élévateur"
+ }
+]

@@ -1,4 +1,4 @@
-import {sottasConnectedSection} from '../profile-studio/connection-models.js';
+import {connectedSection} from '../profile-studio/connection-models.js';
 import {MATERIAL_GRADES} from '../profile-studio/material-grades.js';
 import {inside,properties} from './geometry.js';
 import {previewFromDxf} from './preview.mjs';
@@ -44,12 +44,11 @@ export function profileFromStudio({id,section,geometry,properties},old){
 
 export function profileAtMemberLength(profile,lengthMm){
  const section=profile?.insulatedStudio,mode=section?.sottasReportMode;
- if(!['rigid','rate','en','mbu'].includes(mode))return profile;
- const method={rigid:'Rigide',rate:'Rigidité à choix',en:'EN 14024',mbu:'MBU'}[mode];
+ if(!['en','mbu'].includes(mode))return profile;
+ const method=mode==='en'?'EN 14024':'MBU';
  if(!Number.isFinite(lengthMm)||lengthMm<=0)throw Error(method+' · longueur de barre invalide.');
- const r=sottasConnectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
+ const r=connectedSection({...section,connectionModel:{...section.connectionModel,mode}},lengthMm);
  if(r.issues.length)throw Error(method+' · '+r.issues.join(' '));
  return {...profile,E:section.mechanics.E,area:r.A,iy:r.Iy,iz:r.Iz,iyz:r.Iyz,wy:r.Wy,wz:r.Wz,
-  calculatedConnection:{method,lengthMm,warnings:r.warnings??[],
-     ...(mode==='mbu'?{worksheetWy:r.worksheet?.Wy,geometricWy:r.geometricWy,usesGeometricWy:r.invalidWy}:{} )}};
+  calculatedConnection:{method,lengthMm,warnings:r.warnings??[]}};
 }

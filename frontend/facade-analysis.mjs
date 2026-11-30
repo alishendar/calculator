@@ -1,6 +1,7 @@
+import {junctionFrame} from './facade-junction-frame.mjs';
 import {profileAtMemberLength} from './profile-dxf/studio-record.mjs';
-import {facadeModel, GRAVITY, facadeJunctionReleases, isArticulatedJunction} from './facade-model.mjs';
-import {supportLocks} from './facade-editor.mjs';
+import {facadeModel, GRAVITY} from './facade-model.mjs';
+import {supportLocks} from './facade-editor.mjs?v=junction-2';
 
 import {profiles as catalogue} from './sections/catalog.mjs';
 import {flatProfiles} from './sections/flats.mjs';
@@ -60,17 +61,19 @@ function localAxes(post,angle){
  return [x,y.map((v,i)=>c*v+s*z[i]),z.map((v,i)=>c*v-s*y[i])];
 }
 
+const unstable=message=>Object.assign(new Error(message),{code:'FRAME_UNSTABLE'});
+
 export function solve(K,F,free,describe){
  const n=free.length;
  const scale=free.map(i=>Math.sqrt(K[i][i]));
  const unlinked=scale.findIndex(v=>!positive(v));
- if(unlinked>=0)throw Error('Ossature instable : aucune rigidité sur '+describe(free[unlinked])+'. Vérifier les attaches et les jonctions de cette zone.');
+ if(unlinked>=0)throw unstable('Ossature instable : aucune rigidité sur '+describe(free[unlinked])+'. Vérifier les attaches et les jonctions de cette zone.');
  const A=free.map((i,r)=>[...free.map((j,c)=>K[i][j]/scale[r]/scale[c]),F[i]/scale[r]]);
  for(let i=0;i<n;i++){
   let pivot=i;
   for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[pivot][i]))pivot=j;
   if(Math.abs(A[pivot][i])<1e-10){
-   throw Error('Ossature instable ou quasi instable : le solveur détecte un mouvement non retenu impliquant '+describe(free[i])+'. Vérifier les blocages des attaches et les degrés libérés aux jonctions. Le mouvement peut concerner plusieurs barres.');
+   throw unstable('Ossature instable ou quasi instable : le solveur détecte un mouvement non retenu impliquant '+describe(free[i])+'. Vérifier les blocages des attaches et les degrés libérés aux jonctions. Le mouvement peut concerner plusieurs barres.');
   }
   [A[i],A[pivot]]=[A[pivot],A[i]];
   for(let j=i+1;j<n;j++){
@@ -107,8 +110,10 @@ export function facadeLoads(f, actions){
  if(model.issues.length)throw Error(model.issues.join(' '));
  const members=[
   ...model.posts.map(p=>({...p,post:true,at:(model.leftEdge(p)+model.rightEdge(p))/2,
-   start:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.startBeam||'bottom'])):center(model.beamRange(model.beamMap.bottom)),
-   end:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.endBeam||'top'])):center(model.beamRange(model.beamMap.top))})),
+   start:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.startBeam||'bottom'])):
+    model.beamMap.bottom.y>0||p.endLocks?.start?.length?0:center(model.beamRange(model.beamMap.bottom)),
+   end:p.spanMode==='between'?center(model.beamRange(model.beamMap[p.endBeam||'top'])):
+    model.beamMap.top.y<f.height||p.endLocks?.end?.length?f.height:center(model.beamRange(model.beamMap.top))})),
   ...model.beams.map(b=>({...b,post:false,at:center(model.beamRange(b)),start:postAxis(b.start),end:postAxis(b.end)}))
  ];
  function center([a,b]){return (a+b)/2}
@@ -216,13 +221,15 @@ export function facadeLoads(f, actions){
  return {model,members,lines,fullWidthLoads,seismicPoints};
 }
 
-const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
-export function memberNeedsTorsion(f,m,members){
- return members.some(other=>intersects(m,other)&&!isArticulatedJunction(f,m.post?m.id+'|'+other.id:other.id+'|'+m.id));
-}
-
 export function analyseFacade(f,basis,profiles,terms){
  const {members,lines}=basis;
+ const memberProfiles=members.map(member=>{
+  const profile=profiles.find(item=>item.id===member.ref);
+  try{return profileAtMemberLength(profile,(member.end-member.start)*1000);}
+  catch(error){throw Error(member.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message);}
+ });
+ const missingTorsion=members.filter((_,i)=>!positive(torsionConstant(memberProfiles[i]))).map(member=>member.name);
+ const torsion=missingTorsion.length===0;
  const nodes=[],pieces=[],supports=[],pointLoads=[];
  const node=(y,z)=>{
   const old=nodes.findIndex(v=>close(v[1],y)&&close(v[2],z));
@@ -230,6 +237,7 @@ export function analyseFacade(f,basis,profiles,terms){
   nodes.push([0,y,z]);
   return nodes.length-1;
  };
+ const intersects=(m,t)=>m.post!==t.post&&t.at>=m.start-tolerance&&t.at<=m.end+tolerance&&m.at>=t.start-tolerance&&m.at<=t.end+tolerance;
  const released=new Map();
  let extraDofs=0;
  // A released component adds a relative displacement in the selected junction basis.
@@ -239,14 +247,9 @@ export function analyseFacade(f,basis,profiles,terms){
   if(m.post||!close(m.at,z))return terms;
   const post=members.find(p=>p.post&&close(p.at,y)&&intersects(m,p));
   if(!post)return terms;
-  const key=post.id+'|'+m.id,free=facadeJunctionReleases(f,key);
-  if(i>=3&&isArticulatedJunction(f,key)){
-   const dof=key+'|'+i;
-   if(!released.has(dof))released.set(dof,extraDofs++);
-   return [[-(released.get(dof)+1),1]];
-  }
+  const key=post.id+'|'+m.id,free=f.junctions?.[key];
   if(!free?.length)return terms;
-  const frame=f.junctionFrames?.[key];
+  const frame=junctionFrame(f,key);
   const reference=frame==='post'?post:frame==='rail'?m:null;
   const axes=reference?localAxes(reference.post,Number(reference.rotation)||0):[[1,0,0],[0,1,0],[0,0,1]];
   const offset=i-i%3;
@@ -259,22 +262,32 @@ export function analyseFacade(f,basis,profiles,terms){
   }
   return terms;
  };
- const supportOn=(m,a)=>close(m.at,m.post?a.x:a.y)||(m.post&&(m.id==='left'&&close(a.x,0)||m.id==='right'&&close(a.x,f.width)))||(!m.post&&(m.id==='bottom'&&close(a.y,0)||m.id==='top'&&close(a.y,f.height)));
+ const supportOn=(m,a)=>close(m.at,m.post?a.x:a.y)||(m.post&&(m.id==='left'&&close(a.x,0)||m.id==='right'&&close(a.x,f.width)))||(!m.post&&(m.id==='bottom'||m.id==='top')&&close(a.y,m.y));
  const position=(m,a)=>m.post?a.y:a.x;
  const endpoints=(m,a)=>Math.abs(position(m,a))<tolerance?m.start:close(position(m,a),m.post?f.height:f.width)?m.end:position(m,a);
  const anchors=(f.supports??[]).map(a=>{
   const candidates=members.filter(m=>supportOn(m,a)&&endpoints(m,a)>=m.start-tolerance&&endpoints(m,a)<=m.end+tolerance);
   if(!candidates.length)throw Error('Attache hors axe de profilé · '+a.name);
   const post=candidates.find(m=>m.post),rail=candidates.find(m=>!m.post);
+  if(post&&(close(a.y,post.start)||close(a.y,post.end)||close(a.y,0)||close(a.y,f.height)))
+   return {...a,member:post,yModel:post.at,zModel:endpoints(post,a)};
   if(post&&rail&&intersects(post,rail))return {...a,yModel:post.at,zModel:rail.at,member:post};
   if(candidates.length!==1)throw Error('Position d’attache ambiguë · '+a.name);
   const [m]=candidates;
   return {...a,member:m,yModel:m.post?m.at:endpoints(m,a),zModel:m.post?endpoints(m,a):m.at};
  });
- for(const m of members){
-  const profile=profiles.find(p=>p.id===m.ref);
+ const explicitAnchors=anchors.slice();
+ for(const m of members.filter(member=>member.post)){
+  for(const [end,label] of [['start','Pied'],['end','Tête']]){
+   const blocked=m.endLocks?.[end];
+   const overridden=explicitAnchors.some(a=>close(a.yModel,m.at)&&close(a.zModel,m[end]));
+   if(blocked?.length&&!overridden)anchors.push({name:label+' · '+m.name,locks:blocked,member:m,yModel:m.at,zModel:m[end]});
+  }
+ }
+ for(const [i,m] of members.entries()){
+  const profile=memberProfiles[i];
   let props;
-  try{props=section(profileAtMemberLength(profile,(m.end-m.start)*1000),{torsion:memberNeedsTorsion(f,m,members)})}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
+  try{props=section(profile,{torsion})}catch(error){throw Error(m.name+' · '+(profile?.name??'Profilé à sélectionner')+' · '+error.message)}
   const loads=lines.filter(l=>l.member===m.id&&terms[l.id]);
   for(const l of loads.filter(l=>l.point))pointLoads.push({...l,member:m,node:m.post?node(m.at,l.start):node(l.start,m.at)});
   const points=[m.start,m.end,...members.filter(t=>intersects(m,t)).map(t=>t.at),...loads.flatMap(l=>[l.start,l.end])];
@@ -333,7 +346,7 @@ export function analyseFacade(f,basis,profiles,terms){
   if(dof>=base){
    const [key]=[...released].find(([,value])=>value===dof-base)??[''];
    const [post,rail,i]=key.split('|');
-   const frame=f.junctionFrames?.[post+'|'+rail];
+   const frame=junctionFrame(f,post+'|'+rail);
    const movement=frame==='post'||frame==='rail'?descriptions[i].toLowerCase()+' (local '+(frame==='post'?'du montant':'de la traverse')+')':descriptions[i];
    return movement+' à la jonction '+[post,rail].map(id=>members.find(m=>m.id===id)?.name??id).join(' / ');
   }
@@ -342,11 +355,68 @@ export function analyseFacade(f,basis,profiles,terms){
   const metres=v=>new Intl.NumberFormat('fr-CH',{maximumFractionDigits:4}).format(v);
   return descriptions[dof%6]+' au nœud Y = '+metres(y)+' m, Z = '+metres(z)+' m'+(names.length?' ('+names.join(' / ')+')':'');
  };
- // Unloaded rotations absent from the stiffness matrix have no effect on equilibrium.
- const rotation=i=>i<base?i%6>=3:[...released].some(([key,j])=>j===i-base&&Number(key.split('|').at(-1))>=3);
- const free=F.map((_,i)=>i).filter(i=>!restrained.has(i)&&
-  !(F[i]===0&&rotation(i)&&K[i].every(value=>value===0)));
- const u=solve(K,F,free,describe);
+ const releasedRotations=new Set([...released].filter(([key])=>Number(key.split('|').at(-1))>=3)
+  .map(([,index])=>base+index));
+ const freeSpins=new Set();
+ const memberNodes=new Map(members.map(member=>[member.id,new Set()]));
+ for(const piece of pieces)for(const n of piece.ends)memberNodes.get(piece.member).add(n);
+ function relativeSpin(rail,n,spin){
+  const directions=new Map();
+  for(const [axis,i] of [3,4,5].entries()){
+   const terms=pieces.find(piece=>piece.member===rail.id&&piece.ends.includes(n));
+   const at=terms.ends.indexOf(n)*6+i;
+   for(const [id,value] of terms.dofs[at].slice(1)){
+    if(!directions.has(id))directions.set(id,[0,0,0]);
+    directions.get(id)[axis]=value;
+   }
+  }
+  const remainder=spin.slice(),entries=[];
+  for(const [id,axis] of directions){
+   const value=dot(axis,spin);
+   if(Math.abs(value)>1e-12)entries.push([id,value]);
+   axis.forEach((component,j)=>{remainder[j]-=component*value;});
+  }
+  return Math.hypot(...remainder)<1e-10?entries:null;
+ }
+ const baseSpin=(n,spin)=>spin.flatMap((value,i)=>Math.abs(value)>1e-12?[[n*6+3+i,value]]:[]);
+ function useSpin(entries){
+  if(!entries?.length||entries.some(([i])=>restrained.has(i)||freeSpins.has(i)))return;
+  // Remove a numerical reference only for a torsional mode with no stiffness or load work.
+  if(K.some(row=>{
+   const terms=entries.map(([j,v])=>row[j]*v);
+   return Math.abs(terms.reduce((sum,v)=>sum+v,0))>1e-9*Math.max(1,terms.reduce((sum,v)=>sum+Math.abs(v),0));
+  }))return;
+  const work=entries.reduce((sum,[i,v])=>sum+F[i]*v,0);
+  if(Math.abs(work)>1e-10)return;
+  const datum=entries.reduce((best,item)=>Math.abs(item[1])>Math.abs(best[1])?item:best);
+  freeSpins.add(datum[0]);
+ }
+ for(const rail of members.filter(member=>!member.post)){
+  const spin=localAxes(false,Number(rail.rotation)||0)[0];
+  const rotations=[...memberNodes.get(rail.id)].map(n=>
+   members.some(post=>post.post&&memberNodes.get(post.id).has(n))?relativeSpin(rail,n,spin):baseSpin(n,spin));
+  if(torsion){
+   if(rotations.every(Boolean))useSpin(rotations.flat());
+  }else rotations.forEach(useSpin);
+ }
+ if(!torsion){
+  for(const post of members.filter(member=>member.post)){
+   const spin=localAxes(true,Number(post.rotation)||0)[0];
+   for(const n of memberNodes.get(post.id)){
+    const adjustments=members.filter(rail=>!rail.post&&memberNodes.get(rail.id).has(n))
+     .map(rail=>relativeSpin(rail,n,spin.map(value=>-value)));
+    if(adjustments.every(Boolean))useSpin([...baseSpin(n,spin),...adjustments.flat()]);
+   }
+  }
+ }
+ const free=F.map((_,i)=>i).filter(i=>!restrained.has(i)&&!freeSpins.has(i)&&
+  (torsion||F[i]!==0||!(i<base?i%6>=3:releasedRotations.has(i))||K[i].some(value=>value!==0)));
+ let u;
+ try{u=solve(K,F,free,describe);}
+ catch(error){
+  if(torsion)throw error;
+  throw Object.assign(new Error('Modèle sans torsion non résolu. '+error.message+' Renseigner J pour calculer avec la torsion.'),{code:error.code});
+ }
  const reactions=supports.map(a=>({...a,values:locks.map((_,i)=>a.blocked.includes(i)?dot(K[a.dofs[i]],u)-F[a.dofs[i]]:0)}));
  for(const p of pieces){
   const d=p.T.map(row=>dot(row,p.dofs.map(terms=>terms.reduce((sum,[i,weight])=>sum+weight*u[i],0))));
@@ -368,7 +438,7 @@ export function analyseFacade(f,basis,profiles,terms){
    return quadratic===0?NaN:-(b[i]-v-quadratic)/(2*quadratic);
   }).filter(t=>t>0&&t<1);
   p.globalEffortStations=[0,p.L,...roots.map(t=>t*p.L)];
-  p.globalEfforts=[a,b,...roots.map(t=>globalAt(t*p.L))];
+  p.globalEfforts=p.globalEffortStations.map(globalAt);
   p.globalEffortCurve=Array.from({length:17},(_,i)=>globalAt(p.L*i/16));
   p.displacements=Array.from({length:17},(_,i)=>{
    const t=i/16,h=[1-3*t*t+2*t**3,p.L*t*(1-t)**2,3*t*t-2*t**3,p.L*t*t*(t-1)];
@@ -379,5 +449,18 @@ export function analyseFacade(f,basis,profiles,terms){
    return [0,1,2].map(j=>dot(local,[p.T[0][j],p.T[1][j],p.T[2][j]]));
   });
  }
- return {nodes,pieces,reactions,members};
+ return {nodes,pieces,reactions,members,torsion,missingTorsion};
+}
+
+
+export function facadeStability(facade,profiles=[]){
+ try{
+  const basis=facadeLoads(facade,[]);
+  const result=analyseFacade(facade,basis,profiles,{});
+  return {state:'stable',message:result.torsion?
+   'Aucun mouvement libre détecté avec les profils, attaches et jonctions définis.' :
+   'Aucun mouvement libre détecté dans le même modèle sans torsion que le calcul statique.'};
+ }catch(error){
+  return {state:error.code==='FRAME_UNSTABLE'?'unstable':'pending',message:error.message};
+ }
 }
