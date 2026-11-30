@@ -255,7 +255,7 @@ function start(){
   const controls=new WeakMap();
   const selectable=fields+','+actionSelector;
   function selected(target){
-   if(!target?.closest||target.closest('#site-field-help-dialog,.site-help-inspect,#fieldHelpDialog'))return null;
+   if(!target?.closest||target.closest('#site-field-help-dialog,.site-help-inspect,#fieldHelpDialog,[data-no-field-help]'))return null;
    const help=target.closest('.site-field-help');
    if(help)return controls.get(help);
    return target.closest(selectable)??target.closest('label')?.control;
@@ -305,7 +305,7 @@ function start(){
    }
    for(const frame of doc.querySelectorAll('iframe'))watchFrame(frame);
    for(const control of doc.querySelectorAll(fields)){
-    if(control.closest('#site-field-help-dialog,#fieldHelpDialog,.site-field-help,[inert]')||control.ownerSVGElement)continue;
+    if(control.closest('#site-field-help-dialog,#fieldHelpDialog,.site-field-help,[inert],[data-no-field-help]')||control.ownerSVGElement)continue;
     const {label,name}=fieldLabel(control);
     if(label?.querySelector('.help-button[data-help]')||
        label?.closest('.field-heading')?.querySelector('.help-button[data-help]')||

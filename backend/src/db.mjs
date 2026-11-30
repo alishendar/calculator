@@ -16,6 +16,50 @@ const MIGRATIONS = [
      PRIMARY KEY (owner, tool, id)
    );
    CREATE INDEX projects_list ON projects (owner, tool, updated_at DESC);`,
+  // Espace de travail partagé (hub) : projets, membres, données des outils et réglages de chaque utilisateur.
+  // La base est la référence ; le navigateur n'en garde qu'une copie de travail (frontend/hub-sync.js).
+  `CREATE TABLE users (
+     email      TEXT PRIMARY KEY,
+     name       TEXT,
+     first_seen TEXT NOT NULL,
+     last_seen  TEXT NOT NULL
+   );
+   CREATE TABLE hub_projects (
+     id         TEXT    PRIMARY KEY,
+     owner      TEXT    NOT NULL,
+     data       TEXT    NOT NULL,          -- JSON : le projet tel que l'accueil le garde
+     revision   INTEGER NOT NULL DEFAULT 1,
+     created_at TEXT    NOT NULL,
+     updated_at TEXT    NOT NULL,
+     updated_by TEXT    NOT NULL
+   );
+   CREATE INDEX hub_projects_owner ON hub_projects (owner);
+   CREATE TABLE hub_members (
+     project_id TEXT NOT NULL REFERENCES hub_projects (id) ON DELETE CASCADE,
+     email      TEXT NOT NULL,
+     role       TEXT NOT NULL CHECK (role IN ('editor', 'reader')),
+     added_at   TEXT NOT NULL,
+     added_by   TEXT NOT NULL,
+     PRIMARY KEY (project_id, email)
+   );
+   CREATE INDEX hub_members_email ON hub_members (email);
+   CREATE TABLE project_entries (            -- données d'outil liées à un projet (clé du navigateur)
+     project_id TEXT    NOT NULL REFERENCES hub_projects (id) ON DELETE CASCADE,
+     key        TEXT    NOT NULL,
+     value      TEXT    NOT NULL,
+     revision   INTEGER NOT NULL DEFAULT 1,
+     updated_at TEXT    NOT NULL,
+     updated_by TEXT    NOT NULL,
+     PRIMARY KEY (project_id, key)
+   );
+   CREATE TABLE user_entries (               -- réglages et données personnelles (clé du navigateur)
+     email      TEXT    NOT NULL,
+     key        TEXT    NOT NULL,
+     value      TEXT    NOT NULL,
+     revision   INTEGER NOT NULL DEFAULT 1,
+     updated_at TEXT    NOT NULL,
+     PRIMARY KEY (email, key)
+   );`,
 ];
 
 export function openDatabase(file) {

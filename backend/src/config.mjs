@@ -7,7 +7,19 @@ const backendDir = path.resolve(here, '..');
 
 export function loadConfig(env = process.env) {
   const authMode = env.AUTH_MODE ?? 'dev';
-  if (!['dev', 'header'].includes(authMode)) throw Error(`AUTH_MODE invalide : « ${authMode} » (dev ou header).`);
+  if (!['dev', 'header', 'entra'].includes(authMode)) throw Error(`AUTH_MODE invalide : « ${authMode} » (dev, header ou entra).`);
+  const entra = {
+    tenantId: env.ENTRA_TENANT_ID ?? '',
+    clientId: env.ENTRA_CLIENT_ID ?? '',
+    clientSecret: env.ENTRA_CLIENT_SECRET ?? '',
+  };
+  const publicUrl = (env.PUBLIC_URL ?? '').replace(/\/+$/, '');
+  const sessionSecret = env.SESSION_SECRET ?? '';
+  if (authMode === 'entra') {
+    const missing = ['ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'ENTRA_CLIENT_SECRET', 'PUBLIC_URL'].filter(k => !env[k]);
+    if (missing.length) throw Error(`AUTH_MODE=entra : variable(s) manquante(s) ${missing.join(', ')}.`);
+    if (sessionSecret.length < 32) throw Error('AUTH_MODE=entra : SESSION_SECRET doit compter au moins 32 caractères (openssl rand -hex 32).');
+  }
   return {
     host: env.HOST ?? '127.0.0.1',
     port: Number(env.PORT ?? 3000),
@@ -16,12 +28,22 @@ export function loadConfig(env = process.env) {
     database: env.DATABASE_FILE === ':memory:' ? ':memory:' : path.resolve(backendDir, env.DATABASE_FILE ?? 'data/calculator.db'),
     // dev : utilisateur fixe (poste de développement).
     // header : identité transmise par le proxy d'authentification (SSO) dans l'en-tête AUTH_HEADER.
+    // entra : connexion Microsoft (ENTRA_*), session dans un cookie signé.
     authMode,
     authHeader: (env.AUTH_HEADER ?? 'x-remote-user').toLowerCase(),
     devUser: env.DEV_USER ?? 'dev@sottas.local',
     // Page de connexion du proxy SSO (mode header). {return_to} est remplacé par l'adresse de retour.
     loginUrl: env.LOGIN_URL ?? '',
     logLevel: env.LOG_LEVEL ?? 'info',
+    // entra : connexion Microsoft gérée par le serveur (inscription d'application « Web » avec secret).
+    entra,
+    publicUrl,
+    sessionSecret,
+    sessionHours: Number(env.SESSION_HOURS ?? 12),
+    // Projets de l'accueil, données des outils et réglages enregistrés dans la base.
+    // Actif par défaut avec une vraie identification ; en mode dev seulement avec HUB_SYNC=1
+    // (sinon tous les postes partageraient le même compte DEV_USER).
+    hubSync: env.HUB_SYNC ? env.HUB_SYNC === '1' : authMode !== 'dev',
     // Adresses publiques du site (séparées par des virgules) acceptées pour les écritures, quand le routeur
     // placé devant l'API ne transmet pas le nom du site (Host: 127.0.0.1:8080). Ex. https://calculator.sottas.ch
     publicOrigins: (env.PUBLIC_ORIGINS ?? '').split(',').map(v => v.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),

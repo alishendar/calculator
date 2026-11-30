@@ -8,6 +8,7 @@ import {chargesRoutes} from './routes/charges.mjs';
 import {facadeRoutes} from './routes/facade.mjs';
 import {normesRoutes} from './routes/normes.mjs';
 import {calcRoutes} from './routes/calc.mjs';
+import {hubRoutes} from './routes/hub.mjs';
 
 export async function buildApp(config) {
   const app = Fastify({
@@ -36,7 +37,8 @@ export async function buildApp(config) {
     db.prepare('SELECT 1').get();
     return {status: 'ok'};
   });
-  authRoutes(app, config);
+  authRoutes(app, config, db);
+  hubRoutes(app, config, db);
   chargesRoutes(app, config, db);
   facadeRoutes(app, config, db);
   normesRoutes(app, config);
