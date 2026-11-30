@@ -17,6 +17,8 @@
   const META = 'sottas-sync-meta';
   const HUB_STATE = '#hub';
   const CHECK_EVERY = 120_000;
+  const SEND_DELAY = 250;          // envoi presque immédiat ; regroupe les frappes rapprochées
+  const WARN_AFTER = 5_000;        // modification non enregistrée depuis 5 s : bandeau rouge
   const store = window.localStorage;
   const native = {
     get: Storage.prototype.getItem, set: Storage.prototype.setItem, remove: Storage.prototype.removeItem,
@@ -179,7 +181,7 @@
     else return;
     setStatus('pending');
     clearTimeout(timer);
-    timer = setTimeout(flush, 800);
+    timer = setTimeout(flush, SEND_DELAY);
   }
   Storage.prototype.setItem = function (key, value) { const r = native.set.call(this, key, value); if (this === store) touch(String(key)); return r; };
   Storage.prototype.removeItem = function (key) { const r = native.remove.call(this, key); if (this === store) touch(String(key)); return r; };
@@ -272,7 +274,7 @@
   function entryResult(sent, r) {
     if (sent.key === HUB_STATE) {
       if (r.ok) meta.hub = {rev: r.revision, h: sent.h};
-      else if (r.error === 'conflict') { meta.hub = {rev: r.current?.revision ?? 0, h: ''}; dirty.add(HUB); clearTimeout(timer); timer = setTimeout(flush, 800); }
+      else if (r.error === 'conflict') { meta.hub = {rev: r.current?.revision ?? 0, h: ''}; dirty.add(HUB); clearTimeout(timer); timer = setTimeout(flush, SEND_DELAY); }
       return;
     }
     if (r.ok && r.deleted) { delete meta.e[sent.key]; return; }
@@ -329,16 +331,22 @@
     const batch = collect();
     inflight = send(batch).then(ok => {
       inflight = null;
-      if (ok) { retry = 0; setStatus(dirty.size ? 'pending' : 'saved'); if (dirty.size) timer = setTimeout(flush, 800); }
-      else { retry = Math.min(retry + 1, 6); timer = setTimeout(flush, 5000 * 2 ** retry); }
+      if (ok) { retry = 0; setStatus(dirty.size ? 'pending' : 'saved'); if (dirty.size) timer = setTimeout(flush, SEND_DELAY); }
+      else { retry = Math.min(retry + 1, 4); timer = setTimeout(flush, 2000 * 2 ** retry); }
       return ok;
     });
     return inflight;
   }
   hub.flush = flush;
 
-  // En quittant : dernier envoi. Ce qui n'est pas parti reste dans le navigateur et sera envoyé à la prochaine ouverture.
-  window.addEventListener('pagehide', () => { if (dirty.size) flush(); });
+  // En quittant avec une modification pas encore enregistrée : le navigateur demande confirmation.
+  // (Elle n'est pas perdue : elle reste dans ce navigateur et part à la prochaine ouverture.)
+  window.addEventListener('beforeunload', event => {
+    if (!dirty.size && !inflight) return;
+    flush();
+    event.preventDefault();
+    event.returnValue = '';
+  });
 
   // Données modifiées ailleurs (collègue, autre poste) : on prévient, sans écraser la page ouverte.
   async function check() {
@@ -360,8 +368,20 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
   // ---------------------------------------------------------------- interface
+  let unsavedSince = 0, warnTimer = 0;
   function setStatus(status) {
     hub.status = status;
+    if (status === 'saved') {
+      unsavedSince = 0; clearTimeout(warnTimer);
+      const bar = document.getElementById('hub-banner');
+      if (bar?.dataset.kind === 'unsaved' || bar?.dataset.kind === 'session') bar.remove();
+    } else if (!unsavedSince) {
+      unsavedSince = Date.now();
+      clearTimeout(warnTimer);
+      warnTimer = setTimeout(() => {
+        if (hub.status !== 'saved') banner('unsaved', 'Attention : tes dernières modifications ne sont pas encore enregistrées sur le serveur (connexion au serveur interrompue). Nouvel essai automatique ; elles restent dans ce navigateur en attendant.');
+      }, WARN_AFTER);
+    }
     const chip = document.getElementById('hub-status');
     if (!chip) return;
     chip.dataset.state = status;
@@ -398,6 +418,7 @@
 #hub-banner{position:sticky;top:0;z-index:2000;display:flex;gap:12px;align-items:center;padding:8px 16px;background:#fff6dd;color:#4b360b;border-bottom:1px solid #e0c27a;font:14px/1.4 system-ui,sans-serif}
 #hub-banner span{flex:1}#hub-banner button{border:1px solid #9b7b2f;background:#fff;color:#4b360b;border-radius:4px;padding:3px 10px;cursor:pointer;font:inherit}
 #hub-banner .hub-close{border:0;background:none;font-size:18px;padding:0 4px}
+#hub-banner[data-kind=unsaved],#hub-banner[data-kind=session],#hub-banner[data-kind=offline]{background:#fbe5e3;color:#7a1f14;border-color:#e2a59c}
 .hub-account{display:flex;align-items:center;gap:8px;font:13px system-ui,sans-serif}
 #hub-status{border-radius:999px;padding:2px 8px;font-size:12px;background:#e6f2ec;color:#1d5b3a;white-space:nowrap}
 #hub-status[data-state=pending]{background:#eef2f6;color:#3b4a57}#hub-status[data-state=offline]{background:#fbe5e3;color:#8a2a1e}
@@ -529,7 +550,7 @@
     inflight = send(pending).then(ok => {
       inflight = null;
       setStatus(ok && !dirty.size ? 'saved' : hub.status);
-      if (!ok || dirty.size) timer = setTimeout(flush, ok ? 800 : 5000);
+      if (!ok || dirty.size) timer = setTimeout(flush, ok ? SEND_DELAY : 5000);
       return ok;
     });
   } else if (conflicts.length) saveConflicts();

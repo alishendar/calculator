@@ -100,9 +100,7 @@ function page(reply, status, message) {
 <body style="font:16px system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem"><h1>Connexion impossible</h1><p>${message}</p><p><a href="/auth/login">Réessayer</a></p></body>`);
 }
 
-export function authRoutes(app, config, db) {
-  const seen = db?.prepare(`INSERT INTO users (email, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
-    ON CONFLICT (email) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), users.name), last_seen = excluded.last_seen`);
+export function authRoutes(app, config, store) {
   const authority = `https://login.microsoftonline.com/${encodeURIComponent(config.entra?.tenantId ?? '')}`;
   const redirectUri = `${config.publicUrl}/auth/callback`;
   const doFetch = config.fetch ?? globalThis.fetch;
@@ -155,8 +153,8 @@ export function authRoutes(app, config, db) {
     const email = String(claims.preferred_username ?? claims.email ?? '').trim().toLowerCase();
     if (!EMAIL.test(email)) return page(reply, 401, 'Le compte Microsoft ne fournit pas d’adresse e-mail.');
     const name = String(claims.name ?? '').slice(0, 200);
-    const t = new Date().toISOString();
-    seen?.run(email, name, t, t);
+    // Personne enregistrée (ou complétée) avec son identifiant Entra : rattache un partage fait avant sa première connexion.
+    await store?.touchUser(email, name, String(claims.oid ?? ''), String(claims.tid ?? ''));
     setCookie(reply, config, LOGIN_COOKIE, '', 0);
     setCookie(reply, config, SESSION_COOKIE, sign(config.sessionSecret, {u: email, n: name, exp: Date.now() + config.sessionHours * 3_600_000}), config.sessionHours * 3600);
     return reply.redirect(safeReturn(pending.back));

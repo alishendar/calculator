@@ -28,7 +28,7 @@ try {
   const browser = await chromium.launch();
   const ctx = async user => { const c = await browser.newContext({extraHTTPHeaders: {'x-remote-user': user}}); return c; };
   const errors = [];
-  const watch = (page, who) => { page.on('pageerror', e => errors.push(who + ' : ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_FAILED')) errors.push(who + ' console : ' + m.text()); }); };
+  const watch = (page, who) => { page.on('dialog', d => d.accept()); page.on('pageerror', e => errors.push(who + ' : ' + e.message)); page.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_FAILED')) errors.push(who + ' console : ' + m.text()); }); };
 
   // 1. Alice a déjà des projets dans son navigateur : import à la première ouverture.
   const A = await ctx('alice@sottas.ch');
@@ -111,6 +111,8 @@ try {
   await b.route('**/api/hub/sync', r => r.abort());
   await b.evaluate(pid => localStorage.setItem('atelier-poutres-v2:' + pid + ':e1', '{"longueur":8}'), PID);
   await b.waitForFunction(() => window.sottasHub.status === 'offline', null, {timeout: 10000});
+  await b.waitForSelector('#hub-banner[data-kind=unsaved]', {timeout: 10000});
+  ok(true, 'bandeau rouge « pas encore enregistrées » après 5 s sans serveur');
   await b.unroute('**/api/hub/sync');
   await b.reload();
   await b.waitForFunction(() => window.sottasHub?.status === 'saved', null, {timeout: 15000});

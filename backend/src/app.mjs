@@ -9,6 +9,7 @@ import {facadeRoutes} from './routes/facade.mjs';
 import {normesRoutes} from './routes/normes.mjs';
 import {calcRoutes} from './routes/calc.mjs';
 import {hubRoutes} from './routes/hub.mjs';
+import {sqliteHubStore} from './hub-store/sqlite.mjs';
 
 export async function buildApp(config) {
   const app = Fastify({
@@ -17,6 +18,11 @@ export async function buildApp(config) {
   });
   const db = openDatabase(config.database);
   app.addHook('onClose', async () => db.close());
+  // Espace de travail : SQL Server si DATABASE_URL, sinon SQLite.
+  const store = config.databaseUrl
+    ? await (await import('./hub-store/mssql.mjs')).mssqlHubStore(config.databaseUrl, app.log)
+    : sqliteHubStore(db);
+  app.addHook('onClose', async () => store.close());
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -35,10 +41,11 @@ export async function buildApp(config) {
 
   app.get('/api/health', async () => {
     db.prepare('SELECT 1').get();
-    return {status: 'ok'};
+    await store.ping?.();
+    return {status: 'ok', storage: store.kind};
   });
-  authRoutes(app, config, db);
-  hubRoutes(app, config, db);
+  authRoutes(app, config, store);
+  hubRoutes(app, config, store);
   chargesRoutes(app, config, db);
   facadeRoutes(app, config, db);
   normesRoutes(app, config);

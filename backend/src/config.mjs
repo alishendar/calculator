@@ -26,6 +26,9 @@ export function loadConfig(env = process.env) {
     frontendDir: path.resolve(backendDir, env.FRONTEND_DIR ?? '../frontend'),
     // Fichier SQLite ; « :memory: » pour les tests.
     database: env.DATABASE_FILE === ':memory:' ? ':memory:' : path.resolve(backendDir, env.DATABASE_FILE ?? 'data/calculator.db'),
+    // SQL Server (base Calculator) pour l'espace de travail : mssql://utilisateur:motdepasse@serveur/Calculator?instanceName=…
+    // Vide = SQLite (DATABASE_FILE), pour le développement et les tests.
+    databaseUrl: env.DATABASE_URL ?? '',
     // dev : utilisateur fixe (poste de développement).
     // header : identité transmise par le proxy d'authentification (SSO) dans l'en-tête AUTH_HEADER.
     // entra : connexion Microsoft (ENTRA_*), session dans un cookie signé.
