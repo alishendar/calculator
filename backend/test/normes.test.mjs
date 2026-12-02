@@ -14,7 +14,7 @@ before(async () => {
       if (req.method === 'GET' && req.url === '/v1/models') {
         res.writeHead(200, {'content-type': 'application/json'});
         return res.end(JSON.stringify({data: [{id: 'ares.NORMES', name: 'Arès Normes'}, {id: 'ares.p12000', name: '12000 - École de Bulle'},
-          {id: 'ares.p13000', name: '13000 Halle'}]}));
+          {id: 'ares.p13000', name: '13000 Halle'}, {id: 'pipelineGLPI-IT', name: 'pipelineGLPI-IT'}]}));
       }
       received = {auth: req.headers.authorization, url: req.url, body: JSON.parse(body)};
       res.writeHead(200, {'content-type': 'text/event-stream'});

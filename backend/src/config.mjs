@@ -93,6 +93,8 @@ export function loadConfig(env = process.env) {
     aresPipelinesUrl: env.ARES_PIPELINES_URL ?? '',
     aresPipelinesKey: env.ARES_PIPELINES_KEY ?? '',
     aresModel: env.ARES_NORMES_MODEL ?? 'ares.NORMES',
+    // Modèles d'Arès à ne pas proposer dans le site (identifiants ou noms, séparés par des virgules ; * = n'importe quels caractères).
+    aresHiddenModels: (env.ARES_HIDDEN_MODELS ?? 'pipelineGLPI-IT').split(',').map(v => v.trim()).filter(Boolean),
     // E-mails ou domaines (« @sottas.ch ») autorisés, séparés par des virgules ; vide = tout utilisateur identifié.
     normesUsers: (env.NORMES_USERS ?? '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean),
     // Questions par utilisateur et par 10 minutes (appels payants).

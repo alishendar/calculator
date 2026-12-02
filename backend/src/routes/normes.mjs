@@ -72,7 +72,10 @@ export function normesRoutes(app, config) {
         headers: {authorization: 'Bearer ' + config.aresPipelinesKey}, signal: AbortSignal.timeout(10_000)});
       if (!r.ok) throw Error(String(r.status));
       const body = await r.json();
-      const list = (body.data ?? body.models ?? []).map(m => ({id: String(m.id ?? ''), name: String(m.name ?? m.id ?? '')})).filter(m => m.id);
+      // Modèles masqués (ex. pipelineGLPI-IT : assistant informatique, sans rapport avec les projets).
+      const hidden = config.aresHiddenModels.map(p => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i'));
+      const list = (body.data ?? body.models ?? []).map(m => ({id: String(m.id ?? ''), name: String(m.name ?? m.id ?? '')}))
+        .filter(m => m.id && !hidden.some(re => re.test(m.id) || re.test(m.name)));
       models = list.some(m => m.id === config.aresModel) ? list : [...fallback, ...list];
       modelsAt = Date.now();
     } catch (e) {
