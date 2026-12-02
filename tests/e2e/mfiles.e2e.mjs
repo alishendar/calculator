@@ -21,10 +21,14 @@ const fake = http.createServer((req, res) => {
     if (p === '/REST/server/authenticationtokens.aspx') return send({Value: 'tok'});
     if (p === '/REST/structure/objecttypes.aspx') return send([{ID: 0, Name: 'Document'}, {ID: 130, Name: 'Projet', NamePlural: 'Projets'}]);
     if (p === '/REST/structure/properties.aspx') return send([{ID: 1162, Name: '>Affaire', DataType: 9}, {ID: 1500, Name: '>Projets', DataType: 10},
-      {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10}, {ID: 2003, Name: '>Techniciens/Dessinateurs', DataType: 10}]);
+      {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10, ValueList: 140}, {ID: 2003, Name: '>Techniciens/Dessinateurs', DataType: 10, ValueList: 140}]);
+    if (p === '/REST/valuelists/140/items.aspx') return send({Items: [{ID: 3, Name: 'Shendar Ali (SAL)'}]});
+    if (p === '/REST/objects.aspx' && new URL(req.url, 'http://x').searchParams.get('p2001') === '3')
+      return send({Items: [{Title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', DisplayID: '11397-2', ObjVer: {ID: 55}}, {Title: '12040-1 - Halle Romont (CH - )', DisplayID: '12040-1', ObjVer: {ID: 61}}]});
+    if (p === '/REST/objects.aspx' && !new URL(req.url, 'http://x').searchParams.get('q')) return send({Items: []});
     if (p === '/REST/objects.aspx') return send({Items: [{Title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', DisplayID: '11397-2', ObjVer: {ID: 55, Type: 130}}]});
-    if (p === '/REST/objects/130/55/latest/properties.aspx') return send([
-      {PropertyDef: 0, TypedValue: {DisplayValue: '11397-2 - RBW Bâtiment F - Bulle (FA - )'}},
+    if (/^\/REST\/objects\/130\/(55|61)\/latest\/properties\.aspx$/.test(p)) return send([
+      {PropertyDef: 0, TypedValue: {DisplayValue: p.includes('/61/') ? '12040-1 - Halle Romont (CH - )' : '11397-2 - RBW Bâtiment F - Bulle (FA - )'}},
       {PropertyDef: 1162, TypedValue: {Lookup: {Item: 11397, DisplayValue: '11397 - RBW Bâtiment F - Bulle'}}},
       {PropertyDef: 2001, TypedValue: {Lookups: [{Item: 7, DisplayValue: 'Ostwald Andreas (AOS)'}, {Item: 8, DisplayValue: 'Longchamp Patrick (PLO)'}]}},
       {PropertyDef: 2003, TypedValue: {Lookups: [{Item: 9, DisplayValue: 'Spicher Baptiste (BSP)'}]}}]);
@@ -80,6 +84,19 @@ try {
   await page.waitForSelector('#hub-mfiles-save h2:has-text("Enregistré dans M-Files")', {timeout: 10000});
   const props = Object.fromEntries(created[0].PropertyValues.map(v => [v.PropertyDef, v.TypedValue]));
   ok(props[100].Lookup.Item === 12 && props[1162].Lookup.Item === 11397 && props[1500].Lookups[0].Item === 55, 'document créé dans M-Files : classe, affaire, projet');
+  // Nouveau projet depuis « mes projets M-Files ».
+  await page.click('#hub-mfiles-save [data-close]');
+  await page.goto(BASE + '/#accueil');
+  await page.click('button[data-new]');
+  await page.waitForSelector('#hub-mfiles-pick li button', {timeout: 10000});
+  const offers = await page.locator('#hub-mfiles-pick li button').allInnerTexts();
+  ok(offers.length === 2 && /12040-1/.test(offers.join()) && /Chef/.test(offers.join()), 'mes projets M-Files proposés : ' + offers.map(o => o.split('\n')[0]).join(' | '));
+  await page.click('#hub-mfiles-pick li button:has-text("12040-1")');
+  ok(await page.inputValue('#edit-form input[name=number]') === '12040-1' && await page.inputValue('#edit-form input[name=name]') === 'Halle Romont (CH - )', 'nom et numéro remplis');
+  await page.screenshot({path: path.join(dir, 'nouveau.png')});
+  await page.click('#edit-form button.primary, #edit-form [type=submit]');
+  await page.waitForSelector('#hub-mfiles .hub-team', {timeout: 15000});
+  ok(/Halle Romont/.test(await page.locator('#hub-mfiles').innerText()), 'projet créé et lié à M-Files : ' + (await page.locator('#hub-mfiles b').first().innerText()));
   ok(!errors.length, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.join(' | ') : ''));
   console.log('Captures : ' + dir);
 } catch (e) {

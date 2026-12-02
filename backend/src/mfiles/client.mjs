@@ -15,6 +15,13 @@ export const TEAM_ROLES = [
   ['directeurs', 'Directeur BT', n => /directeur\s*bt/i.test(n)],
 ];
 const clean = name => String(name ?? '').replace(/^>\s*/, '').trim();
+const nameKeyLoose = text => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  .replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(Boolean).sort().join(' ');
+/** « 11397-2 - RBW Bâtiment F - Bulle (FA - ) » → {number: '11397-2', name: 'RBW Bâtiment F - Bulle (FA - )'}. */
+export function splitTitle(title) {
+  const m = String(title ?? '').match(/^\s*([\w.\-\/]+)\s+-\s+(.*)$/);
+  return m ? {number: m[1], name: m[2].trim()} : {number: '', name: String(title ?? '').trim()};
+}
 
 /** « Spicher Baptiste (BSP) » → {name: 'Spicher Baptiste', initials: 'BSP'}. */
 export function parsePerson(display) {
@@ -71,7 +78,12 @@ export function createMFiles(config, log = console) {
       const id = m.teamProps?.[key] || byName(test).find(p => p.DataType === 10 || p.DataType === 9)?.ID;
       return [key, id ? {id, label} : null];
     }));
+    // Toutes les propriétés « équipe » du coffre (y compris les homonymes) et la liste des collaborateurs qu'elles utilisent.
+    const teamPropIds = props.filter(p => (p.DataType === 10 || p.DataType === 9) && TEAM_ROLES.some(([, , test]) => test(clean(p.Name)))).map(p => p.ID);
+    const lists = props.filter(p => teamPropIds.includes(p.ID) && p.ValueList).map(p => p.ValueList);
+    const peopleList = m.peopleList || lists.sort((a, b) => lists.filter(x => x === b).length - lists.filter(x => x === a).length)[0] || 0;
     structure = {
+      teamPropIds, peopleList,
       propNames: new Map(props.map(p => [p.ID, clean(p.Name)])),
       projectType,
       affaireProp: m.affaireProp || 1162,
@@ -94,6 +106,36 @@ export function createMFiles(config, log = console) {
       if (!s.projectType) throw Error('Type d’objet « Projets » introuvable : régler MFILES_PROJECT_TYPE.');
       const r = await call('GET', `/REST/objects.aspx?q=${encodeURIComponent(q)}&o=${s.projectType}&limit=25`);
       return (r?.Items ?? []).map(o => ({id: o.ObjVer?.ID ?? o.ObjVer?.Id, type: s.projectType, title: o.Title, displayId: o.DisplayID ?? ''}));
+    },
+    /** Fiche « collaborateur » M-Files d'une personne, retrouvée par son nom (« Ali Shendar » = « Shendar Ali (SAL) »). */
+    async personItem(fullName) {
+      const s = await loadStructure();
+      const key = nameKeyLoose(fullName);
+      if (!s.peopleList || !key) return null;
+      for (const word of String(fullName).split(/\s+/).filter(w => w.length > 1)) {
+        const r = await call('GET', `/REST/valuelists/${s.peopleList}/items.aspx?filter=${encodeURIComponent(word)}`);
+        const items = (Array.isArray(r) ? r : r?.Items ?? []).filter(i => !i.Deleted && !i.IsDeleted);
+        const found = items.filter(i => nameKeyLoose(parsePerson(i.Name).name) === key);
+        if (found.length === 1) return {item: found[0].ID, ...parsePerson(found[0].Name)};
+      }
+      return null;
+    },
+    /** Projets M-Files où cette personne fait partie de l'équipe (chef de projet, technicien, responsable…). */
+    async projectsOf(item) {
+      const s = await loadStructure();
+      const out = new Map();
+      for (const pd of s.teamPropIds) {
+        let r;
+        try { r = await call('GET', `/REST/objects.aspx?o=${s.projectType}&p${pd}=${item}&limit=200`); } catch { continue; }
+        for (const o of r?.Items ?? []) {
+          const id = o.ObjVer?.ID ?? o.ObjVer?.Id;
+          const role = TEAM_ROLES.find(([, , test]) => test(s.propNames.get(pd) ?? ''))?.[1] ?? '';
+          const entry = out.get(id) ?? {id, title: o.Title, displayId: o.DisplayID ?? '', roles: []};
+          if (role && !entry.roles.includes(role)) entry.roles.push(role);
+          out.set(id, entry);
+        }
+      }
+      return [...out.values()].sort((a, b) => String(b.title).localeCompare(String(a.title), 'fr', {numeric: true}));
     },
     /** Équipe projet et affaire d'un projet M-Files. */
     async project(id) {

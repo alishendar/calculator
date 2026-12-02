@@ -28,8 +28,12 @@ before(async () => {
       const p = url.pathname;
       if (p === '/REST/structure/objecttypes.aspx') return send([{ID: 0, Name: 'Document', NamePlural: 'Documents'}, {ID: 101, Name: 'Affaire', NamePlural: 'Affaires'}, {ID: 130, Name: 'Projet', NamePlural: 'Projets'}]);
       if (p === '/REST/structure/properties.aspx') return send([{ID: 0, Name: 'Nom ou titre', DataType: 1}, {ID: 1162, Name: '>Affaire', DataType: 9}, {ID: 1500, Name: '>Projets', DataType: 10},
-        {ID: 1766, Name: 'Chef(fe)s de projet', DataType: 10}, {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10}, {ID: 2002, Name: '>Assistants chef(fe)s de projet', DataType: 10},
-        {ID: 2003, Name: '>Techniciens/Dessinateurs', DataType: 10}, {ID: 2004, Name: '>Responsable BT', DataType: 10}]);
+        {ID: 1766, Name: 'Chef(fe)s de projet', DataType: 10, ValueList: 140}, {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10, ValueList: 140}, {ID: 2002, Name: '>Assistants chef(fe)s de projet', DataType: 10},
+        {ID: 2003, Name: '>Techniciens/Dessinateurs', DataType: 10, ValueList: 140}, {ID: 2004, Name: '>Responsable BT', DataType: 10}]);
+      if (p === '/REST/valuelists/140/items.aspx') return send({Items: [{ID: 9, Name: 'Spicher Baptiste (BSP)'}, {ID: 10, Name: 'Spicher Anne (ASP)'}]
+        .filter(i => i.Name.toLowerCase().includes(url.searchParams.get('filter').toLowerCase()))});
+      if (p === '/REST/objects.aspx' && url.searchParams.get('p2003') === '9') return send({Items: [{Title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', DisplayID: '11397-2', ObjVer: {ID: 55}}]});
+      if (p === '/REST/objects.aspx' && url.searchParams.get('o') === '130' && !url.searchParams.get('q')) return send({Items: []});
       if (p === '/REST/objects.aspx') return send({Items: url.searchParams.get('q') === '11397' && url.searchParams.get('o') === '130'
         ? [{Title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', DisplayID: '11397-2', ObjVer: {ID: 55, Type: 130, Version: 3}}] : []});
       if (p === '/REST/objects/130/55/latest/properties.aspx') return send([
@@ -81,7 +85,15 @@ test('lien, équipe, initiales, dépôt de rapport et chefs de projet prévenus'
   await req('PUT', `/api/hub/projects/${PID}/members`, {email: EVE, role: 'reader'}, as(SHENDAR));
 
   const found = (await req('GET', '/api/mfiles/projects?q=11397', undefined, as(SHENDAR))).json().projects;
-  assert.deepEqual(found, [{id: 55, type: 130, title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', displayId: '11397-2'}]);
+  assert.deepEqual(found, [{id: 55, type: 130, title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', displayId: '11397-2', number: '11397-2', name: 'RBW Bâtiment F - Bulle (FA - )'}]);
+  // Projets M-Files de Baptiste (fiche « Spicher Baptiste (BSP) », technicien du projet 55).
+  const mine = (await req('GET', '/api/mfiles/my-projects', undefined, as(BAPTISTE))).json();
+  assert.deepEqual(mine.person, {name: 'Spicher Baptiste', initials: 'BSP'});
+  assert.deepEqual(mine.projects.map(p => [p.id, p.number, p.roles.join()]), [[55, '11397-2', 'Techniciens / dessinateurs']]);
+  assert.equal((await req('GET', '/api/mfiles/my-projects', undefined, as(EVE))).json().reason, 'person_not_found');
+  // Sans nom enregistré : déduit de l'adresse (prenom.nom@…).
+  assert.equal((await req('GET', '/api/mfiles/my-projects', undefined, as('baptiste.spicher.bis@sottas.ch'))).json().reason, 'person_not_found');
+  assert.deepEqual((await req('GET', '/api/mfiles/my-projects', undefined, as('spicher.baptiste@sottas.ch'))).json().person, {name: 'Spicher Baptiste', initials: 'BSP'});
   assert.equal((await req('PUT', '/api/mfiles/link', {projectId: PID, mfilesId: 55}, as(EVE))).statusCode, 403);
   const linked = (await req('PUT', '/api/mfiles/link', {projectId: PID, mfilesId: 55}, as(SHENDAR))).json();
   assert.deepEqual(linked.link.affaire, {id: 11397, title: '11397 - RBW Bâtiment F - Bulle'});

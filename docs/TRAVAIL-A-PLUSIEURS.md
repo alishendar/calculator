@@ -66,6 +66,7 @@ La fenêtre Arès (bulle et page Normes) propose la liste des modèles publiés 
 
 Repris de la bibliothèque .NET « Sottas.MFiles.ExternalLogic » (OutSystems) : `backend/src/mfiles/client.mjs`.
 
+- **Nouveau projet** : la fenêtre propose « mes projets M-Files » (ceux où la personne connectée est dans l'équipe : fiche collaborateur trouvée par son nom) et une recherche ; un choix remplit le nom et le numéro et lie le projet créé. Un projet absent de M-Files se saisit comme avant.
 - **Lien du projet** (fiche du projet → « Projet M-Files ») : recherche par numéro ou nom dans le type d'objet « Projets », puis équipe affichée (directeur, responsables, chefs de projet, assistants, techniciens), avec les initiales. Le lien est une donnée du projet (`sottas-mfiles:<projet>`), partagée avec les membres.
 - **Initiales** : dans un projet lié, « BSP » dans le champ Responsable est reconnu (équipe M-Files → nom → compte du site).
 - **Enregistrer dans M-Files** (bouton des rapports) : imprimer en PDF, choisir le fichier, la classe ; le document est créé avec >Affaire (1162), >Projets, Date (1236), Classe (100). Même rapport enregistré à nouveau = nouvelle version du même document (extraction, remplacement du fichier, archivage).

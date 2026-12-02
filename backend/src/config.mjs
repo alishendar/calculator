@@ -79,6 +79,7 @@ export function loadConfig(env = process.env) {
       projectProp: Number(env.MFILES_PD_PROJECT) || 0,
       dateProp: Number(env.MFILES_PD_DATE) || 1236,
       defaultClass: Number(env.MFILES_DEFAULT_CLASS) || 67,
+      peopleList: Number(env.MFILES_PEOPLE_LIST) || 0,
       teamProps: {chefs: Number(env.MFILES_PD_CHEFS) || 0, assistants: Number(env.MFILES_PD_ASSISTANTS) || 0,
         techniciens: Number(env.MFILES_PD_TECHNICIENS) || 0, responsablesBT: Number(env.MFILES_PD_RESPONSABLES_BT) || 0,
         vente: Number(env.MFILES_PD_VENTE) || 0, directeurs: Number(env.MFILES_PD_DIRECTEUR) || 0},

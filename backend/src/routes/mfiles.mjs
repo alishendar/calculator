@@ -3,6 +3,7 @@
 //  - enregistrer un rapport PDF dans M-Files (nouvelle version s'il y est déjà) ; les chefs de projet sont prévenus.
 import {sameOrigin, userOf} from '../auth.mjs';
 import {resolvePerson} from '../collab/people.mjs';
+import {splitTitle} from '../mfiles/client.mjs';
 
 const PDF = Buffer.from('%PDF');
 
@@ -30,7 +31,26 @@ export function mfilesRoutes(app, config, {store, mfiles, service, notifier}) {
     if (!await access(request, reply)) return;
     const q = String(request.query.q ?? '').trim().slice(0, 80);
     if (q.length < 2) return {projects: []};
-    try { return {projects: await mfiles.searchProjects(q)}; } catch (e) { return failed(reply, request, e); }
+    try { return {projects: (await mfiles.searchProjects(q)).map(p => ({...p, ...splitTitle(p.title)}))}; } catch (e) { return failed(reply, request, e); }
+  });
+
+  // Projets M-Files où la personne connectée fait partie de l'équipe (proposés à la création d'un projet).
+  const mine = new Map();
+  app.get('/api/mfiles/my-projects', async (request, reply) => {
+    const a = await access(request, reply);
+    if (!a) return;
+    const cached = mine.get(a.user);
+    if (cached && Date.now() - cached.at < 300_000) return cached.value;
+    try {
+      // Nom affiché (connexion Microsoft), sinon déduit de l'adresse : prenom.nom@… → « prenom nom ».
+      const name = (await store.userName(a.user)) || a.user.split('@')[0].replace(/[._-]+/g, ' ').trim();
+      const person = name ? await mfiles.personItem(name) : null;
+      const value = person
+        ? {person: {name: person.name, initials: person.initials}, projects: (await mfiles.projectsOf(person.item)).map(p => ({...p, ...splitTitle(p.title)}))}
+        : {person: null, projects: [], reason: name ? 'person_not_found' : 'no_name'};
+      mine.set(a.user, {at: Date.now(), value});
+      return value;
+    } catch (e) { return failed(reply, request, e); }
   });
 
   app.get('/api/mfiles/link', async (request, reply) => {

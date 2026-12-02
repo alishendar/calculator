@@ -1,5 +1,5 @@
 // Vérifie la connexion M-Files et montre ce que le site va utiliser (aucune écriture dans M-Files).
-// Usage : node scripts/mfiles-decouvrir.mjs [numéro de projet, ex. 11397] [--tout : toutes les propriétés du projet]
+// Usage : node scripts/mfiles-decouvrir.mjs [numéro de projet, ex. 11397] [--tout : toutes les propriétés du projet] [--moi="Prénom Nom" : projets de cette personne]
 // Réglages lus dans le .env (MFILES_URL, MFILES_VAULT_GUID, MFILES_USER, MFILES_PASSWORD, MFILES_PD_*…).
 import fs from 'node:fs';
 import {loadConfig} from '../src/config.mjs';
@@ -16,6 +16,13 @@ try {
   console.log(`Type d'objet « Projets » : ${s.projectType || 'INTROUVABLE → régler MFILES_PROJECT_TYPE'}`);
   console.log(`Propriété >Affaire : ${s.affaireProp} · >Projets (sur les documents) : ${s.projectProp || 'introuvable → MFILES_PD_PROJECT'} · classe par défaut : ${s.defaultClass}`);
   for (const [key, label] of TEAM_ROLES) console.log(`  ${label.padEnd(36)} : ${s.team[key]?.id ?? 'introuvable'}`);
+  console.log(`Liste des collaborateurs : ${s.peopleList || 'introuvable → MFILES_PEOPLE_LIST'} · propriétés d'équipe : ${s.teamPropIds.join(', ')}`);
+  const moi = process.argv.find(a => a.startsWith('--moi='));
+  if (moi) {
+    const who = await mf.personItem(moi.slice(6));
+    console.log(`Collaborateur « ${moi.slice(6)} » : ${who ? who.item + ' · ' + who.name + ' (' + who.initials + ')' : 'introuvable'}`);
+    if (who) for (const p of (await mf.projectsOf(who.item)).slice(0, 15)) console.log(`  ${p.id} · ${p.title} · ${p.roles.join(', ')}`);
+  }
   const classes = await mf.classes();
   console.log(`Classes de documents : ${classes.length} (ex. ${classes.slice(0, 5).map(c => c.id + ' ' + c.name).join(' · ')})`);
   const q = process.argv.slice(2).find(a => !a.startsWith('--'));

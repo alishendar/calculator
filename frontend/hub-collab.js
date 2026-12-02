@@ -217,9 +217,16 @@
   const teamHtml = team => Object.values(team ?? {}).filter(g => g.people.length).map(g =>
     `<div><dt>${esc(g.label)}</dt><dd>${g.people.map(p => esc(p.name) + (p.initials ? ` <small>(${esc(p.initials)})</small>` : '')).join(', ')}</dd></div>`).join('');
 
+  let mountingPanel = false;
   async function mountMFilesPanel() {
+    if (mountingPanel) return;
+    mountingPanel = true;
+    try { await mountPanelOnce(); } finally { mountingPanel = false; }
+  }
+  async function mountPanelOnce() {
+    if (!await mfilesOn()) return;
     const form = document.getElementById('project-form');
-    if (!form || form.parentNode.querySelector('#hub-mfiles') || !await mfilesOn()) return;
+    if (!form || document.getElementById('hub-mfiles')) return;
     const id = activeId();
     if (!id) return;
     const box = document.createElement('section');
@@ -259,6 +266,67 @@
     try { show(await jsonOf(await fetch('/api/mfiles/link?projectId=' + encodeURIComponent(id), {credentials: 'same-origin'}))); }
     catch (e) { show(null); box.querySelector('.hub-error').textContent = 'M-Files : ' + e.message; }
   }
+
+  // Fenêtre « Nouveau projet » : mes projets M-Files (où je suis dans l'équipe) ou recherche ; un choix remplit
+  // le nom et le numéro, et le projet créé est lié à M-Files. Un projet absent de M-Files se saisit comme avant.
+  let pendingLink = null;
+  async function mountNewProjectPicker() {
+    const form = document.getElementById('edit-form');
+    if (!form || document.getElementById('editor-title')?.textContent !== 'Nouveau projet' || form.querySelector('#hub-mfiles-pick') || !await mfilesOn()) return;
+    pendingLink = null;
+    const box = document.createElement('section');
+    box.id = 'hub-mfiles-pick';
+    box.dataset.noFieldHelp = '';
+    box.innerHTML = '<p class="hub-pick-title"><b>Depuis M-Files</b> <span class="muted">— ou saisis un nouveau projet ci-dessous</span></p>'
+      + '<input type="search" placeholder="Rechercher un projet M-Files (numéro ou nom)" autocomplete="off"><ul><li class="muted">Chargement de tes projets…</li></ul>';
+    form.querySelector('.form-grid')?.before(box);
+    const list = box.querySelector('ul'), input = box.querySelector('input');
+    let mine = [];
+    const render = (projects, empty) => {
+      list.innerHTML = projects.length ? projects.slice(0, 30).map((p, i) => `<li><button type="button" data-i="${i}"><b>${esc(p.number || p.displayId)}</b> ${esc(p.name)}`
+        + (p.roles?.length ? ` <small>${esc(p.roles.join(', '))}</small>` : '') + '</button></li>').join('') : `<li class="muted">${empty}</li>`;
+      list.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => {
+        const p = projects[Number(b.dataset.i)];
+        for (const [field, value] of [['name', p.name], ['number', p.number || p.displayId]]) {
+          const el = form.elements.namedItem(field);
+          if (el) { el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); }
+        }
+        pendingLink = {mfilesId: p.id, number: p.number || p.displayId, title: p.title};
+        list.querySelectorAll('button').forEach(x => x.classList.toggle('selected', x === b));
+      }));
+    };
+    try {
+      const r = await jsonOf(await fetch('/api/mfiles/my-projects', {credentials: 'same-origin'}));
+      mine = r.projects;
+      render(mine, r.person ? 'Aucun projet M-Files où tu fais partie de l’équipe.' : 'Ta fiche collaborateur M-Files n’a pas été trouvée : utilise la recherche.');
+    } catch { render([], 'M-Files indisponible : saisis le projet ci-dessous.'); }
+    let timer;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        if (q.length < 2) { render(mine, 'Aucun projet.'); return; }
+        try { render((await jsonOf(await fetch('/api/mfiles/projects?q=' + encodeURIComponent(q), {credentials: 'same-origin'}))).projects, 'Aucun projet trouvé.'); }
+        catch { render([], 'Recherche M-Files indisponible.'); }
+      }, 300);
+    });
+  }
+  // Projet créé (enregistrement de l'accueil) : lien M-Files choisi dans la fenêtre « Nouveau projet ».
+  window.addEventListener('sottas-tasks-changed', async () => {
+    if (!pendingLink) return;
+    const state = parse(localStorage.getItem('sottas-statique-v1'), {});
+    const project = state.projects?.find(p => p.id === state.active);
+    if (!project || String(project.number ?? '') !== String(pendingLink.number)) return;
+    const link = pendingLink;
+    pendingLink = null;
+    try {
+      await hub.flush?.(); // le projet doit exister sur le serveur
+      await jsonOf(await fetch('/api/mfiles/link', {method: 'PUT', credentials: 'same-origin', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({projectId: project.id, mfilesId: link.mfilesId})}));
+      document.getElementById('hub-mfiles')?.remove();
+      mountMFilesPanel();
+    } catch { /* le lien peut être fait ensuite dans la fiche du projet */ }
+  });
 
   /** Appelé par le bouton « Enregistrer dans M-Files » des rapports (frontend/report-workflow.mjs). */
   window.sottasMFilesSave = async ({title = '', key = ''} = {}) => {
@@ -344,6 +412,11 @@
 #hub-mfiles-save{width:min(560px,calc(100vw - 24px));border:1px solid #cad3d8;border-radius:8px;padding:20px;font:14px/1.45 system-ui,sans-serif}
 #hub-mfiles-save h2{margin:0 0 10px;font-size:18px}#hub-mfiles-save label{display:grid;gap:4px;margin:0 0 10px;font-weight:600}
 #hub-mfiles-save .hub-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}.hub-steps{padding-left:20px}
+#hub-mfiles-pick{border:1px solid #cad3d8;border-radius:8px;padding:10px 12px;margin:6px 0 14px;background:#f6f9fa}
+#hub-mfiles-pick input{width:100%}#hub-mfiles-pick ul{list-style:none;margin:8px 0 0;padding:0;max-height:220px;overflow:auto}
+#hub-mfiles-pick li button{display:block;width:100%;text-align:left;margin:2px 0;padding:6px 8px;font-weight:400}
+#hub-mfiles-pick li button.selected{outline:2px solid #16687b;background:#e6f0f2}#hub-mfiles-pick small{color:#4a5960;display:block}
+#hub-mfiles-pick .hub-pick-title{margin:0 0 6px}
 @media(max-width:700px){#hub-mfiles .hub-team div{grid-template-columns:1fr;gap:0}}`;
   document.head.append(style);
 
@@ -356,6 +429,8 @@
     // Fiche du projet : panneau M-Files (la page est redessinée à chaque navigation).
     new MutationObserver(() => { if (document.getElementById('project-form') && !document.getElementById('hub-mfiles')) mountMFilesPanel(); })
       .observe(document.getElementById('main') ?? document.body, {childList: true, subtree: true});
+    const editor = document.getElementById('editor');
+    if (editor) new MutationObserver(() => mountNewProjectPicker()).observe(editor, {childList: true, subtree: true, attributes: true, attributeFilter: ['open']});
     mountMFilesPanel();
     document.getElementById('project')?.addEventListener('change', () => setTimeout(loadPeople, 50));
     window.addEventListener('hashchange', () => setTimeout(() => { loadPeople(); for (const d of documents()) watch(d); }, 300));
