@@ -14,7 +14,7 @@ const MAX_KEY = 300;
 const MAX_VALUE = 20_000_000;
 const MAX_BODY = 60_000_000;
 
-export function hubRoutes(app, config, store) {
+export function hubRoutes(app, config, store, notifier) {
   const projectOut = (p, role) => ({id: p.id, owner: p.owner, role, revision: p.revision, updatedAt: p.updatedAt, updatedBy: p.updatedBy, data: JSON.parse(p.data)});
 
   /** Identifie l'utilisateur et le note dans la table des personnes. */
@@ -62,7 +62,8 @@ export function hubRoutes(app, config, store) {
     const entries = Array.isArray(body.entries) ? body.entries : [];
     if (projects.length > 2000 || entries.length > 5000) return reply.code(413).send({error: 'payload_too_large'});
 
-    return store.transaction(async tx => {
+    const events = [];
+    const out = await store.transaction(async tx => {
       const results = {projects: [], entries: []};
       for (const change of projects) {
         const id = change?.id, base = Number(change?.revision ?? 0);
@@ -90,8 +91,10 @@ export function hubRoutes(app, config, store) {
         }
         if (role === 'reader') { results.projects.push({id, error: 'read_only', current: projectOut(existing, role)}); continue; }
         if (!data) { results.projects.push({id, error: 'invalid'}); continue; }
-        if (await tx.updateProject(id, data, user, base)) results.projects.push({id, ok: true, revision: base + 1});
-        else conflict();
+        if (await tx.updateProject(id, data, user, base)) {
+          results.projects.push({id, ok: true, revision: base + 1});
+          events.push(['onProject', {projectId: id, before: existing.data, after: change.data, actor: user}]);
+        } else conflict();
       }
 
       for (const change of entries) {
@@ -124,13 +127,66 @@ export function hubRoutes(app, config, store) {
           if (!row || await tx.deleteProjectEntry(change.projectId, key, base)) results.entries.push({...ref, ok: true, deleted: true});
           else conflict();
         } else if (!row) {
-          if (base === 0) { await tx.insertProjectEntry(change.projectId, key, value, user); results.entries.push({...ref, ok: true, revision: 1}); }
-          else conflict();
-        } else if (await tx.updateProjectEntry(change.projectId, key, value, user, base)) results.entries.push({...ref, ok: true, revision: base + 1});
-        else conflict();
+          if (base === 0) {
+            await tx.insertProjectEntry(change.projectId, key, value, user);
+            results.entries.push({...ref, ok: true, revision: 1});
+            events.push(['onEntry', {projectId: change.projectId, key, before: null, after: value, actor: user}]);
+          } else conflict();
+        } else if (await tx.updateProjectEntry(change.projectId, key, value, user, base)) {
+          results.entries.push({...ref, ok: true, revision: base + 1});
+          events.push(['onEntry', {projectId: change.projectId, key, before: row.value, after: value, actor: user}]);
+        } else conflict();
       }
       return results;
     });
+    // Notifications après l'enregistrement, sans retarder la réponse.
+    if (notifier) for (const [kind, args] of events) notifier.later(notifier[kind], args);
+    return out;
+  });
+
+  // Photos liées à un projet (contrôle de chantier) : envoyées telles quelles (corps = image), lues par les membres.
+  const IMAGE_TYPES = {'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46]};
+  app.addContentTypeParser(Object.keys(IMAGE_TYPES), {parseAs: 'buffer', bodyLimit: 15_000_000}, (request, body, done) => done(null, body));
+  app.post('/api/files', {bodyLimit: 15_000_000}, async (request, reply) => {
+    const user = await identify(request, reply, true);
+    if (!user) return;
+    const type = String(request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    const data = request.body;
+    const magic = IMAGE_TYPES[type];
+    if (!magic || !Buffer.isBuffer(data) || !data.length || !magic.every((b, i) => data[i] === b)) return reply.code(415).send({error: 'image_required'});
+    const projectId = String(request.query.projectId ?? '');
+    const project = await store.getProject(projectId);
+    const role = project && await store.roleOf(project, user);
+    if (!role) return reply.code(404).send({error: 'not_found'});
+    if (role === 'reader') return reply.code(403).send({error: 'read_only'});
+    const name = String(request.query.name ?? 'photo').replace(/[\\/\r\n]/g, '_').slice(0, 200) || 'photo';
+    const id = await store.saveFile(projectId, name, type, data, user);
+    return {id, url: `/api/files/${id}`, size: data.length};
+  });
+  app.get('/api/files/:id', async (request, reply) => {
+    const user = await identify(request, reply);
+    if (!user) return;
+    const id = Number(request.params.id);
+    const file = Number.isSafeInteger(id) && id > 0 ? await store.getFile(id) : null;
+    const project = file && await store.getProject(file.projectId);
+    if (!project || !await store.roleOf(project, user)) return reply.code(404).send({error: 'not_found'});
+    return reply.type(file.type).header('Cache-Control', 'private, max-age=31536000, immutable')
+      .header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`).send(Buffer.from(file.data));
+  });
+
+  // Notifications (cloche) : les 50 dernières et le nombre de non lues.
+  app.get('/api/notifications', async (request, reply) => {
+    const user = await identify(request, reply);
+    if (!user) return;
+    return {...await store.notifications(user, Math.min(Number(request.query.limit) || 50, 200)), mail: Boolean(notifier?.mailEnabled)};
+  });
+  app.post('/api/notifications/read', async (request, reply) => {
+    const user = await identify(request, reply, true);
+    if (!user) return;
+    const id = request.body?.id;
+    if (id != null && !Number.isSafeInteger(Number(id))) return reply.code(400).send({error: 'invalid'});
+    await store.markRead(user, id == null ? null : Number(id));
+    return {...await store.notifications(user, 50), mail: Boolean(notifier?.mailEnabled)};
   });
 
   // Membres d'un projet : visibles par tous les membres, modifiables par le propriétaire.

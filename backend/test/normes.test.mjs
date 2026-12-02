@@ -11,6 +11,11 @@ before(async () => {
     let body = '';
     req.on('data', c => { body += c; });
     req.on('end', () => {
+      if (req.method === 'GET' && req.url === '/v1/models') {
+        res.writeHead(200, {'content-type': 'application/json'});
+        return res.end(JSON.stringify({data: [{id: 'ares.NORMES', name: 'Arès Normes'}, {id: 'ares.p12000', name: '12000 - École de Bulle'},
+          {id: 'ares.p13000', name: '13000 Halle'}]}));
+      }
       received = {auth: req.headers.authorization, url: req.url, body: JSON.parse(body)};
       res.writeHead(200, {'content-type': 'text/event-stream'});
       for (const piece of ['Selon la **SIA 358**', ', art. 3.1.'])
@@ -60,4 +65,23 @@ test('routeur en façade : PUBLIC_ORIGINS accepte l’adresse publique', async (
   assert.equal((await post('https://calculator.sottas.ch')).statusCode, 200);
   assert.equal((await post('https://ailleurs.example')).statusCode, 403);
   await proxied.close();
+});
+
+test('modèles Arès : un par dossier, celui du projet ouvert par défaut', async () => {
+  const r = (await app.inject('/api/normes/models?project=12000')).json();
+  assert.deepEqual(r.models.map(m => m.id), ['ares.NORMES', 'ares.p12000', 'ares.p13000']);
+  assert.equal(r.default, 'ares.p12000');
+  assert.equal((await app.inject('/api/normes/models?project=99999')).json().default, 'ares.NORMES');
+  assert.equal((await app.inject('/api/normes/models?project=1200')).json().default, 'ares.NORMES'); // pas de correspondance partielle
+  // Une nouvelle application : la limite de questions de la précédente ne compte pas.
+  const fresh = await buildApp(loadConfig({DATABASE_FILE: ':memory:', LOG_LEVEL: 'silent', ARES_PIPELINES_URL: `http://127.0.0.1:${fake.address().port}`, ARES_PIPELINES_KEY: 'k'}));
+  try {
+    const ask2 = model => fresh.inject({method: 'POST', url: '/api/normes/chat', headers: {'content-type': 'application/json'},
+      payload: JSON.stringify({messages: [{role: 'user', content: 'Résumé du dossier ?'}], model})});
+    assert.equal((await ask2('ares.p12000')).statusCode, 200);
+    assert.equal(received.body.model, 'ares.p12000');
+    assert.equal((await ask2('ares.inconnu')).json().error, 'invalid_model');
+    assert.equal((await ask2()).statusCode, 200);
+    assert.equal(received.body.model, 'ares.NORMES');
+  } finally { await fresh.close(); }
 });

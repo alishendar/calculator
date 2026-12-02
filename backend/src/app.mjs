@@ -10,6 +10,8 @@ import {normesRoutes} from './routes/normes.mjs';
 import {calcRoutes} from './routes/calc.mjs';
 import {hubRoutes} from './routes/hub.mjs';
 import {sqliteHubStore} from './hub-store/sqlite.mjs';
+import {createMailer} from './mailer.mjs';
+import {createNotifier} from './collab/notifier.mjs';
 
 export async function buildApp(config) {
   const app = Fastify({
@@ -23,11 +25,22 @@ export async function buildApp(config) {
     ? await (await import('./hub-store/mssql.mjs')).mssqlHubStore(config.databaseUrl, app.log)
     : sqliteHubStore(db);
   app.addHook('onClose', async () => store.close());
+  // Notifications (cloche, e-mails) et rappels d'échéance.
+  const mailer = await createMailer(config, app.log);
+  const notifier = createNotifier({store, mailer, config, log: app.log});
+  if (config.hubSync && config.reminderMinutes > 0) {
+    const tick = () => notifier.reminders().then(n => n && app.log.info(`Rappels envoyés : ${n}`)).catch(e => app.log.error({err: String(e)}, 'Rappels : erreur'));
+    const timer = setInterval(tick, config.reminderMinutes * 60_000);
+    timer.unref();
+    setTimeout(tick, 30_000).unref();
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
+  app.decorate('notifier', notifier);
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    if (request.url.startsWith('/api/') && !reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-store');
   });
 
   // Erreurs au format attendu par les interfaces : {error: code}.
@@ -45,7 +58,7 @@ export async function buildApp(config) {
     return {status: 'ok', storage: store.kind};
   });
   authRoutes(app, config, store);
-  hubRoutes(app, config, store);
+  hubRoutes(app, config, store, notifier);
   chargesRoutes(app, config, db);
   facadeRoutes(app, config, db);
   normesRoutes(app, config);

@@ -32,6 +32,20 @@ export function sqliteHubStore(db) {
     removeMember: db.prepare('DELETE FROM hub_members WHERE project_id = ? AND email = ?'),
     userName: db.prepare('SELECT name FROM users WHERE email = ?'),
     users: db.prepare(`SELECT email, name FROM users WHERE email LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\' ORDER BY last_seen DESC LIMIT 20`),
+    allUsers: db.prepare(`SELECT email, name FROM users WHERE email <> ''`),
+    allProjects: db.prepare('SELECT id, owner, data FROM hub_projects'),
+    addMember: db.prepare(`INSERT INTO hub_members (project_id, email, role, added_at, added_by) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (project_id, email) DO NOTHING`),
+    notify: db.prepare(`INSERT INTO notifications (email, kind, title, body, link, project_id, actor, dedupe, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (email, dedupe) DO NOTHING`),
+    notifications: db.prepare(`SELECT id, kind, title, body, link, project_id, actor, created_at, read_at FROM notifications
+      WHERE email = ? ORDER BY created_at DESC, id DESC LIMIT ?`),
+    unread: db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE email = ? AND read_at IS NULL'),
+    readAll: db.prepare('UPDATE notifications SET read_at = ? WHERE email = ? AND read_at IS NULL'),
+    readOne: db.prepare('UPDATE notifications SET read_at = ? WHERE email = ? AND id = ? AND read_at IS NULL'),
+    mailed: db.prepare('UPDATE notifications SET mailed_at = ? WHERE id = ?'),
+    saveFile: db.prepare('INSERT INTO project_files (project_id, name, type, size, data, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    file: db.prepare('SELECT project_id, name, type, data FROM project_files WHERE id = ?'),
   };
   const now = () => new Date().toISOString();
   const project = r => r && {id: r.id, owner: r.owner, data: r.data, revision: r.revision, updatedAt: r.updated_at, updatedBy: r.updated_by};
@@ -77,6 +91,43 @@ export function sqliteHubStore(db) {
     async searchUsers(text) {
       const like = `%${text.replace(/[\\%_]/g, c => '\\' + c)}%`;
       return q.users.all(like).map(u => ({email: u.email, name: u.name ?? ''}));
+    },
+    // ---- personnes et notifications
+    /** Propriétaire et membres d'un projet. */
+    async people(id) {
+      const p = q.project.get(id);
+      if (!p) return [];
+      return [{email: p.owner, name: q.userName.get(p.owner)?.name ?? '', role: 'owner'},
+        ...q.members.all(id).map(m => ({email: m.email, name: m.name ?? '', role: m.role}))];
+    },
+    async knownUsers() { return q.allUsers.all().map(u => ({email: u.email, name: u.name ?? ''})); },
+    /** Ajoute un membre s'il n'a pas encore accès (ne change jamais un rôle existant). */
+    async ensureMember(id, email, role, by) {
+      const p = q.project.get(id);
+      if (!p || p.owner === email) return false;
+      return q.addMember.run(id, email, role, now(), by).changes > 0;
+    },
+    async allProjects() { return q.allProjects.all().map(p => ({id: p.id, owner: p.owner, data: p.data})); },
+    /** Crée une notification ; null si elle existe déjà (même clé de dédoublonnage). */
+    async notify(email, n) {
+      const r = q.notify.run(email, n.kind, n.title, n.body ?? '', n.link ?? '', n.projectId ?? null, n.actor ?? null, n.dedupe, now());
+      return r.changes ? Number(r.lastInsertRowid) : null;
+    },
+    async notifications(email, limit = 50) {
+      return {
+        unread: q.unread.get(email).n,
+        items: q.notifications.all(email, limit).map(n => ({id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link,
+          projectId: n.project_id, actor: n.actor, createdAt: n.created_at, read: Boolean(n.read_at)})),
+      };
+    },
+    async markRead(email, id) { id == null ? q.readAll.run(now(), email) : q.readOne.run(now(), email, id); },
+    async markMailed(id) { q.mailed.run(now(), id); },
+    async saveFile(projectId, name, type, data, email) {
+      return Number(q.saveFile.run(projectId, name, type, data.length, data, email, now()).lastInsertRowid);
+    },
+    async getFile(id) {
+      const f = q.file.get(id);
+      return f && {projectId: f.project_id, name: f.name, type: f.type, data: Buffer.from(f.data)};
     },
     async close() {},
   };

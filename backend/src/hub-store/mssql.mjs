@@ -296,6 +296,80 @@ export async function mssqlHubStore(databaseUrl, log = console) {
         WHERE Email <> N'' AND (Email LIKE @like ESCAPE '\\' OR DisplayName LIKE @like ESCAPE '\\') ORDER BY LastSeenAt DESC`, {like: S(like)});
       return r.recordset.map(u => ({email: u.email, name: u.name ?? ''}));
     },
+    // ---- personnes et notifications
+    async people(id) {
+      const p = await access(pool).getProject(id);
+      if (!p) return [];
+      const r = await run(pool, `SELECT u.Email AS email, u.DisplayName AS name, m.Role AS role
+        FROM dbo.T_ProjectMember m JOIN dbo.T_User u ON u.PK_User = m.FK_User WHERE m.FK_Project = @pk`, {pk: I(p.pk)});
+      const list = r.recordset.map(m => ({email: m.email, name: m.name ?? '', role: ROLE_OUT[m.role]}));
+      if (!list.some(m => m.role === 'owner')) list.unshift({email: p.owner, name: await this.userName(p.owner), role: 'owner'});
+      return list;
+    },
+    async knownUsers() {
+      return (await run(pool, `SELECT Email AS email, DisplayName AS name FROM dbo.T_User WHERE Email <> N'' AND Email LIKE N'%@%'`)).recordset
+        .map(u => ({email: u.email.toLowerCase(), name: u.name ?? ''}));
+    },
+    async ensureMember(id, email, role, by) {
+      const p = await access(pool).getProject(id);
+      if (!p || p.owner === email) return false;
+      const uid = await userId(pool, email), actor = await userId(pool, by);
+      const r = await run(pool, `IF NOT EXISTS (SELECT 1 FROM dbo.T_ProjectMember WHERE FK_Project = @pk AND FK_User = @uid)
+          INSERT INTO dbo.T_ProjectMember (FK_Project, FK_User, Role) VALUES (@pk, @uid, @role)`,
+        {pk: I(p.pk), uid: I(uid), role: S(ROLE_IN[role])});
+      const added = r.rowsAffected.some(n => n > 0);
+      if (added) await audit(pool, actor, 'project.share.auto', 'project', id, {email, role});
+      return added;
+    },
+    async allProjects() {
+      return (await run(pool, `SELECT p.HubId AS id, o.Email AS owner, p.HubData AS data FROM dbo.T_Project p
+        JOIN dbo.T_User o ON o.PK_User = p.FK_CreatedByUser WHERE p.HubData IS NOT NULL AND p.DeletedAt IS NULL`)).recordset;
+    },
+    async notify(email, n) {
+      const uid = await userId(pool, email);
+      const actor = n.actor ? await userId(pool, n.actor) : null;
+      const r = await run(pool, `IF NOT EXISTS (SELECT 1 FROM dbo.T_Notification WHERE FK_User = @uid AND DedupeKey = @dedupe)
+          INSERT INTO dbo.T_Notification (FK_User, Kind, Title, Body, Link, ProjectHubId, FK_ActorUser, DedupeKey)
+          OUTPUT INSERTED.PK_Notification AS id
+          VALUES (@uid, @kind, @title, @body, @link, @pid, @actor, @dedupe)`,
+        {uid: I(uid), dedupe: S(n.dedupe.slice(0, 400)), kind: S(n.kind), title: S(n.title.slice(0, 400)), body: T((n.body ?? '').slice(0, 2000)),
+          link: S((n.link ?? '').slice(0, 400)), pid: S(n.projectId ?? null), actor: I(actor)}).catch(e => {
+        if (e.number === 2627 || e.number === 2601) return {recordset: []}; // créée au même moment
+        throw e;
+      });
+      return r.recordset?.[0]?.id != null ? Number(r.recordset[0].id) : null;
+    },
+    async notifications(email, limit = 50) {
+      const uid = await userId(pool, email);
+      const items = (await run(pool, `SELECT TOP (@limit) n.PK_Notification AS id, n.Kind AS kind, n.Title AS title, n.Body AS body,
+          n.Link AS link, n.ProjectHubId AS projectId, a.Email AS actor, n.CreatedAt AS createdAt, n.ReadAt AS readAt
+        FROM dbo.T_Notification n LEFT JOIN dbo.T_User a ON a.PK_User = n.FK_ActorUser
+        WHERE n.FK_User = @uid ORDER BY n.CreatedAt DESC, n.PK_Notification DESC`, {uid: I(uid), limit: I(limit)})).recordset;
+      const unread = (await run(pool, 'SELECT COUNT(*) AS n FROM dbo.T_Notification WHERE FK_User = @uid AND ReadAt IS NULL', {uid: I(uid)})).recordset[0].n;
+      return {unread, items: items.map(n => ({id: Number(n.id), kind: n.kind, title: n.title, body: n.body, link: n.link, projectId: n.projectId,
+        actor: n.actor, createdAt: iso(n.createdAt), read: Boolean(n.readAt)}))};
+    },
+    async markRead(email, id) {
+      const uid = await userId(pool, email);
+      if (id == null) await run(pool, 'UPDATE dbo.T_Notification SET ReadAt = SYSUTCDATETIME() WHERE FK_User = @uid AND ReadAt IS NULL', {uid: I(uid)});
+      else await run(pool, 'UPDATE dbo.T_Notification SET ReadAt = SYSUTCDATETIME() WHERE FK_User = @uid AND PK_Notification = @id AND ReadAt IS NULL',
+        {uid: I(uid), id: [sql.BigInt, id]});
+    },
+    async markMailed(id) { await run(pool, 'UPDATE dbo.T_Notification SET MailedAt = SYSUTCDATETIME() WHERE PK_Notification = @id', {id: [sql.BigInt, id]}); },
+    async saveFile(projectId, name, type, data, email) {
+      const uid = await userId(pool, email);
+      const r = await run(pool, `INSERT INTO dbo.T_ProjectFile (FK_Project, Name, ContentType, Size, Data, FK_CreatedByUser)
+        OUTPUT INSERTED.PK_ProjectFile AS id
+        SELECT PK_Project, @name, @type, @size, @data, @uid FROM dbo.T_Project WHERE HubId = @pid AND DeletedAt IS NULL`,
+        {name: S(name.slice(0, 260)), type: S(type), size: I(data.length), data: [sql.VarBinary(sql.MAX), data], uid: I(uid), pid: S(projectId)});
+      return Number(r.recordset[0].id);
+    },
+    async getFile(id) {
+      const r = await run(pool, `SELECT p.HubId AS projectId, f.Name AS name, f.ContentType AS type, f.Data AS data
+        FROM dbo.T_ProjectFile f JOIN dbo.T_Project p ON p.PK_Project = f.FK_Project
+        WHERE f.PK_ProjectFile = @id AND p.DeletedAt IS NULL`, {id: [sql.BigInt, id]});
+      return r.recordset[0] ?? null;
+    },
     async ping() { await run(pool, 'SELECT 1 AS ok'); },
     async close() { await pool.close(); },
   };

@@ -8,6 +8,39 @@ const words={
  es:['Guardar en M-Files','Solicitar una segunda revisión','Persona revisora','Fecha límite','Comentarios','Guardar solicitud','Cancelar','Solicitud guardada','Error al guardar']
 };
 const labels=()=>words[localStorage.getItem('sottas-language')]??words.fr;
+// Double contrôle effectué : confirmé par la personne chargée du contrôle (l'auteur est alors prévenu dans le site).
+const doneWords={
+ fr:['Double contrôle effectué','Confirmer le double contrôle effectué','Double contrôle demandé à toi'],
+ de:['Vier-Augen-Prüfung erfolgt','Vier-Augen-Prüfung bestätigen','Prüfung an dich angefragt'],
+ en:['Second review done','Confirm the second review','Second review requested from you'],
+ es:['Segunda revisión realizada','Confirmar la segunda revisión','Revisión solicitada a ti']
+};
+const doneLabels=()=>doneWords[localStorage.getItem('sottas-language')]??doneWords.fr;
+const hubUser=()=>{try{return window.top.sottasHub??{};}catch{return {};}};
+const personKey=text=>String(text??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9@.\s-]/g,' ').split(/[\s-]+/).filter(Boolean).sort().join(' ');
+function isMe(text){
+ const me=hubUser(),value=String(text??'').trim().toLowerCase();
+ if(!me.user||!value)return false;
+ return value.includes(me.user)||(Boolean(me.name)&&personKey(value)===personKey(me.name));
+}
+const shortDate=iso=>{const d=new Date(iso);return Number.isFinite(d.getTime())?d.toLocaleDateString('fr-CH'):'';};
+function showStatus(container,key){
+ const saved=JSON.parse(localStorage.getItem(key)||'null'),summary=container.querySelector('small'),t=labels(),d=doneLabels();
+ container.querySelector('[data-review-done]')?.remove();
+ if(!saved){summary.textContent='';return;}
+ if(saved.status==='done'){summary.textContent=d[0]+' · '+(saved.doneByName||saved.doneBy||saved.reviewer)+(saved.doneAt?' · '+shortDate(saved.doneAt):'');return;}
+ summary.textContent=(isMe(saved.reviewer)?d[2]:t[7])+' · '+saved.reviewer+' · '+saved.due;
+ if(!isMe(saved.reviewer))return;
+ const doc=container.ownerDocument,done=doc.createElement('button');
+ done.type='button';done.dataset.reviewDone='';done.textContent=d[1];done.style.marginTop='.3rem';
+ done.onclick=e=>{
+  e.stopPropagation();const me=hubUser();
+  try{localStorage.setItem(key,JSON.stringify({...saved,status:'done',doneBy:me.user||'',doneByName:me.name||me.user||'',doneAt:new Date().toISOString()}));}
+  catch{summary.textContent=t[8];return;}
+  showStatus(container,key);
+ };
+ container.append(done);
+}
 function isPrint(el){
  if(el.hasAttribute('data-archive-report')||el.closest('[data-workflow]'))return false;
  return /^(print|printManual|printProfiles|rprint|print-all-loads|sottas-print-report|manual-print-button)$/i.test(el.id)||
@@ -34,7 +67,9 @@ function openRequest(trigger,anchor){
   label.textContent=t[i+2];field.name=name;field.required=i<2;
   if(i===1)field.type='date';
   if(i===2)field.rows=3;
-  field.value=previous?.[name]??'';field.style.width='100%';label.append(field);form.append(label);return field;
+  field.value=previous?.[name]??'';field.style.width='100%';
+  if(i===0){field.setAttribute('list','sottas-people');field.autocomplete='off';}
+  label.append(field);form.append(label);return field;
  });
  const submit=doc.createElement('button'),cancel=doc.createElement('button'),status=doc.createElement('p');
  submit.type='submit';submit.textContent=t[5];cancel.type='button';cancel.textContent=t[6];
@@ -43,9 +78,15 @@ function openRequest(trigger,anchor){
  form.onsubmit=e=>{
   e.preventDefault();const [reviewer,due,comments]=inputs.map(f=>f.value.trim());
   if(!reviewer){inputs[0].value='';inputs[0].reportValidity();return;}
-  try{localStorage.setItem(key,JSON.stringify({status:'requested',reviewer,due,comments,requestedAt:previous?.requestedAt??new Date().toISOString(),updatedAt:new Date().toISOString()}));}
+  // Qui demande, quoi et où : servent à la notification de la personne chargée du contrôle.
+  const me=hubUser(),object=anchor.closest('.attestation-card')?.querySelector('.attestation-object')?.textContent?.trim();
+  let link='';try{link=window.top.location.hash;}catch{}
+  const changed=!previous||previous.reviewer!==reviewer||previous.status==='done';
+  try{localStorage.setItem(key,JSON.stringify({status:'requested',reviewer,due,comments,
+   requestedAt:changed?new Date().toISOString():previous.requestedAt,updatedAt:new Date().toISOString(),
+   requestedBy:me.user||previous?.requestedBy||'',label:object||doc.title||'',link}));}
   catch{status.textContent=t[8];return;}
-  trigger.querySelector('small').textContent=t[7]+' · '+reviewer+' · '+due;dialog.close();
+  showStatus(trigger,key);dialog.close();
  };
  dialog.onclose=()=>{dialog.remove();trigger.querySelector('button').focus();};dialog.showModal();
 }
@@ -54,8 +95,7 @@ export function bindDoubleReview(form){
  const button=container.querySelector('button');
  container.translate=false;
  button.textContent=labels()[1];
- const saved=JSON.parse(localStorage.getItem(requestKey(form))||'null');
- if(saved)container.querySelector('small').textContent=labels()[7]+' · '+saved.reviewer+' · '+saved.due;
+ showStatus(container,requestKey(form));
  button.onclick=e=>{e.stopPropagation();openRequest(container,form);};
  return {container,button,anchor:form,review:true};
 }
@@ -78,8 +118,7 @@ export function installWorkflow(root){
   if(review){
    container.setAttribute('data-review-request','');
    const summary=doc.createElement('small');container.append(summary);
-   const saved=JSON.parse(localStorage.getItem(requestKey(el))||'null');
-   if(saved)summary.textContent=labels()[7]+' · '+saved.reviewer+' · '+saved.due;
+   showStatus(container,requestKey(el));
    button.onclick=e=>{e.stopPropagation();openRequest(container,el);};
   }else{
    button.onclick=e=>{e.preventDefault();e.stopPropagation();};

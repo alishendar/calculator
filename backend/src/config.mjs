@@ -57,6 +57,18 @@ export function loadConfig(env = process.env) {
     // Actif par défaut avec une vraie identification ; en mode dev seulement avec HUB_SYNC=1
     // (sinon tous les postes partageraient le même compte DEV_USER).
     hubSync: env.HUB_SYNC ? env.HUB_SYNC === '1' : authMode !== 'dev',
+    // E-mails (rappels, notifications) : serveur SMTP. Sans MAIL_SMTP_HOST, les notifications restent dans le site.
+    mail: {
+      host: env.MAIL_SMTP_HOST ?? '',
+      port: Number(env.MAIL_SMTP_PORT ?? 587),
+      secure: env.MAIL_SMTP_SECURE === '1',
+      user: env.MAIL_SMTP_USER ?? '',
+      password: env.MAIL_SMTP_PASSWORD ?? '',
+      from: env.MAIL_FROM ?? 'Calculator Sottas <calculator@sottas.ch>',
+      insecureTls: env.MAIL_SMTP_INSECURE_TLS === '1',
+    },
+    // Rappels d'échéance : toutes les N minutes (0 = désactivé).
+    reminderMinutes: Number(env.REMINDER_MINUTES ?? 15),
     // Adresses publiques du site (séparées par des virgules) acceptées pour les écritures, quand le routeur
     // placé devant l'API ne transmet pas le nom du site (Host: 127.0.0.1:8080). Ex. https://calculator.sottas.ch
     publicOrigins: (env.PUBLIC_ORIGINS ?? '').split(',').map(v => v.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),

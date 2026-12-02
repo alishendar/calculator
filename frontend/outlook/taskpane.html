@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculator · Créer une tâche</title>
+<!-- Bibliothèque Office fournie par Microsoft (obligatoire pour les compléments Outlook). -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+body{margin:0;padding:16px;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:#1d2a30;background:#fff}
+h1{font-size:17px;margin:0 0 4px}p{margin:0 0 12px;color:#4a5960}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 16px;font-size:13px}dt{color:#6b7b82}dd{margin:0;word-break:break-word}
+button{width:100%;padding:10px 14px;border:0;border-radius:4px;background:#b5121b;color:#fff;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+button:disabled{background:#9aa5aa;cursor:default}.note{font-size:12px;color:#6b7b82;margin-top:12px}.error{color:#8a2a1e}
+</style>
+</head>
+<body>
+<h1>Créer une tâche dans Calculator</h1>
+<p>Une tâche « Traiter mail de … » est préparée, échéance dans 3 jours, à ton nom. Tu choisis ensuite le projet.</p>
+<dl><dt>De</dt><dd id="from">…</dd><dt>Objet</dt><dd id="subject">…</dd><dt>Reçu</dt><dd id="received">…</dd></dl>
+<button id="create" disabled>Créer la tâche</button>
+<p class="note" id="note">Calculator s’ouvre dans ton navigateur pour terminer (projet, échéance, commentaire).</p>
+<script>
+const $ = id => document.getElementById(id);
+let mail = null;
+Office.onReady(() => {
+  const item = Office.context.mailbox?.item;
+  if (!item) { $('note').textContent = 'Ouvre un e-mail pour créer une tâche.'; $('note').className = 'note error'; return; }
+  const from = item.from || item.sender || {};
+  mail = {name: from.displayName || from.emailAddress || '', email: from.emailAddress || '', subject: item.subject || '',
+    received: item.dateTimeCreated ? new Date(item.dateTimeCreated).toISOString() : ''};
+  $('from').textContent = mail.name + (mail.email && mail.email !== mail.name ? ' <' + mail.email + '>' : '');
+  $('subject').textContent = mail.subject || '(sans objet)';
+  $('received').textContent = mail.received ? new Date(mail.received).toLocaleString('fr-CH') : '—';
+  $('create').disabled = false;
+});
+$('create').addEventListener('click', () => {
+  const q = new URLSearchParams({de: mail.name, email: mail.email, objet: mail.subject, recu: mail.received});
+  const url = location.origin + '/#tache-mail?' + q.toString();
+  try { Office.context.ui.openBrowserWindow(url); } catch { window.open(url, '_blank'); }
+  $('note').textContent = 'Calculator est ouvert dans ton navigateur.';
+});
+</script>
+</body>
+</html>

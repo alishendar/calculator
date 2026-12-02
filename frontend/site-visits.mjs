@@ -7,6 +7,23 @@ import {prepareCoverImage} from './project-cover.mjs';
 const route='#controle-chantier';
 const url=id=>route+'/'+encodeURIComponent(id);
 const names=text=>[...new Set(String(text||'').split(/[;\n]+/).map(s=>s.trim()).filter(Boolean))];
+// Photos gardées sur le serveur (/api/files/…) quand le site est connecté à la base : un téléphone n'a que
+// quelques Mo pour le site. Sans serveur (hors ligne, mode local), la photo reste dans le navigateur.
+const serverPhoto=/^\/api\/files\/\d+$/;
+const dataPhoto=/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i;
+const photoSource=src=>serverPhoto.test(src??'')?new URL(src,location.origin).href:dataPhoto.test(src??'')?src:'';
+async function storePhoto(dataUrl,name,projectId){
+ let hub;try{hub=window.top.sottasHub;}catch{}
+ if(!hub?.enabled||!projectId)return dataUrl;
+ try{
+  await hub.flush?.(); // un projet tout neuf doit exister sur le serveur
+  const blob=await (await fetch(dataUrl)).blob();
+  const r=await fetch('/api/files?projectId='+encodeURIComponent(projectId)+'&name='+encodeURIComponent(name||'photo'),
+   {method:'POST',credentials:'same-origin',headers:{'content-type':blob.type},body:blob});
+  if(!r.ok)return dataUrl;
+  return (await r.json()).url;
+ }catch{return dataUrl;}
+}
 
 function visitReport(visit,tasks){
  const participants=visit.attendance.filter(person=>person.name.trim());
@@ -17,7 +34,7 @@ function visitReport(visit,tasks){
   participants.map(p=>[p.name,p.company,p.trade,p.present?'Présent':'Absent'])));
  if(visit.photos.length)sections.push('<h2>Photos de la visite</h2>');
  for(const photo of visit.photos){
-  const src=/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(photo.src)?photo.src:'';
+  const src=photoSource(photo.src);
   const location=[['Zone',photo.zone],['Orientation',photo.orientation],['Étage',photo.floor]]
    .filter(([,value])=>value?.trim()).map(([label,value])=>'<strong>'+label+'</strong> · <span translate="no">'+esc(value)+'</span>').join(' · ');
   sections.push('<figure style="margin:4mm 0;break-inside:avoid"><h3>Photo '+numbers.get(photo.id)+'</h3>'+
@@ -71,7 +88,7 @@ export function mountVisits(host,project,update,uid,compassField){
    admin.visits=admin.visits.map(v=>v.id===draft.id?structuredClone(draft):v);
    if(task)admin.taches=[...(admin.taches??[]),task];
   });
-  status(ok?'Enregistré sur cet appareil.':'Enregistrement impossible. Vérifie l’espace disponible dans ce navigateur.');
+  status(ok?(window.top.sottasHub?.enabled?'Enregistré.':'Enregistré sur cet appareil.'):'Enregistrement impossible. Vérifie l’espace disponible dans ce navigateur.');
   return ok;
  }
  const sketches=$('[data-visit-sketches]');
@@ -233,7 +250,7 @@ export function mountVisits(host,project,update,uid,compassField){
   $('[data-print]').disabled=true;
   try{
    const added=[];
-   for(const file of files)added.push({id:uid(),name:file.name,src:await prepareCoverImage(file),comment:''});
+   for(const file of files)added.push({id:uid(),name:file.name,src:await storePhoto(await prepareCoverImage(file),file.name,project.id),comment:''});
    if(!host.isConnected)return;
    draft.photos.push(...added);
    if(persist()){
@@ -246,6 +263,17 @@ export function mountVisits(host,project,update,uid,compassField){
   finally{photoInputs.forEach(field=>field.disabled=false);input.value='';$('[data-print]').disabled=false;}
  }
  photoInputs.forEach(input=>input.onchange=addPhotos);
+ // Photos encore dans le navigateur (prises avant l'enregistrement sur le serveur) : envoyées puis remplacées par leur adresse.
+ (async()=>{
+  const local=draft.photos.filter(photo=>dataPhoto.test(photo.src??''));
+  let moved=0;
+  for(const photo of local){
+   const src=await storePhoto(photo.src,photo.name,project.id);
+   if(!host.isConnected)return;
+   if(src!==photo.src){photo.src=src;moved++;}
+  }
+  if(moved)persist();
+ })();
  const observer=new MutationObserver(()=>{if(!host.isConnected){speech?.rec.abort();observer.disconnect();}});
  observer.observe(host.parentNode,{childList:true});
 }

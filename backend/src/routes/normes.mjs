@@ -47,8 +47,48 @@ export async function* sseText(body) {
   }
 }
 
+/** Modèle Arès proposé par défaut pour un projet : celui dont l'identifiant ou le nom contient le numéro d'affaire
+ *  (un modèle par dossier dans Arès), sinon le modèle des normes. */
+export function defaultModel(models, projectNumber, fallback) {
+  const number = String(projectNumber ?? '').trim();
+  if (number) {
+    const re = new RegExp('(^|[^0-9A-Za-z])' + number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^0-9A-Za-z])', 'i');
+    const found = models.filter(m => re.test(m.id) || re.test(m.name));
+    if (found.length === 1) return found[0].id;
+  }
+  return fallback;
+}
+
 export function normesRoutes(app, config) {
   const recent = new Map(); // limite simple par utilisateur (questions payantes)
+  const doFetch = config.fetch ?? globalThis.fetch;
+  let models = null, modelsAt = 0;
+  /** Modèles d'Arès (un par dossier de projet + normes), lus sur le serveur Pipelines ; gardés 5 minutes. */
+  async function aresModels() {
+    if (models && Date.now() - modelsAt < 300_000) return models;
+    const fallback = [{id: config.aresModel, name: 'Arès – Normes'}];
+    try {
+      const r = await doFetch(config.aresPipelinesUrl.replace(/\/+$/, '') + '/v1/models', {
+        headers: {authorization: 'Bearer ' + config.aresPipelinesKey}, signal: AbortSignal.timeout(10_000)});
+      if (!r.ok) throw Error(String(r.status));
+      const body = await r.json();
+      const list = (body.data ?? body.models ?? []).map(m => ({id: String(m.id ?? ''), name: String(m.name ?? m.id ?? '')})).filter(m => m.id);
+      models = list.some(m => m.id === config.aresModel) ? list : [...fallback, ...list];
+      modelsAt = Date.now();
+    } catch (e) {
+      app.log.warn({err: String(e?.message ?? e)}, 'Arès : liste des modèles indisponible');
+      return models ?? fallback;
+    }
+    return models;
+  }
+
+  app.get('/api/normes/models', async (request, reply) => {
+    const user = userOf(config, request);
+    if (!user) return reply.code(401).send({error: 'authentication_required'});
+    if (!config.aresPipelinesUrl || !allowedUser(config, user)) return {models: [], default: config.aresModel};
+    const list = await aresModels();
+    return {models: list, default: defaultModel(list, request.query.project, config.aresModel)};
+  });
 
   app.get('/api/normes/status', async (request, reply) => {
     const user = userOf(config, request);
@@ -64,6 +104,12 @@ export function normesRoutes(app, config) {
     if (!allowedUser(config, user)) return reply.code(403).send({error: 'normes_forbidden'});
     const messages = cleanMessages(request.body?.messages);
     if (!messages) return reply.code(400).send({error: 'invalid_messages'});
+    // Modèle choisi (Arès du projet ou autre dossier) : seulement parmi ceux que publie Arès.
+    let model = config.aresModel;
+    if (request.body?.model && request.body.model !== config.aresModel) {
+      if (!(await aresModels()).some(m => m.id === request.body.model)) return reply.code(400).send({error: 'invalid_model'});
+      model = request.body.model;
+    }
     // L'administration des normes (ajout de PDF, édition qui fait foi…) reste dans Open WebUI.
     if (/^\/norme-/i.test(messages.at(-1).content)) return reply.code(400).send({error: 'admin_in_openwebui'});
 
@@ -85,7 +131,7 @@ export function normesRoutes(app, config) {
         signal: abort.signal,
         headers: {'content-type': 'application/json', authorization: 'Bearer ' + config.aresPipelinesKey},
         body: JSON.stringify({
-          model: config.aresModel,
+          model,
           stream: true,
           messages,
           // Lu par le pipeline Arès (journal_envois, droits) comme l'utilisateur d'Open WebUI.
@@ -103,7 +149,7 @@ export function normesRoutes(app, config) {
       request.log.warn({status: upstream.status, body: (await upstream.text().catch(() => '')).slice(0, 300)}, 'pipeline Arès en erreur');
       return reply.code(502).send({error: 'ares_error'});
     }
-    request.log.info({user, chars: messages.at(-1).content.length}, 'question Arès – Normes');
+    request.log.info({user, model, chars: messages.at(-1).content.length}, 'question Arès');
     const text = Readable.from((async function* () {
       try {
         for await (const piece of sseText(upstream.body)) yield piece;

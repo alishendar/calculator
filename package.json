@@ -16,7 +16,9 @@
     "check:frontend": "node scripts/check-frontend.mjs",
     "test:e2e": "node tests/e2e/pages.e2e.mjs && node tests/e2e/projects.e2e.mjs",
     "test:e2e:hub": "node tests/e2e/hub.e2e.mjs",
-    "test:e2e:entra": "node tests/e2e/entra.e2e.mjs"
+    "test:e2e:entra": "node tests/e2e/entra.e2e.mjs",
+    "maj:florian": "node scripts/maj-outil-florian.mjs",
+    "test:e2e:collab": "node tests/e2e/collab.e2e.mjs"
   },
   "devDependencies": {
     "playwright": "^1.63.0"

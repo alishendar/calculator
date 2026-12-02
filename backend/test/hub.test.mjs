@@ -113,6 +113,108 @@ function hubSuite(label, env) {
       assert.equal((await req('GET', '/api/hub', undefined, as(gus))).json().userEntries.find(e => e.key === 'grand').value.length, big.length);
     });
 
+    test('notifications : tâche attribuée, PV, double contrôle, rappel', async () => {
+      const [ivo, jan, kim, lea] = ['ivo', 'jan', 'kim', 'lea'].map(mail);
+      const p3 = pid('p3');
+      const inbox = async (email, kind, n = 1) => {
+        for (let i = 0; i < 50; i++) {
+          const list = (await req('GET', '/api/notifications', undefined, as(email))).json();
+          const found = list.items.filter(x => x.kind === kind);
+          if (found.length >= n) return {list, found};
+          await new Promise(r => setTimeout(r, 40));
+        }
+        return {list: (await req('GET', '/api/notifications', undefined, as(email))).json(), found: []};
+      };
+      let rev = 1;
+      const base = {id: p3, number: 'N-' + R, name: 'Notifications', administration: {taches: [], 'pv-seances': []}};
+      await sync(ivo, {projects: [{id: p3, revision: 0, data: base}]});
+      const save = async data => { const r = (await sync(ivo, {projects: [{id: p3, revision: rev, data}]})).json(); rev = r.projects[0].revision; return r; };
+
+      // Tâche attribuée à Jan (pas encore membre) : notification + accès éditeur.
+      const t1 = {id: 't1', title: 'Contrôler les ancrages', owner: jan, due: '2030-01-10', done: false};
+      await save({...base, administration: {...base.administration, taches: [t1]}});
+      let {found} = await inbox(jan, 'task');
+      assert.equal(found.length, 1);
+      assert.match(found[0].title, /Contrôler les ancrages/);
+      assert.equal(found[0].link, '#taches/t1');
+      assert.equal(found[0].projectId, p3);
+      assert.equal(found[0].actor, ivo);
+      let jh = (await req('GET', '/api/hub', undefined, as(jan))).json();
+      assert.deepEqual(jh.projects.map(p => [p.id, p.role]), [[p3, 'editor']]);
+      // Même enregistrement encore une fois : pas de doublon. Tâche à soi-même : pas de notification.
+      await save({...base, administration: {...base.administration, taches: [{...t1, notes: 'x'}, {id: 't2', title: 'Moi', owner: ivo}]}});
+      assert.equal((await inbox(jan, 'task')).found.length, 1);
+      assert.equal((await inbox(ivo, 'task', 0)).found.length, 0);
+
+      // PV : Kim présente (reconnue par son adresse), Lea absente.
+      const pv = {id: 'pv1', title: 'Séance de chantier', date: '2030-01-05', attendance: [{name: kim, present: true}, {name: lea, present: false}, {name: 'Entreprise X', present: true}]};
+      await save({...base, administration: {taches: [t1], 'pv-seances': [pv]}});
+      found = (await inbox(kim, 'pv')).found;
+      assert.equal(found.length, 1);
+      assert.equal(found[0].link, '#pv-seances/pv1');
+      assert.equal((await req('GET', '/api/hub', undefined, as(kim))).json().projects[0].role, 'reader');
+      assert.equal((await req('GET', '/api/hub', undefined, as(lea))).json().projects.length, 0);
+
+      // Double contrôle : demandé par Ivo à Lea, effectué par Lea → Ivo prévenu.
+      const key = 'sottas-double-review:' + JSON.stringify([p3, 'Poutre', 'b1', 'abc']);
+      const request = {status: 'requested', reviewer: lea, due: '2030-01-12', comments: 'Vérifier les appuis', requestedBy: ivo,
+        requestedAt: '2030-01-04T10:00:00Z', label: 'Poutre B1', link: '#atelier-poutres'};
+      await sync(ivo, {entries: [{scope: 'project', projectId: p3, key, revision: 0, value: JSON.stringify(request)}]});
+      found = (await inbox(lea, 'review')).found;
+      assert.equal(found.length, 1);
+      assert.match(found[0].title, /Poutre B1/);
+      assert.match(found[0].body, /Vérifier les appuis/);
+      assert.equal(found[0].link, '#atelier-poutres');
+      const r = (await sync(lea, {entries: [{scope: 'project', projectId: p3, key, revision: 1,
+        value: JSON.stringify({...request, status: 'done', doneBy: lea, doneAt: '2030-01-06T09:00:00Z'})}]})).json();
+      assert.equal(r.entries[0].ok, true);
+      assert.equal((await inbox(ivo, 'review-done')).found.length, 1);
+
+      // Rappel : échéance demain.
+      const tomorrow = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Zurich'}).format(new Date(Date.now() + 86_400_000));
+      await save({...base, administration: {taches: [{...t1, due: tomorrow}], 'pv-seances': [pv]}});
+      assert.ok(await app.notifier.reminders() >= 1);
+      assert.equal(await app.notifier.reminders(), 0); // déjà envoyé
+      found = (await inbox(jan, 'reminder')).found;
+      assert.equal(found.length, 1);
+      assert.match(found[0].title, /Échéance demain/);
+
+      // Lu / non lu.
+      let list = (await req('GET', '/api/notifications', undefined, as(jan))).json();
+      assert.equal(list.unread, 2);
+      list = (await req('POST', '/api/notifications/read', {id: list.items[0].id}, as(jan))).json();
+      assert.equal(list.unread, 1);
+      list = (await req('POST', '/api/notifications/read', {}, as(jan))).json();
+      assert.equal(list.unread, 0);
+      assert.equal((await req('GET', '/api/notifications', undefined, as(ivo))).json().items.some(x => x.kind === 'task'), false);
+    });
+
+    test('photos de chantier : envoi par un éditeur, lecture par les membres seulement', async () => {
+      const [mia, ned, ola] = ['mia', 'ned', 'ola'].map(mail);
+      const p4 = pid('p4');
+      await sync(mia, {projects: [{id: p4, revision: 0, data: {id: p4, name: 'Photos'}}]});
+      await req('PUT', `/api/hub/projects/${p4}/members`, {email: ned, role: 'reader'}, as(mia));
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(2000, 7)]);
+      const up = (email, body, type = 'image/png', project = p4) => app.inject({method: 'POST', url: `/api/files?projectId=${project}&name=fa%C3%A7ade.png`,
+        headers: {'content-type': type, ...as(email)}, payload: body});
+      const r = await up(mia, png);
+      assert.equal(r.statusCode, 200);
+      const {url, size} = r.json();
+      assert.match(url, /^\/api\/files\/\d+$/);
+      assert.equal(size, png.length);
+      const got = await app.inject({method: 'GET', url, headers: as(ned)});
+      assert.equal(got.statusCode, 200);
+      assert.equal(got.headers['content-type'], 'image/png');
+      assert.match(got.headers['cache-control'], /private/);
+      assert.ok(got.rawPayload.equals(png));
+      assert.equal((await app.inject({method: 'GET', url, headers: as(ola)})).statusCode, 404);
+      assert.equal((await up(ned, png)).statusCode, 403);
+      assert.equal((await up(ola, png)).statusCode, 404);
+      assert.equal((await up(mia, Buffer.from('pas une image'), 'image/png')).statusCode, 415);
+      assert.equal((await up(mia, png, 'image/jpeg')).statusCode, 415);
+      assert.equal((await app.inject({method: 'GET', url: '/api/files/999999999', headers: as(mia)})).statusCode, 404);
+    });
+
     test('écriture refusée depuis un autre site', async () => {
       const r = await app.inject({method: 'POST', url: '/api/hub/sync', headers: {...H, ...as(alice), origin: 'https://evil.example', host: 'calculator.sottas.ch'}, payload: '{}'});
       assert.equal(r.statusCode, 403);
@@ -121,6 +223,18 @@ function hubSuite(label, env) {
 }
 
 hubSuite('SQLite', {DATABASE_FILE: ':memory:'});
+
+test('reconnaissance des personnes : adresse, nom dans les deux ordres, accents', async () => {
+  const {resolvePerson} = await import('../src/collab/people.mjs');
+  const people = [{email: 'baptiste.spicher@sottas.ch', name: 'Spicher Baptiste'}, {email: 'ali.shendar@sottas.ch', name: 'Ali Shendar'}];
+  assert.equal(resolvePerson('Baptiste Spicher', people), 'baptiste.spicher@sottas.ch');
+  assert.equal(resolvePerson('  spicher   BAPTISTE ', people), 'baptiste.spicher@sottas.ch');
+  assert.equal(resolvePerson('Ali Shendar <Shendar.Ali@Sottas.ch>', people), 'shendar.ali@sottas.ch');
+  assert.equal(resolvePerson('BSP', people), null);
+  assert.equal(resolvePerson('Baptiste', people), null);
+  assert.equal(resolvePerson('Inconnu Total', people), null);
+  assert.equal(resolvePerson('Hélène Dùpont', [], [{email: 'h@sottas.ch', name: 'Dupont Helene'}]), 'h@sottas.ch');
+});
 if (process.env.TEST_DATABASE_URL) hubSuite('SQL Server', {DATABASE_FILE: ':memory:', DATABASE_URL: process.env.TEST_DATABASE_URL});
 else test('SQL Server : TEST_DATABASE_URL absent, suite non lancée', {skip: true}, () => {});
 

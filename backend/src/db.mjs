@@ -60,6 +60,35 @@ const MIGRATIONS = [
      updated_at TEXT    NOT NULL,
      PRIMARY KEY (email, key)
    );`,
+  // Notifications du site (tâche attribuée, PV, double contrôle, rappel) et personnes rattachées automatiquement.
+  `CREATE TABLE notifications (
+     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+     email      TEXT NOT NULL,
+     kind       TEXT NOT NULL,
+     title      TEXT NOT NULL,
+     body       TEXT NOT NULL DEFAULT '',
+     link       TEXT NOT NULL DEFAULT '',
+     project_id TEXT,
+     actor      TEXT,
+     dedupe     TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     read_at    TEXT,
+     mailed_at  TEXT,
+     UNIQUE (email, dedupe)
+   );
+   CREATE INDEX notifications_list ON notifications (email, created_at DESC);`,
+  // Fichiers liés à un projet (photos de chantier) : gardés sur le serveur au lieu du navigateur.
+  `CREATE TABLE project_files (
+     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+     project_id TEXT NOT NULL REFERENCES hub_projects (id) ON DELETE CASCADE,
+     name       TEXT NOT NULL,
+     type       TEXT NOT NULL,
+     size       INTEGER NOT NULL,
+     data       BLOB NOT NULL,
+     created_by TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX project_files_project ON project_files (project_id);`,
 ];
 
 export function openDatabase(file) {

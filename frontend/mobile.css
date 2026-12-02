@@ -1,0 +1,48 @@
+/* Téléphone et tablette : en-tête compact, boutons flottants discrets, champs lisibles sans zoom.
+   Pages visées en priorité : PV de séance et contrôle de chantier (photo, dictée). */
+@media (max-width: 700px) {
+  .top { min-height: 0; gap: 8px; padding-block: 8px; }
+  .brand { gap: 8px; }
+  .brand strong { font-size: 20px; }
+  .brand small { display: none; }
+  .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+  .top-controls > label { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; }
+  #project-label { display: none; }
+  #project { flex: 1; min-width: 0; max-width: none; padding-block: 6px; }
+  header .site-field-help { display: none; }
+  #site-settings-button, #task-reminders button, #hub-account button { padding: 5px 9px; font-size: 13px; min-height: 34px; }
+  #task-reminders { gap: 4px; }
+  #hub-account { gap: 6px; flex-wrap: wrap; }
+  #hub-account .hub-user { display: none; }
+  #hub-account a[href="/auth/logout"] { font-size: 12px; }
+  #hub-status { font-size: 11px; }
+  .hub-notes { position: fixed; left: 8px; right: 8px; top: 64px; width: auto; max-height: calc(100vh - 80px); }
+
+  /* Les boutons flottants ne doivent pas cacher les formulaires */
+  main { padding-bottom: 96px; }
+  .ares-bubble-button { right: 12px; bottom: 12px; padding: .6rem .75rem; }
+  .ares-bubble-button span:last-child { display: none; }
+  .ares-bubble-panel { right: 8px; left: 8px; bottom: 70px; width: auto; height: min(78vh, 640px); }
+
+  /* Saisie au doigt : 16 px évite le zoom automatique d'iOS, cibles d'au moins 40 px */
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  button, .button { min-height: 40px; }
+
+  /* Contrôle de chantier : grands boutons pour prendre une photo, photos sur toute la largeur */
+  .visit-photo-inputs { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .visit-photo-inputs .field { border: 1px dashed #9fb2b8; border-radius: 8px; padding: 10px; background: #f6f9fa; }
+  .visit-photo { margin-inline: 0; }
+  .visit-photo img { width: 100%; height: auto; }
+  .visit-photo-location { grid-template-columns: 1fr 1fr; }
+  [data-dictate] { width: 100%; }
+
+  /* PV : participants et points sur une colonne */
+  .admin-participant { grid-template-columns: 1fr; }
+  .admin-point-header { flex-wrap: wrap; gap: 6px; }
+  .admin-task-parameters { grid-template-columns: 1fr; }
+}
+
+/* Écran tactile : l'aide « Expliquer une commande » (survol, F1) n'a pas de sens sans souris */
+@media (hover: none) and (pointer: coarse) {
+  .site-help-inspect { display: none !important; }
+}

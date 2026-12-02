@@ -64,6 +64,7 @@ const ERRORS = {
   ares_unreachable: 'Arès est injoignable pour le moment.',
   ares_error: 'Arès a renvoyé une erreur. Réessayez.',
   invalid_messages: 'Question trop longue ou vide.',
+  invalid_model: 'Ce modèle Arès n’est plus disponible. Choisis-en un autre dans la liste.',
   origin: 'Requête refusée par le serveur (adresse du site non reconnue : réglage PUBLIC_ORIGINS).',
 };
 
@@ -109,6 +110,7 @@ export async function mountNormesChat(host, translate = value => value) {
     '<button type="button" data-ares-reset>' + tr('Nouvelle conversation') + '</button></div>' +
     '<div class="ares-thread" data-ares-thread role="log" aria-live="polite"><div class="ares-examples">' +
     EXAMPLES.map(q => '<button type="button" data-ares-example>' + tr(q) + '</button>').join('') + '</div></div>' +
+    '<label class="field ares-model">' + tr('Modèle Arès') + '<select data-ares-model><option value="">' + tr('Arès – Normes') + '</option></select></label>' +
     '<form data-ares-form><label class="field">' + tr('Votre question à Arès') +
     '<textarea name="question" rows="2" maxlength="4000" required placeholder="' + tr('Ex. Valeur de qp0 pour Bulle selon la SIA 261 ? · /normes garde-corps · /aide') + '"></textarea></label>' +
     '<div class="ares-actions"><button type="submit" class="primary">' + tr('Envoyer') + '</button>' +
@@ -121,6 +123,33 @@ export async function mountNormesChat(host, translate = value => value) {
   const stop = host.querySelector('[data-ares-stop]');
   const state = host.querySelector('[data-ares-status]');
   let messages = [], controller = null;
+
+  // Modèle : un par dossier de projet dans Arès ; par défaut celui du projet ouvert, sinon les normes.
+  // Le choix fait à la main est retenu pour le projet.
+  const modelSelect = host.querySelector('[data-ares-model]');
+  const activeProject = () => { try { const h = JSON.parse(localStorage.getItem('sottas-statique-v1')); return h?.projects?.find(p => p.id === h.active) ?? null; } catch { return null; } };
+  const choiceKey = () => 'sottas-ares-model:' + (activeProject()?.id ?? '');
+  async function loadModels() {
+    const project = activeProject();
+    try {
+      const r = await fetch('/api/normes/models?project=' + encodeURIComponent(project?.number ?? ''), {credentials: 'same-origin'});
+      if (!r.ok) return;
+      const {models, default: fallback} = await r.json();
+      if (!models.length) { modelSelect.closest('label').hidden = true; return; }
+      const saved = localStorage.getItem(choiceKey());
+      const chosen = models.some(m => m.id === saved) ? saved : fallback;
+      modelSelect.replaceChildren(...models.map(m => Object.assign(document.createElement('option'), {value: m.id, textContent: m.name || m.id})));
+      modelSelect.value = chosen;
+      modelSelect.closest('label').hidden = models.length < 2;
+    } catch { /* liste indisponible : modèle par défaut */ }
+  }
+  modelSelect.addEventListener('change', () => {
+    try { localStorage.setItem(choiceKey(), modelSelect.value); } catch { /* choix non retenu */ }
+    host.querySelector('[data-ares-reset]')?.click(); // nouveau modèle, nouvelle conversation
+  });
+  loadModels();
+  window.addEventListener('hashchange', loadModels);
+  document.getElementById('project')?.addEventListener('change', () => setTimeout(loadModels, 50));
 
   const scroll = () => { thread.scrollTop = thread.scrollHeight; };
   const bubble = (role, html) => {
@@ -142,7 +171,7 @@ export async function mountNormesChat(host, translate = value => value) {
       const response = await fetch('/api/normes/chat', {
         method: 'POST', credentials: 'same-origin', signal: controller.signal,
         headers: {'content-type': 'application/json'},
-        body: JSON.stringify({messages}),
+        body: JSON.stringify({messages, ...(modelSelect.value ? {model: modelSelect.value} : {})}),
       });
       if (!response.ok) {
         const code = (await response.json().catch(() => ({}))).error;

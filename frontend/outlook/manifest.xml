@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Complément Outlook « Calculator · Créer une tâche ».
+     Installation pour soi : Outlook → Obtenir des compléments → Mes compléments → Ajouter un complément personnalisé
+     → À partir d'une URL : https://calculator.sottas.ch/outlook/manifest.xml (ou à partir du fichier).
+     Pour tout Sottas : centre d'administration Microsoft 365 → Applications intégrées → Charger des applications personnalisées. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
+           xsi:type="MailApp">
+  <Id>cba48c34-ace9-44f7-8002-21c08426c93a</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>SOTTAS SA</ProviderName>
+  <DefaultLocale>fr-FR</DefaultLocale>
+  <DisplayName DefaultValue="Calculator · Créer une tâche"/>
+  <Description DefaultValue="Crée dans Calculator une tâche « Traiter mail de … » à partir de l'e-mail ouvert."/>
+  <IconUrl DefaultValue="https://calculator.sottas.ch/outlook/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://calculator.sottas.ch/outlook/icon-128.png"/>
+  <SupportUrl DefaultValue="https://calculator.sottas.ch/"/>
+  <AppDomains>
+    <AppDomain>https://calculator.sottas.ch</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Mailbox"/>
+  </Hosts>
+  <Requirements>
+    <Sets>
+      <Set Name="Mailbox" MinVersion="1.5"/>
+    </Sets>
+  </Requirements>
+  <FormSettings>
+    <Form xsi:type="ItemRead">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://calculator.sottas.ch/outlook/taskpane.html"/>
+        <RequestedHeight>300</RequestedHeight>
+      </DesktopSettings>
+    </Form>
+  </FormSettings>
+  <Permissions>ReadItem</Permissions>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  </Rule>
+  <DisableEntityHighlighting>false</DisableEntityHighlighting>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.5">
+        <bt:Set Name="Mailbox"/>
+      </bt:Sets>
+    </Requirements>
+    <Hosts>
+      <Host xsi:type="MailHost">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="MessageReadCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="calculatorGroup">
+                <Label resid="groupLabel"/>
+                <Control xsi:type="Button" id="calculatorTaskButton">
+                  <Label resid="buttonLabel"/>
+                  <Supertip>
+                    <Title resid="buttonLabel"/>
+                    <Description resid="buttonTip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="icon16"/>
+                    <bt:Image size="32" resid="icon32"/>
+                    <bt:Image size="80" resid="icon80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="taskpaneUrl"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="icon16" DefaultValue="https://calculator.sottas.ch/outlook/icon-16.png"/>
+        <bt:Image id="icon32" DefaultValue="https://calculator.sottas.ch/outlook/icon-32.png"/>
+        <bt:Image id="icon80" DefaultValue="https://calculator.sottas.ch/outlook/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="taskpaneUrl" DefaultValue="https://calculator.sottas.ch/outlook/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="groupLabel" DefaultValue="Calculator"/>
+        <bt:String id="buttonLabel" DefaultValue="Créer une tâche"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="buttonTip" DefaultValue="Crée dans Calculator une tâche « Traiter mail de … », échéance dans 3 jours, à ton nom."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
