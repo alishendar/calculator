@@ -9,3 +9,6 @@ backend/data/
 Thumbs.db
 .idea/
 *.tar.gz
+
+# Projet .NET M-Files local (non versionné ici)
+External logic/
