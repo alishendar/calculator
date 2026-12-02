@@ -72,6 +72,7 @@ export function createMFiles(config, log = console) {
       return [key, id ? {id, label} : null];
     }));
     structure = {
+      propNames: new Map(props.map(p => [p.ID, clean(p.Name)])),
       projectType,
       affaireProp: m.affaireProp || 1162,
       projectProp: m.projectProp || byName(n => /^projets?$/i.test(n)).find(p => p.DataType === 10 || p.DataType === 9)?.ID || 0,
@@ -99,13 +100,29 @@ export function createMFiles(config, log = console) {
       const s = await loadStructure();
       const props = await call('GET', `/REST/objects/${s.projectType}/${id}/latest/properties.aspx`);
       const value = pd => props.find(p => p.PropertyDef === pd)?.TypedValue;
+      // Équipe : propriétés réellement remplies sur le projet, reconnues par leur nom (plusieurs propriétés du coffre
+      // peuvent porter un nom proche ; on prend celles qui ont une valeur). MFILES_PD_* force un numéro précis.
       const team = {};
-      for (const [key, role] of Object.entries(s.team)) {
-        if (!role) continue;
-        team[key] = {label: role.label, people: lookups(value(role.id)).map(l => ({...parsePerson(l.DisplayValue), item: l.Item}))};
+      for (const [key, label, test] of TEAM_ROLES) {
+        const forced = m.teamProps?.[key];
+        const ids = forced ? [forced] : props.filter(p => lookups(p.TypedValue).length && test(s.propNames.get(p.PropertyDef) ?? '')).map(p => p.PropertyDef);
+        const seen = new Set(), people = [];
+        for (const id of ids) for (const l of lookups(value(id))) {
+          if (seen.has(l.Item)) continue;
+          seen.add(l.Item);
+          people.push({...parsePerson(l.DisplayValue), item: l.Item});
+        }
+        team[key] = {label, people};
       }
       const affaire = lookups(value(s.affaireProp))[0];
       return {id, title: value(0)?.DisplayValue ?? '', affaire: affaire ? {id: affaire.Item, title: affaire.DisplayValue} : null, team};
+    },
+    /** Toutes les propriétés remplies d'un projet (diagnostic : scripts/mfiles-decouvrir.mjs). */
+    async projectProperties(id) {
+      const s = await loadStructure();
+      const props = await call('GET', `/REST/objects/${s.projectType}/${id}/latest/properties.aspx`);
+      return props.map(p => ({id: p.PropertyDef, name: s.propNames.get(p.PropertyDef) ?? '?',
+        value: p.TypedValue?.DisplayValue ?? lookups(p.TypedValue).map(l => l.DisplayValue).join(', ')})).filter(p => p.value);
     },
     /** Classes de documents (pour le choix à l'enregistrement). */
     async classes() {

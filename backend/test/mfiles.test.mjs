@@ -28,7 +28,7 @@ before(async () => {
       const p = url.pathname;
       if (p === '/REST/structure/objecttypes.aspx') return send([{ID: 0, Name: 'Document', NamePlural: 'Documents'}, {ID: 101, Name: 'Affaire', NamePlural: 'Affaires'}, {ID: 130, Name: 'Projet', NamePlural: 'Projets'}]);
       if (p === '/REST/structure/properties.aspx') return send([{ID: 0, Name: 'Nom ou titre', DataType: 1}, {ID: 1162, Name: '>Affaire', DataType: 9}, {ID: 1500, Name: '>Projets', DataType: 10},
-        {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10}, {ID: 2002, Name: '>Assistants chef(fe)s de projet', DataType: 10},
+        {ID: 1766, Name: 'Chef(fe)s de projet', DataType: 10}, {ID: 2001, Name: '>Chef(fe)s de projet', DataType: 10}, {ID: 2002, Name: '>Assistants chef(fe)s de projet', DataType: 10},
         {ID: 2003, Name: '>Techniciens/Dessinateurs', DataType: 10}, {ID: 2004, Name: '>Responsable BT', DataType: 10}]);
       if (p === '/REST/objects.aspx') return send({Items: url.searchParams.get('q') === '11397' && url.searchParams.get('o') === '130'
         ? [{Title: '11397-2 - RBW Bâtiment F - Bulle (FA - )', DisplayID: '11397-2', ObjVer: {ID: 55, Type: 130, Version: 3}}] : []});
