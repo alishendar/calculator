@@ -12,6 +12,9 @@ import {hubRoutes} from './routes/hub.mjs';
 import {sqliteHubStore} from './hub-store/sqlite.mjs';
 import {createMailer} from './mailer.mjs';
 import {createNotifier} from './collab/notifier.mjs';
+import {createMFiles} from './mfiles/client.mjs';
+import {createMFilesService} from './mfiles/service.mjs';
+import {mfilesRoutes} from './routes/mfiles.mjs';
 
 export async function buildApp(config) {
   const app = Fastify({
@@ -27,7 +30,9 @@ export async function buildApp(config) {
   app.addHook('onClose', async () => store.close());
   // Notifications (cloche, e-mails) et rappels d'échéance.
   const mailer = await createMailer(config, app.log);
-  const notifier = createNotifier({store, mailer, config, log: app.log});
+  const mfiles = createMFiles(config, app.log);
+  const mfilesService = createMFilesService({mfiles, store, log: app.log});
+  const notifier = createNotifier({store, mailer, config, log: app.log, teamOf: mfiles.enabled ? mfilesService.teamPeople : null});
   if (config.hubSync && config.reminderMinutes > 0) {
     const tick = () => notifier.reminders().then(n => n && app.log.info(`Rappels envoyés : ${n}`)).catch(e => app.log.error({err: String(e)}, 'Rappels : erreur'));
     const timer = setInterval(tick, config.reminderMinutes * 60_000);
@@ -36,6 +41,7 @@ export async function buildApp(config) {
     app.addHook('onClose', async () => clearInterval(timer));
   }
   app.decorate('notifier', notifier);
+  app.decorate('hubStore', store);
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -59,6 +65,7 @@ export async function buildApp(config) {
   });
   authRoutes(app, config, store);
   hubRoutes(app, config, store, notifier);
+  mfilesRoutes(app, config, {store, mfiles, service: mfilesService, notifier});
   chargesRoutes(app, config, db);
   facadeRoutes(app, config, db);
   normesRoutes(app, config);

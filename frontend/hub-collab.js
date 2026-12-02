@@ -19,7 +19,7 @@
     if (diff < 24 * 60) return `il y a ${Math.round(diff / 60)} h`;
     return d.toLocaleDateString('fr-CH', {day: '2-digit', month: '2-digit', year: 'numeric'});
   };
-  const ICON = {task: '✓', pv: '¶', review: '⇄', 'review-done': '✔', reminder: '⏰'};
+  const ICON = {task: '✓', pv: '¶', review: '⇄', 'review-done': '✔', reminder: '⏰', mfiles: 'M'};
 
   // ------------------------------------------------------------ cloche
   let state = {unread: 0, items: [], mail: false}, panel, badge;
@@ -39,6 +39,7 @@
       select.dispatchEvent(new Event('change', {bubbles: true}));
     }
     if (item.link?.startsWith('#')) location.hash = item.link;
+    else if (/^(https?|m-files):/i.test(item.link ?? '')) window.open(item.link, '_blank', 'noopener');
     panel.hidden = true;
   }
 
@@ -202,6 +203,112 @@
     dialog.showModal();
   }
 
+  // ------------------------------------------------------------ M-Files
+  // Fiche du projet : choix du projet M-Files lié et équipe projet (chefs de projet, techniciens…).
+  // Rapports : « Enregistrer dans M-Files » dépose le PDF dans le projet lié (nouvelle version s'il y est déjà).
+  let mfilesEnabled = null;
+  const mfilesOn = async () => {
+    if (mfilesEnabled === null) {
+      try { mfilesEnabled = (await (await fetch('/api/mfiles/status', {credentials: 'same-origin'})).json()).enabled === true; } catch { mfilesEnabled = false; }
+    }
+    return mfilesEnabled;
+  };
+  const jsonOf = async r => { const data = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(Error(data.message || data.error || r.status), {code: data.error}); return data; };
+  const teamHtml = team => Object.values(team ?? {}).filter(g => g.people.length).map(g =>
+    `<div><dt>${esc(g.label)}</dt><dd>${g.people.map(p => esc(p.name) + (p.initials ? ` <small>(${esc(p.initials)})</small>` : '')).join(', ')}</dd></div>`).join('');
+
+  async function mountMFilesPanel() {
+    const form = document.getElementById('project-form');
+    if (!form || form.parentNode.querySelector('#hub-mfiles') || !await mfilesOn()) return;
+    const id = activeId();
+    if (!id) return;
+    const box = document.createElement('section');
+    box.id = 'hub-mfiles';
+    box.className = 'panel';
+    box.dataset.noFieldHelp = '';
+    form.after(box);
+    const readOnly = hub.roles?.[id] === 'reader';
+    async function show(data) {
+      box.innerHTML = '<h2>Projet M-Files</h2>' + (data?.link
+        ? `<p><b>${esc(data.link.title)}</b>${data.link.affaire ? '<br><small>Affaire ' + esc(data.link.affaire.title) + '</small>' : ''}</p>`
+          + (data.team ? `<dl class="hub-team">${teamHtml(data.team)}</dl>` : '<p class="muted">Équipe projet indisponible pour l’instant.</p>')
+          + (readOnly ? '' : '<button type="button" data-change>Changer de projet M-Files</button>')
+        : '<p class="muted">Lie ce projet à son projet M-Files : les rapports y seront déposés, les chefs de projet prévenus, et les initiales de l’équipe (ex. BSP) reconnues dans les tâches.</p>')
+        + (readOnly ? '' : '<div class="hub-mfiles-search"' + (data?.link ? ' hidden' : '') + '><label>Rechercher un projet M-Files (numéro ou nom)<input type="search" placeholder="ex. 11397" autocomplete="off"></label><ul></ul></div>')
+        + '<p class="hub-error" role="alert"></p>';
+      box.querySelector('[data-change]')?.addEventListener('click', () => { box.querySelector('.hub-mfiles-search').hidden = false; box.querySelector('input').focus(); });
+      const input = box.querySelector('input[type=search]'), list = box.querySelector('.hub-mfiles-search ul');
+      let timer;
+      input?.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          if (input.value.trim().length < 2) { list.replaceChildren(); return; }
+          try {
+            const {projects} = await jsonOf(await fetch('/api/mfiles/projects?q=' + encodeURIComponent(input.value.trim()), {credentials: 'same-origin'}));
+            list.innerHTML = projects.length ? projects.map((p, i) => `<li><button type="button" data-i="${i}">${esc(p.title)}</button></li>`).join('') : '<li class="muted">Aucun projet trouvé.</li>';
+            list.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', async () => {
+              try {
+                show(await jsonOf(await fetch('/api/mfiles/link', {method: 'PUT', credentials: 'same-origin', headers: {'content-type': 'application/json'},
+                  body: JSON.stringify({projectId: id, mfilesId: projects[Number(b.dataset.i)].id})})));
+              } catch (e) { box.querySelector('.hub-error').textContent = 'M-Files : ' + e.message; }
+            }));
+          } catch (e) { box.querySelector('.hub-error').textContent = 'M-Files : ' + e.message; }
+        }, 300);
+      });
+    }
+    try { show(await jsonOf(await fetch('/api/mfiles/link?projectId=' + encodeURIComponent(id), {credentials: 'same-origin'}))); }
+    catch (e) { show(null); box.querySelector('.hub-error').textContent = 'M-Files : ' + e.message; }
+  }
+
+  /** Appelé par le bouton « Enregistrer dans M-Files » des rapports (frontend/report-workflow.mjs). */
+  window.sottasMFilesSave = async ({title = '', key = ''} = {}) => {
+    const id = activeId();
+    document.getElementById('hub-mfiles-save')?.remove();
+    const dialog = document.createElement('dialog');
+    dialog.id = 'hub-mfiles-save';
+    dialog.dataset.noFieldHelp = '';
+    document.body.append(dialog);
+    const fail = text => { dialog.innerHTML = `<h2>Enregistrer dans M-Files</h2><p>${text}</p><div class="hub-actions"><button type="button" data-close>Fermer</button></div>`;
+      dialog.querySelector('[data-close]').onclick = () => dialog.close(); if (!dialog.open) dialog.showModal(); };
+    if (!await mfilesOn()) return fail('M-Files n’est pas encore relié au site (réglages du serveur).');
+    if (!id) return fail('Choisis d’abord un projet actif.');
+    let link, classes;
+    try {
+      link = await jsonOf(await fetch('/api/mfiles/link?projectId=' + encodeURIComponent(id), {credentials: 'same-origin'}));
+      classes = await jsonOf(await fetch('/api/mfiles/classes', {credentials: 'same-origin'}));
+    } catch (e) { return fail('M-Files : ' + esc(e.message)); }
+    if (!link.link) return fail('Ce projet n’est pas encore lié à un projet M-Files. <a href="#projet">Ouvrir la fiche du projet</a> pour le lier.');
+    dialog.innerHTML = '<form><h2>Enregistrer dans M-Files</h2>'
+      + `<p class="muted">Projet M-Files : <b>${esc(link.link.title)}</b></p>`
+      + '<ol class="hub-steps"><li>Clique sur <b>Imprimer / PDF</b> et choisis la destination <b>« Enregistrer au format PDF »</b>.</li><li>Choisis ici le fichier PDF obtenu.</li></ol>'
+      + '<label>Fichier PDF<input type="file" name="pdf" accept="application/pdf,.pdf" required></label>'
+      + '<label>Titre du document<input name="title" required></label>'
+      + '<label>Classe M-Files<select name="classId">' + classes.classes.map(c => `<option value="${c.id}"${c.id === classes.default ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select></label>'
+      + '<p class="muted">Si ce rapport a déjà été enregistré, M-Files garde l’ancien en version précédente. Les chefs de projet sont prévenus.</p>'
+      + '<div class="hub-actions"><button type="button" data-close>Annuler</button><button class="primary">Enregistrer</button></div><p class="hub-error" role="alert"></p></form>';
+    const f = dialog.querySelector('form');
+    f.title.value = title;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    f.onsubmit = async event => {
+      event.preventDefault();
+      const file = f.pdf.files[0], button = f.querySelector('button.primary'), error = f.querySelector('.hub-error');
+      if (!file) return;
+      button.disabled = true; error.textContent = 'Envoi…';
+      try {
+        const q = new URLSearchParams({projectId: id, title: f.title.value.trim(), classId: f.classId.value, key: key || f.title.value.trim()});
+        const saved = await jsonOf(await fetch('/api/mfiles/documents?' + q, {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/pdf'}, body: file}));
+        dialog.innerHTML = `<h2>Enregistré dans M-Files</h2><p>${saved.newVersion ? 'Nouvelle version du document.' : 'Nouveau document créé.'}`
+          + (saved.notified?.length ? ' Chef(fe)s de projet prévenu(e)s : ' + esc(saved.notified.join(', ')) + '.' : '') + '</p>'
+          + `<div class="hub-actions"><a href="${esc(saved.url)}" target="_blank" rel="noopener">Ouvrir le PDF</a><button type="button" data-close>Fermer</button></div>`;
+        dialog.querySelector('[data-close]').onclick = () => dialog.close();
+      } catch (e) {
+        button.disabled = false;
+        error.textContent = {pdf_required: 'Le fichier choisi n’est pas un PDF.', no_link: 'Projet non lié à M-Files.', read_only: 'Tu es lecteur de ce projet.'}[e.code] ?? 'M-Files : ' + e.message;
+      }
+    };
+    dialog.showModal();
+  };
+
   // ------------------------------------------------------------ styles et démarrage
   const style = document.createElement('style');
   style.textContent = `
@@ -230,7 +337,14 @@
 #hub-mail-task{width:min(520px,calc(100vw - 24px));border:1px solid #cad3d8;border-radius:8px;padding:20px;font:14px/1.45 system-ui,sans-serif}
 #hub-mail-task h2{margin:0 0 12px;font-size:18px}#hub-mail-task label{display:grid;gap:4px;margin:0 0 10px;font-weight:600}
 #hub-mail-task .hub-mail-meta{color:#4a5960;font-size:13px}#hub-mail-task .hub-actions{display:flex;justify-content:flex-end;gap:8px}
-#hub-mail-task .hub-error{color:#8a2a1e;margin:6px 0 0;min-height:1em}`;
+#hub-mail-task .hub-error{color:#8a2a1e;margin:6px 0 0;min-height:1em}
+#hub-mfiles .hub-team{display:grid;gap:6px;margin:8px 0 12px}#hub-mfiles .hub-team div{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:10px}
+#hub-mfiles dt{color:#4a5960}#hub-mfiles dd{margin:0}#hub-mfiles .hub-mfiles-search ul{list-style:none;padding:0;margin:6px 0}
+#hub-mfiles .hub-mfiles-search li button{width:100%;text-align:left;margin:2px 0}#hub-mfiles .hub-error,#hub-mfiles-save .hub-error{color:#8a2a1e;min-height:1em}
+#hub-mfiles-save{width:min(560px,calc(100vw - 24px));border:1px solid #cad3d8;border-radius:8px;padding:20px;font:14px/1.45 system-ui,sans-serif}
+#hub-mfiles-save h2{margin:0 0 10px;font-size:18px}#hub-mfiles-save label{display:grid;gap:4px;margin:0 0 10px;font-weight:600}
+#hub-mfiles-save .hub-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}.hub-steps{padding-left:20px}
+@media(max-width:700px){#hub-mfiles .hub-team div{grid-template-columns:1fr;gap:0}}`;
   document.head.append(style);
 
   function start() {
@@ -239,6 +353,10 @@
     watch(document);
     mailTask();
     window.addEventListener('hashchange', mailTask);
+    // Fiche du projet : panneau M-Files (la page est redessinée à chaque navigation).
+    new MutationObserver(() => { if (document.getElementById('project-form') && !document.getElementById('hub-mfiles')) mountMFilesPanel(); })
+      .observe(document.getElementById('main') ?? document.body, {childList: true, subtree: true});
+    mountMFilesPanel();
     document.getElementById('project')?.addEventListener('change', () => setTimeout(loadPeople, 50));
     window.addEventListener('hashchange', () => setTimeout(() => { loadPeople(); for (const d of documents()) watch(d); }, 300));
     document.addEventListener('load', e => { if (e.target.tagName === 'IFRAME') setTimeout(() => { for (const d of documents()) { watch(d); fillList(d); decorate(d); } }, 100); }, true);

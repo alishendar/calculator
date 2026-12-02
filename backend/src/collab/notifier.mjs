@@ -16,7 +16,9 @@ const short = (text, n = 140) => { const t = String(text ?? '').replace(/\s+/g, 
 const hash = text => { let h = 0x811c9dc5; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const dateFr = d => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '') ? d.split('-').reverse().join('.') : '';
 
-export function createNotifier({store, mailer, config, log = console}) {
+export function createNotifier({store, mailer, config, log = console, teamOf = null}) {
+  // Équipe M-Files du projet lié (noms, initiales) : permet de reconnaître « BSP » dans un champ Responsable.
+  const team = async (pid, all) => { try { return teamOf ? await teamOf(pid, all) : []; } catch { return []; } };
   let users = null, usersAt = 0;
   const known = async () => {
     if (!users || Date.now() - usersAt > 60_000) { users = await store.knownUsers(); usersAt = Date.now(); }
@@ -49,8 +51,8 @@ export function createNotifier({store, mailer, config, log = console}) {
   async function onProject({projectId, before, after, actor}) {
     const old = parse(before);
     if (!old) return; // nouveau projet ou import : pas d'avalanche de notifications
-    const people = await store.people(projectId), all = await known();
-    const who = text => resolvePerson(text, people, all);
+    const people = await store.people(projectId), all = await known(), crew = await team(projectId, all);
+    const who = text => resolvePerson(text, people, crew, all);
     const actorName = nameOf(actor, [people, all]);
     const project = label(after);
 
@@ -93,8 +95,8 @@ export function createNotifier({store, mailer, config, log = console}) {
     if (!key.startsWith(REVIEW_PREFIX)) return;
     const now = parse(after), old = parse(before);
     if (!now) return;
-    const people = await store.people(projectId), all = await known();
-    const who = text => resolvePerson(text, people, all);
+    const people = await store.people(projectId), all = await known(), crew = await team(projectId, all);
+    const who = text => resolvePerson(text, people, crew, all);
     const project = label((await store.getProject(projectId)) ? parse((await store.getProject(projectId)).data) : null);
     const id = hash(key);
     if (now.status === 'requested') {
@@ -127,9 +129,9 @@ export function createNotifier({store, mailer, config, log = console}) {
       const data = parse(p.data);
       const tasks = (data?.administration?.taches ?? []).filter(t => t?.id && !t.done && t.due === tomorrow);
       if (!tasks.length) continue;
-      const people = await store.people(p.id);
+      const people = await store.people(p.id), crew = await team(p.id, all);
       for (const task of tasks) {
-        const email = resolvePerson(task.owner, people, all) ?? (task.owner ? null : p.owner);
+        const email = resolvePerson(task.owner, people, crew, all) ?? (task.owner ? null : p.owner);
         if (!email || !people.some(m => m.email === email)) continue;
         if (await deliver(email, {
           kind: 'reminder', title: `Échéance demain : ${short(task.title, 120)}`,
@@ -143,5 +145,5 @@ export function createNotifier({store, mailer, config, log = console}) {
 
   /** Lance une fonction de notification sans bloquer la réponse ; les erreurs sont notées. */
   const later = (fn, args) => setImmediate(() => fn(args).catch(e => log.error?.({err: String(e?.stack ?? e)}, 'Notification : erreur')));
-  return {onProject, onEntry, reminders, later, settings, mailEnabled: Boolean(mailer?.enabled)};
+  return {onProject, onEntry, reminders, later, settings, deliverPublic: deliver, mailEnabled: Boolean(mailer?.enabled)};
 }

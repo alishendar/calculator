@@ -62,6 +62,18 @@ base = version de Florian sur laquelle l'outil FPI a été construit (dans `outi
 
 La fenêtre Arès (bulle et page Normes) propose la liste des modèles publiés par Arès (`GET /api/normes/models`, lue sur le serveur Pipelines). Par défaut : le modèle dont l'identifiant ou le nom contient le numéro d'affaire du projet ouvert (ex. `12000`), sinon Arès – Normes. Le choix fait à la main est retenu par projet. Le serveur refuse un modèle qui n'est pas dans la liste.
 
+## M-Files — demandes 8, 9, 11
+
+Repris de la bibliothèque .NET « Sottas.MFiles.ExternalLogic » (OutSystems) : `backend/src/mfiles/client.mjs`.
+
+- **Lien du projet** (fiche du projet → « Projet M-Files ») : recherche par numéro ou nom dans le type d'objet « Projets », puis équipe affichée (directeur, responsables, chefs de projet, assistants, techniciens), avec les initiales. Le lien est une donnée du projet (`sottas-mfiles:<projet>`), partagée avec les membres.
+- **Initiales** : dans un projet lié, « BSP » dans le champ Responsable est reconnu (équipe M-Files → nom → compte du site).
+- **Enregistrer dans M-Files** (bouton des rapports) : imprimer en PDF, choisir le fichier, la classe ; le document est créé avec >Affaire (1162), >Projets, Date (1236), Classe (100). Même rapport enregistré à nouveau = nouvelle version du même document (extraction, remplacement du fichier, archivage).
+- **Chefs de projet prévenus** (notification « Nouveau rapport / Nouvelle version dans M-Files », lien vers le PDF).
+- Le site n'a pas de générateur de PDF : le PDF vient de l'impression du navigateur. Un PDF généré par le serveur demanderait Chromium sur sotexpress01.
+
+Mise en service : `bash deploy/activer-mfiles.sh 11397` (demande le GUID du coffre, le compte et le mot de passe ; teste avec `scripts/mfiles-decouvrir.mjs` avant d'écrire le `.env`).
+
 ## Tests
 
-`npm test` (serveur, + SQL Server avec `TEST_DATABASE_URL`) · `node --test tests/*.test.mjs` · `npm run test:e2e:collab` · `npm run test:e2e:hub` · `npm run test:e2e:entra`.
+`npm test` (serveur, + SQL Server avec `TEST_DATABASE_URL`) · `node --test tests/*.test.mjs` · `npm run test:e2e:collab` · `npm run test:e2e:mfiles` · `npm run test:e2e:hub` · `npm run test:e2e:entra`.

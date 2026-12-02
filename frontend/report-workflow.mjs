@@ -121,7 +121,15 @@ export function installWorkflow(root){
    showStatus(container,requestKey(el));
    button.onclick=e=>{e.stopPropagation();openRequest(container,el);};
   }else{
-   button.onclick=e=>{e.preventDefault();e.stopPropagation();};
+   // « Enregistrer dans M-Files » : dépôt du PDF dans le projet M-Files lié (frontend/hub-collab.js).
+   button.onclick=e=>{
+    e.preventDefault();e.stopPropagation();
+    let save;try{save=window.top.sottasMFilesSave;}catch{}
+    if(!save)return;
+    const title=(el.closest('section,article,main')?.querySelector('h1,h2')?.textContent||doc.title||'Rapport').trim().replace(/\s+/g,' ');
+    let key='';try{key=JSON.stringify([window.top.location.hash,doc.defaultView.location.pathname,el.id||title]);}catch{}
+    save({title,key});
+   };
   }
   anchor.after(container);pairs.set(el,{container,button,review,anchor});
  }

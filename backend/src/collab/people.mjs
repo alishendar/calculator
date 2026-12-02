@@ -1,6 +1,6 @@
 // Reconnaît une personne à partir de ce qui est saisi dans le site : adresse e-mail, « Nom <adresse> »,
 // ou nom complet dans n'importe quel ordre (« Baptiste Spicher » = « Spicher Baptiste »), sans tenir compte
-// des accents ni des majuscules. Les initiales seules (« BSP ») ne sont pas reconnues : trop ambiguës.
+// des accents ni des majuscules. Les initiales (« BSP ») le sont grâce à l'équipe projet de M-Files.
 const EMAIL = /[^\s<>"',;]+@[^\s<>"',;]+\.[a-z]{2,}/i;
 
 export const nameKey = text => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
@@ -12,10 +12,18 @@ export function resolvePerson(text, ...lists) {
   if (!raw) return null;
   const email = raw.match(EMAIL)?.[0]?.toLowerCase();
   if (email) return email;
+  // Initiales Sottas (« BSP ») : reconnues seulement par l'équipe M-Files du projet, qui les donne.
+  if (/^[A-ZÀ-Ü]{2,5}$/.test(raw)) {
+    for (const list of lists) {
+      const found = list.filter(p => p.initials === raw && p.email);
+      if (found.length === 1) return found[0].email.toLowerCase();
+    }
+    return null;
+  }
   const key = nameKey(raw);
-  if (!key || !key.includes(' ')) return null; // un seul mot : prénom ou initiales, ambigu
+  if (!key || !key.includes(' ')) return null; // un seul mot : prénom, ambigu
   for (const list of lists) {
-    const found = list.filter(p => p.name && nameKey(p.name) === key);
+    const found = list.filter(p => p.name && p.email && nameKey(p.name) === key);
     if (found.length === 1) return found[0].email.toLowerCase();
     if (found.length > 1) return null;
   }

@@ -67,6 +67,22 @@ export function loadConfig(env = process.env) {
       from: env.MAIL_FROM ?? 'Calculator Sottas <calculator@sottas.ch>',
       insecureTls: env.MAIL_SMTP_INSECURE_TLS === '1',
     },
+    // M-Files (https://mfiles.sottas.ch) : lien des projets, équipe projet, enregistrement des rapports.
+    // Sans MFILES_VAULT_GUID / MFILES_USER / MFILES_PASSWORD : fonctions M-Files masquées.
+    mfiles: {
+      url: env.MFILES_URL ?? 'https://mfiles.sottas.ch',
+      vaultGuid: env.MFILES_VAULT_GUID ?? '',
+      user: env.MFILES_USER ?? '',
+      password: env.MFILES_PASSWORD ?? '',
+      projectType: Number(env.MFILES_PROJECT_TYPE) || 0,
+      affaireProp: Number(env.MFILES_PD_AFFAIRE) || 1162,
+      projectProp: Number(env.MFILES_PD_PROJECT) || 0,
+      dateProp: Number(env.MFILES_PD_DATE) || 1236,
+      defaultClass: Number(env.MFILES_DEFAULT_CLASS) || 67,
+      teamProps: {chefs: Number(env.MFILES_PD_CHEFS) || 0, assistants: Number(env.MFILES_PD_ASSISTANTS) || 0,
+        techniciens: Number(env.MFILES_PD_TECHNICIENS) || 0, responsablesBT: Number(env.MFILES_PD_RESPONSABLES_BT) || 0,
+        vente: Number(env.MFILES_PD_VENTE) || 0, directeurs: Number(env.MFILES_PD_DIRECTEUR) || 0},
+    },
     // Rappels d'échéance : toutes les N minutes (0 = désactivé).
     reminderMinutes: Number(env.REMINDER_MINUTES ?? 15),
     // Adresses publiques du site (séparées par des virgules) acceptées pour les écritures, quand le routeur
