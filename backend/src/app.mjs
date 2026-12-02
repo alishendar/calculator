@@ -81,7 +81,8 @@ export async function buildApp(config) {
     index: 'index.html',
     // Les fichiers changent à chaque version : le navigateur revalide (ETag) au lieu de garder une ancienne copie.
     cacheControl: false,
-    setHeaders: res => res.setHeader('Cache-Control', 'no-cache'),
+    // @fastify/static 11 donne la réponse Fastify (reply.header), les versions précédentes la réponse Node (setHeader).
+    setHeaders: res => (res.header ? res.header('Cache-Control', 'no-cache') : res.setHeader('Cache-Control', 'no-cache')),
   });
   return app;
 }
