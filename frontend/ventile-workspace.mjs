@@ -111,12 +111,27 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
   if(storeCases({railLoadCases:cases,railCaseSelection:selection}))renderCases();
   else panel.querySelector('[data-ventile-case-status]').textContent='Enregistrement impossible.';
  }
+ // Le rapport est paginé dans le cadre du calcul : un cadre masqué (display:none) n'a pas de mise en page
+ // et Paged.js échoue (« getBoundingClientRect » de null). Pendant l'impression, le cadre est rendu hors écran.
+ function startPrintLayout(){
+  if(!calculation.hidden)return;
+  calculation.dataset.printLayout='';
+  calculation.style.cssText='position:fixed;left:-20000px;top:0;width:'+Math.max(panel.offsetWidth,900)+'px;height:900px;pointer-events:none';
+  calculation.hidden=false;
+ }
+ function endPrintLayout(){
+  if(!('printLayout' in calculation.dataset))return;
+  delete calculation.dataset.printLayout;
+  calculation.style.cssText='';
+  calculation.hidden=!calculationTabs.has(active);
+ }
  function show(tab){
   active=tab;
   host.querySelectorAll('[data-ventile-step]').forEach(button=>{
    if(button.dataset.ventileStep===tab)button.setAttribute('aria-current','step');
    else button.removeAttribute('aria-current');
   });
+  endPrintLayout();
   calculation.hidden=!calculationTabs.has(tab);
   panel.hidden=calculationTabs.has(tab)&&tab!=='wind';
   if(calculationTabs.has(tab)&&ready)send({type:'sottas-study-tab',tab});
@@ -219,7 +234,7 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
    return;
   }
   if(button?.matches('[data-ventile-print]')&&validated){
-   if(!button.hasAttribute('data-archive-report'))send({type:'sottas-ventile-print'});
+   if(!button.hasAttribute('data-archive-report')){startPrintLayout();send({type:'sottas-ventile-print'});}
    else if(!archiveRequest){
     const request=crypto.randomUUID();
     archiveRequest={button,request,signature};
@@ -231,6 +246,7 @@ export function mountVentile(host,project,zone,{fields,save,actions}){
  function receive(event){
   if(event.source!==frame.contentWindow||event.origin!==location.origin)return;
   const message=event.data;
+  if(message?.type==='sottas-overview-print'&&message.state!=='started')endPrintLayout();
   if(message?.type==='sottas-actions-ready'){
    ready=true;
    send({type:'sottas-project-actions',actions,language:window.sottasLanguage});
